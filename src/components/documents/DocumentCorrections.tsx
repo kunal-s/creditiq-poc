@@ -1,20 +1,21 @@
 import { useState } from "react";
 import type { LogicalDocument } from "@/api/types";
 import { useDocViewer } from "@/components/docviewer/DocViewer";
-import { t, tOr } from "@/config/terminology";
+import { t } from "@/config/terminology";
 import {
   MAX_DOCUMENT_TYPES,
+  pageRange,
   useDocumentTypes,
   useSetDocumentPeriod,
   useSetDocumentTypes,
 } from "@/domain/documents";
 import { useCan } from "@/domain/session";
 import { cn } from "@/lib/utils";
-import { GradeChip } from "./chips";
+import { Chip } from "@/components/common/Panel";
 
 // Test ids: document-period, period-set-open, period-start, period-end, period-reason, period-save,
-// document-pages, document-page, page-also-in, document-types, type-change-open, type-change-filter,
-// type-change-option, type-change-reason, type-change-save, type-change-queued.
+// document-types, type-change-open, type-change-pages, type-change-filter, type-change-option,
+// type-change-reason, type-change-save, type-change-locked, type-change-status.
 
 const FIELD =
   "w-full rounded border border-border bg-surface px-2 py-1.5 text-[12.5px] focus:outline-none focus:ring-2 focus:ring-primary/40";
@@ -174,8 +175,15 @@ export function DocumentTypes({ caseId, group }: { caseId: string; group: Logica
   const [chosen, setChosen] = useState<string[]>(current);
   const [filter, setFilter] = useState("");
   const [reason, setReason] = useState("");
-  const [queued, setQueued] = useState(false);
+  const viewer = useDocViewer();
+  const reading = group.some((d) => d.type_change?.state === "reading");
   if (!mayDecide) return null;
+  if (reading)
+    return (
+      <p className="text-[12px] text-muted-foreground" data-testid="type-change-locked">
+        {t("validation.documentTypes.locked")}
+      </p>
+    );
   const options = [
     ...(types.data?.types ?? []).map((x) => ({ id: x.id, name: x.name })),
     ...types.caseTypes.map((x) => ({ id: x.id, name: x.name })),
@@ -198,7 +206,6 @@ export function DocumentTypes({ caseId, group }: { caseId: string; group: Logica
           type="button"
           onClick={() => {
             setOpen(true);
-            setQueued(false);
             setChosen(current);
             setFilter("");
             setReason("");
@@ -209,11 +216,6 @@ export function DocumentTypes({ caseId, group }: { caseId: string; group: Logica
           {t("validation.documentTypes.action")}
         </button>
       )}
-      {queued && !open && (
-        <p className="mt-1 text-[12px] text-muted-foreground" data-testid="type-change-queued">
-          {t("validation.documentTypes.queued")}
-        </p>
-      )}
       {open && (
         <form
           className="mt-1 grid max-w-md gap-2"
@@ -222,12 +224,7 @@ export function DocumentTypes({ caseId, group }: { caseId: string; group: Logica
             if (ready)
               save.mutate(
                 { typeIds: chosen, reason: reason.trim() },
-                {
-                  onSuccess: () => {
-                    setOpen(false);
-                    setQueued(true);
-                  },
-                },
+                { onSuccess: () => setOpen(false) },
               );
           }}
         >
@@ -235,6 +232,16 @@ export function DocumentTypes({ caseId, group }: { caseId: string; group: Logica
             {t("validation.documentTypes.title")}
           </p>
           <p className="text-[12px] text-muted-foreground">{t("validation.documentTypes.help")}</p>
+          <p className="text-[12px] text-foreground" data-testid="type-change-pages">
+            {t("validation.documentTypes.pages", { pages: pageRange(lead) })}{" "}
+            <button
+              type="button"
+              onClick={() => viewer.open({ caseId, documentId: lead.id, page: lead.page_from })}
+              className="font-medium text-primary hover:underline"
+            >
+              {t("validation.openDocument")}
+            </button>
+          </p>
           <label className="grid gap-1">
             <span className="field-label">{t("validation.documentTypes.filter")}</span>
             <input
@@ -303,68 +310,34 @@ export function DocumentTypes({ caseId, group }: { caseId: string; group: Logica
   );
 }
 
-/** Every page of the document: its readability and the other documents of the file that hold the same page. The
- * documents read from the same pages as another type are named on the row already, so they are left out here. */
-export function DocumentPages({
-  caseId,
-  doc,
-  siblings,
-  group = [doc],
-}: {
-  caseId: string;
-  doc: LogicalDocument;
-  /** The other documents read from the same file. */
-  siblings: LogicalDocument[];
-  /** The documents read from the same pages, one per type. */
-  group?: LogicalDocument[];
-}) {
-  const viewer = useDocViewer();
+/** Where a change of type stands, on the document's row: being read again as the types chosen, or not read again. The
+ * engine says so (`type_change`); the row keeps saying it until the reading is done. */
+export function TypeChangeStatus({ group }: { group: LogicalDocument[] }) {
   const types = useDocumentTypes();
-  const holders = (n: number) =>
-    siblings.filter(
-      (s) =>
-        !group.some((g) => g.id === s.id) &&
-        s.id !== doc.id &&
-        !["superseded", "duplicate"].includes(s.status) &&
-        (s.pages.some((p) => p.n === n) ||
-          (s.pages.length === 0 && s.page_from <= n && n <= s.page_to)),
+  const change =
+    group.find((d) => d.type_change?.state === "reading")?.type_change ??
+    group.find((d) => d.type_change?.state === "failed")?.type_change;
+  if (!change) return null;
+  const names = change.types.map(types.name).join(" + ");
+  if (change.state === "failed")
+    return (
+      <Chip tone="flag" title={t("validation.documentTypes.failedHelp")}>
+        <span data-testid="type-change-status" data-state="failed">
+          {t("validation.documentTypes.notRead", { types: names })}
+        </span>
+      </Chip>
     );
-  const typeName = (d: LogicalDocument) =>
-    (d.classification?.types ?? []).map((id) => types.name(id)).join(" + ") ||
-    t("documents.table.none");
-
   return (
-    <div className="min-w-0" data-testid="document-pages">
-      <p className="field-label">{t("validation.pages")}</p>
-      <ul className="mt-1 divide-y divide-border border-y border-border text-[12px]">
-        {doc.pages.map((p) => {
-          const also = holders(p.n);
-          return (
-            <li key={p.n} className="py-1.5" data-testid="document-page" data-page={p.n}>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <button
-                  type="button"
-                  className="tabular text-primary hover:underline"
-                  onClick={() => viewer.open({ caseId, documentId: doc.id, page: p.n })}
-                >
-                  {t("validation.page")} {p.n}
-                </button>
-                <GradeChip grade={p.grade} />
-                {(p.reasons ?? []).length > 0 && (
-                  <span className="text-muted-foreground" data-testid="page-reasons">
-                    {(p.reasons ?? []).map((r) => tOr(`gradeReason.${r}`, r)).join(", ")}
-                  </span>
-                )}
-                {also.length > 0 && (
-                  <span className="text-muted-foreground" data-testid="page-also-in">
-                    {t("validation.alsoIn")}: {also.map(typeName).join(", ")}
-                  </span>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <span
+      className="inline-flex items-start gap-1.5 text-[11px] text-muted-foreground"
+      data-testid="type-change-status"
+      data-state="reading"
+    >
+      <span
+        className="mt-[5px] h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-info"
+        aria-hidden
+      />
+      {t("validation.documentTypes.reading", { types: names })}
+    </span>
   );
 }

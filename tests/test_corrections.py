@@ -188,6 +188,32 @@ def test_a_type_assigned_from_the_review_queue_reads_only_that_documents_pages(c
     assert _types(rows) == ["form_26as"] and len(rows) == 2
 
 
+def test_a_document_says_while_its_pages_are_read_again_and_when_they_could_not_be(client: TestClient,
+                                                                                  published_data_root: Path):
+    root = published_data_root
+    headers = sign_in(client, ANALYST)
+    case_id = make_case(client, headers, root)
+    doc = _three_pages(root, case_id)
+    queued = client.put(f"/api/cases/{case_id}/documents/{doc}/types", headers=headers,
+                        json={"type_ids": ["income_tax_return", "form_26as"], "reason": "Both."})
+    job_id = queued.json()["job_id"]
+
+    def change():
+        docs = client.get(f"/api/cases/{case_id}/documents", headers=headers).json()
+        return next(d for d in docs if d["id"] == doc)["type_change"]
+
+    assert change() == {"state": "reading", "types": ["income_tax_return", "form_26as"], "job_id": job_id}
+    conn = db.connect(root)
+    try:
+        conn.execute("UPDATE jobs SET status = 'failed' WHERE id = ?", (job_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    assert change()["state"] == "failed"
+    _run(root, case_id, job_id, Service())
+    assert change() is None
+
+
 def test_a_document_type_needs_known_types_a_change_and_the_right_role(client: TestClient, published_data_root: Path):
     root = published_data_root
     headers = sign_in(client, ANALYST)

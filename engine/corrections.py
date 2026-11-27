@@ -96,11 +96,26 @@ def apply_types(conn: sqlite3.Connection, root: Path, case_id: str, doc: sqlite3
         cleared[row["id"]] = _clear(conn, case_id, row, actor, keep_item)
         conn.execute("UPDATE documents SET status = 'superseded' WHERE id = ?", (row["id"],))
     job_id = jobs.enqueue(conn, case_id=case_id, kind="retype_document", payload={
-        "document_id": doc["id"], "reread": [r["id"] for r, _ in reread], "add": fresh, "pages": document_pages(doc)})
+        "document_id": doc["id"], "reread": [r["id"] for r, _ in reread], "add": fresh, "pages": document_pages(doc),
+        "types": wanted})
     return {"document_id": doc["id"], "from_types": [t for r in group for t in effective_types(r)[:1]],
             "to_types": wanted, "kept": kept, "reread": {r["id"]: t for r, t in reread},
             "set_aside": [r["id"] for r in set_aside], "added": fresh, "cleared": cleared,
             "reason": (reason or "").strip() or None, "job_id": job_id}
+
+
+def type_changes(conn: sqlite3.Connection, case_id: str) -> dict[str, dict]:
+    """For each document a change of type touches, the latest such change while its pages are read again ("reading")
+    or after they could not be ("failed"); a change read to the end leaves nothing."""
+    out: dict[str, dict] = {}
+    for job in conn.execute("SELECT id, status, payload FROM jobs WHERE case_id = ? AND kind = 'retype_document'"
+                            " ORDER BY created_at, id", (case_id,)):
+        payload = json.loads(job["payload"])
+        state = {"queued": "reading", "running": "reading", "failed": "failed"}.get(job["status"])
+        change = {"state": state, "types": payload.get("types") or payload.get("add", []), "job_id": job["id"]}
+        for doc_id in {payload.get("document_id"), *payload.get("reread", [])} - {None}:
+            out[doc_id] = change
+    return {k: v for k, v in out.items() if v["state"]}
 
 
 def _reading(conn: sqlite3.Connection, case_id: str, ids: set[str]) -> bool:

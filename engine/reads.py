@@ -78,9 +78,13 @@ def documents(conn: sqlite3.Connection, case_id: str) -> list[LogicalDocument]:
         f"SELECT * FROM documents WHERE case_id = ? AND file_id NOT IN {_REMOVED} ORDER BY file_id, page_from",
         (case_id, case_id),
     )
+    from .corrections import type_changes
+
+    changes = type_changes(conn, case_id)
     out = []
     for row in rows:
         d = dict(row)
+        d["type_change"] = changes.get(d["id"])
         d["pages"] = [PageInfo(**p) for p in json.loads(d["pages"])]
         classification = json.loads(d["classification"]) if d["classification"] else None
         if d.get("assigned_types"):

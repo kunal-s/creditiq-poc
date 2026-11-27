@@ -164,6 +164,16 @@ class DocumentPeriod(BaseModel):
     """What the reading noted, or the reason a person gave."""
 
 
+class TypeChange(BaseModel):
+    """A person's change to the types a document's pages are read as, while the pages are read again, or when they
+    could not be (engine/corrections.py). Gone once the reading is done."""
+
+    state: Literal["reading", "failed"]
+    types: list[str]
+    """Every type the pages are to be read as after the change."""
+    job_id: str
+
+
 class LogicalDocument(BaseModel):
     """One logical document: a file and a page range (F-08)."""
 
@@ -183,6 +193,7 @@ class LogicalDocument(BaseModel):
     label_mismatch: bool = False
     config_version: str | None = None
     period: DocumentPeriod | None = None
+    type_change: TypeChange | None = None
 
 
 FieldMethod = Literal["deterministic", "model", "manual", "person"]

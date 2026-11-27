@@ -13,7 +13,7 @@ import {
   groupFields,
   useFields,
 } from "@/domain/extraction";
-import { DocumentPages, DocumentPeriodRow, DocumentTypes } from "./DocumentCorrections";
+import { DocumentPeriodRow, DocumentTypes } from "./DocumentCorrections";
 
 /** Values shown on the document itself; the rest are one click away. */
 const KEY_VALUES = 6;
@@ -26,16 +26,13 @@ export function DocumentDetail({
   doc,
   file,
   defects,
-  siblings = [],
   group = [doc],
 }: {
   caseId: string;
   doc: LogicalDocument;
   file: FileRecord | undefined;
   defects: ChecklistItemState[];
-  /** The other documents read from the same file: a page may belong to two. */
-  siblings?: LogicalDocument[];
-  /** The documents read from the same pages as this one, one per type, this one first. The pages and the change of
+  /** The documents read from the same pages as this one, one per type, this one first. The change of
    * type are said once, on the first; each type keeps its own values and period. */
   group?: LogicalDocument[];
 }) {
@@ -182,7 +179,6 @@ export function DocumentDetail({
       )}
 
       <DocumentPeriodRow caseId={caseId} doc={doc} />
-      {first && <DocumentPages caseId={caseId} doc={doc} siblings={siblings} group={group} />}
 
       {first && (
         <button

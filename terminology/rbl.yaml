@@ -2532,8 +2532,6 @@ validation:
   moreValues: "{n} more values"
   documentType: Document type
   nextClearer: Send a clearer copy of the affected pages.
-  pages: Pages
-  page: Page
   route: Read by
   grade: Grade
   reasons: Reasons
@@ -2573,7 +2571,6 @@ validation:
     save: Save the period
     cancel: Cancel
     failed: The period could not be saved. Check the dates and try again.
-  alsoIn: Also in
   documentTypes:
     action: Change type
     title: Document type
@@ -2586,8 +2583,13 @@ validation:
     reasonPlaceholder: What the document is
     save: Save and read again
     cancel: Cancel
-    queued: The pages are being read again as the types chosen.
+    pages: "Read again from {pages} of the file."
     failed: The change could not be sent. Try again.
+    locked: These pages are being read again. The type can be changed again once that is done.
+    reading: "Reading again as {types}"
+    notRead: "Not read again as {types}"
+    failedHelp: The pages could not be read again. Open the document and change its type again to retry.
+    done: "Read again as {types}"
 
 # The gate between intake and assessment (F-13). The first three stages run freely; the
 # cross-checks, the policy checks and the outputs open only once a person creates the case,

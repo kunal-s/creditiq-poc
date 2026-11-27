@@ -7747,6 +7747,16 @@
             "title": "Status",
             "type": "string"
           },
+          "type_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TypeChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "version_of": {
             "anyOf": [
               {
@@ -12996,6 +13006,37 @@
           "accounts"
         ],
         "title": "TxnSummary",
+        "type": "object"
+      },
+      "TypeChange": {
+        "description": "A person's change to the types a document's pages are read as, while the pages are read again, or when they\ncould not be (engine/corrections.py). Gone once the reading is done.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "reading",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "types",
+          "job_id"
+        ],
+        "title": "TypeChange",
         "type": "object"
       },
       "UploadResult": {

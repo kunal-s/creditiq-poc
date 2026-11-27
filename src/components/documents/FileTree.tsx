@@ -21,6 +21,7 @@ import {
   useDocumentTypes,
   groupBySamePages,
   useReadAgain,
+  useTypeChangeDone,
   type TreeFile,
   type TreeNode,
 } from "@/domain/documents";
@@ -28,6 +29,7 @@ import { confidencePct } from "@/domain/extraction";
 import { Chip } from "@/components/common/Panel";
 import { cn } from "@/lib/utils";
 import { DocumentActions } from "./DocumentActions";
+import { TypeChangeStatus } from "./DocumentCorrections";
 import { DocumentDetail } from "./DocumentDetail";
 import { FileActions } from "./FileActions";
 import { FileStatusChip } from "./chips";
@@ -356,7 +358,6 @@ function FileRows({
           integrityEmpty={i === 0 && noIntegrity}
           panel={i === 0 ? panel : null}
           shownDefects={firstDefects[i]!.length}
-          siblings={documents}
         />
       ))}
     </div>
@@ -598,7 +599,6 @@ function DocumentRow({
   panel,
   shownDefects,
   actions,
-  siblings,
   group,
 }: {
   caseId: string;
@@ -616,8 +616,6 @@ function DocumentRow({
   panel: ReactNode;
   /** The checklist defects not already shown on an earlier part of the same file. */
   shownDefects: number;
-  /** Every document read from the same file. */
-  siblings: LogicalDocument[];
 }) {
   const viewer = useDocViewer();
   const types = useDocumentTypes();
@@ -632,6 +630,7 @@ function DocumentRow({
   // A status said once: two types of the same pages both waiting on a person read as one.
   const statuses = group.filter((d, i) => group.findIndex((x) => x.status === d.status) === i);
   const row = useRegisterRow();
+  useTypeChangeDone(group);
 
   return (
     <div data-testid="tree-document" data-document-id={doc.id} style={indent(depth, true)}>
@@ -704,6 +703,7 @@ function DocumentRow({
             {statuses.map((d) => (
               <DocStatus key={d.id} caseId={caseId} doc={d} />
             ))}
+            <TypeChangeStatus group={group} />
           </span>
         </RegisterCell>
         <RegisterCell column="confidence" empty={!classified || confidence == null}>
@@ -765,7 +765,6 @@ function DocumentRow({
             doc={d}
             file={file}
             defects={unique(defectsFor(d.id))}
-            siblings={siblings}
             group={group}
           />
         ))}

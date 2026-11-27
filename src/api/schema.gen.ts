@@ -4466,6 +4466,7 @@ export interface components {
         | "in_exception"
         | "superseded"
         | "duplicate";
+      type_change?: components["schemas"]["TypeChange"] | null;
       /** Version Of */
       version_of?: string | null;
     };
@@ -6364,6 +6365,22 @@ export interface components {
       total: number;
       /** Unsettled */
       unsettled: number;
+    };
+    /**
+     * TypeChange
+     * @description A person's change to the types a document's pages are read as, while the pages are read again, or when they
+     *     could not be (engine/corrections.py). Gone once the reading is done.
+     */
+    TypeChange: {
+      /** Job Id */
+      job_id: string;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "reading" | "failed";
+      /** Types */
+      types: string[];
     };
     /**
      * UploadResult

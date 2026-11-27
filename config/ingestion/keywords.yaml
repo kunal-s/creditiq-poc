@@ -386,7 +386,7 @@ parts:
       - total income
       - {identifier: pan, weight: 1}
   itr_computation:
-    # The statement of income a return is filed with, in whatever tax software printed it. Its lines are the heads of
+    # The computation of income a return is filed with, in whatever tax software printed it. Its lines are the heads of
     # income and the tax worked out on them under the Income-tax Act; a profit and loss account prints none of them.
     title:
       - computation of total income
@@ -394,7 +394,6 @@ parts:
       - computation of taxable income
       - income computation
       - statement of total income
-      - statement of income
       - statement of taxable income
     content:
       - {phrase: gross total income, weight: 2}
@@ -409,8 +408,6 @@ parts:
       - total tax payable
       - taxes paid
       - refund due
-      - surcharge
-      - cess
       - advance tax
       - self assessment tax
       - tax deducted at source

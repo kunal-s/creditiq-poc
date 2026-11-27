@@ -188,6 +188,17 @@ def test_accounts_that_mention_tax_are_not_a_computation(cfg):
     assert K.part_scores(cfg.keywords, note)["itr_computation"].score < cfg.keywords.settings.page_threshold
 
 
+def test_a_profit_and_loss_titled_statement_of_income_and_a_bill_with_surcharge_and_cess_are_not_a_computation(cfg):
+    from ingestion.stages import keywords as K
+    income = page(1, title("Consolidated Statement of Income for the year ended 31 March 2025"),
+                  "Revenue from operations 412,60,00,000", "Employee benefits expense 48,10,00,000", "Finance costs 6,20,00,000",
+                  "Profit before tax 61,30,00,000", "Income tax expense 15,40,00,000", "Profit for the year 45,90,00,000")
+    bill = page(1, title("Electricity Bill"), "Consumer Number 1102334455", "Energy charges 8,420", "Electricity duty 420",
+                "Cess 120", "Late payment surcharge 180", "Amount payable 9,790")
+    for p in (income, bill):
+        assert K.part_scores(cfg.keywords, p)["itr_computation"].score == 0
+
+
 def _pdf(cfg, lines: list[str]) -> bytes:
     from .docsets import one_page
     return one_page([[(40, t)] for t in lines])

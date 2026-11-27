@@ -4997,6 +4997,32 @@
         "title": "DocumentTypeDef",
         "type": "object"
       },
+      "DocumentTypesRequest": {
+        "description": "The types a document's pages are read as: each a document of its own over the same pages.",
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "type_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Type Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "type_ids",
+          "reason"
+        ],
+        "title": "DocumentTypesRequest",
+        "type": "object"
+      },
       "DocumentTypesSection": {
         "description": "config/document_types.yaml (F-00.4).",
         "properties": {
@@ -9223,27 +9249,6 @@
           "grade"
         ],
         "title": "PageInfo",
-        "type": "object"
-      },
-      "PageTypeRequest": {
-        "description": "Read one page of a document as another type, in a document of its own.",
-        "properties": {
-          "reason": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "type_id": {
-            "title": "Type Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type_id",
-          "reason"
-        ],
-        "title": "PageTypeRequest",
         "type": "object"
       },
       "Party": {
@@ -14978,6 +14983,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateCaseRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -15034,23 +15056,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/CreateCaseRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "content": {
@@ -16308,90 +16313,6 @@
         "summary": "Document Page"
       }
     },
-    "/api/cases/{case_id}/documents/{document_id}/pages/{page}/type": {
-      "post": {
-        "description": "Story 7.2: read one page of a document as another type, in a document of its own; the document it came from\nis read again without it. Recorded with the reason; the reading runs as a job.",
-        "operationId": "retype_document_page_api_cases__case_id__documents__document_id__pages__page__type_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "case_id",
-            "required": true,
-            "schema": {
-              "title": "Case Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "document_id",
-            "required": true,
-            "schema": {
-              "title": "Document Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "page",
-            "required": true,
-            "schema": {
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PageTypeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorrectionQueued"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Retype Document Page"
-      }
-    },
     "/api/cases/{case_id}/documents/{document_id}/period": {
       "put": {
         "description": "Story 7.2: the period a document covers, as a person reads it from the document, where none was found or its\ntitle and its columns disagree. Recorded with the reason and what was there before; the checks run again.",
@@ -16465,6 +16386,81 @@
           }
         },
         "summary": "Set Document Period"
+      }
+    },
+    "/api/cases/{case_id}/documents/{document_id}/types": {
+      "put": {
+        "description": "Story 7.2: the types a document's pages are read as, one or more, each a document of its own over the same\npages. A type added is read from those pages again; a type removed is set aside. Recorded with the reason; the\nreading runs as a job.",
+        "operationId": "set_document_types_api_cases__case_id__documents__document_id__types_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentTypesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Document Types"
       }
     },
     "/api/cases/{case_id}/facts": {

@@ -2574,18 +2574,20 @@ validation:
     cancel: Cancel
     failed: The period could not be saved. Check the dates and try again.
   alsoIn: Also in
-  pageType:
+  documentTypes:
     action: Change type
-    title: "Read page {page} as another type"
-    help: The page is read again as the type chosen, as a document of its own; this document is read again without it. The reason is recorded with your name.
-    type: Type
-    choose: Choose a type
+    title: Document type
+    help: Choose every type these pages are. Each type added is read from the pages again and kept as its own document; a type taken off is set aside, with what was read or entered under it. The reason is recorded with your name.
+    filter: Find a type
+    filterPlaceholder: Type part of a name
+    chosen: "Types chosen ({n} of at most {max})"
+    none: No type matches.
     reasonLabel: Reason
-    reasonPlaceholder: What the page is
-    save: Read the page as this type
+    reasonPlaceholder: What the document is
+    save: Save and read again
     cancel: Cancel
-    queued: The page is being read again as the type chosen.
-    failed: The page could not be sent for reading. Try again.
+    queued: The pages are being read again as the types chosen.
+    failed: The change could not be sent. Try again.
 
 # The gate between intake and assessment (F-13). The first three stages run freely; the
 # cross-checks, the policy checks and the outputs open only once a person creates the case,

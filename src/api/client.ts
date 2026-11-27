@@ -236,12 +236,12 @@ export const api = {
     });
   },
   caseDocuments: (id: string) => request<LogicalDocument[]>(`/api/cases/${q(id)}/documents`),
-  /** Read one page of a document as another type, in a document of its own (recorded with the reason). */
-  retypePage: (id: string, documentId: string, page: number, typeId: string, reason: string) =>
-    request<{ job_id?: string | null }>(
-      `/api/cases/${q(id)}/documents/${q(documentId)}/pages/${page}/type`,
-      { method: "POST", body: JSON.stringify({ type_id: typeId, reason }) },
-    ),
+  /** Set the types a document's pages are read as, each a document of its own (recorded with the reason). */
+  setDocumentTypes: (id: string, documentId: string, typeIds: string[], reason: string) =>
+    request<{ job_id?: string | null }>(`/api/cases/${q(id)}/documents/${q(documentId)}/types`, {
+      method: "PUT",
+      body: JSON.stringify({ type_ids: typeIds, reason }),
+    }),
   /** Set the period a document covers (recorded with the reason and what was there before). */
   setDocumentPeriod: (id: string, documentId: string, start: string, end: string, reason: string) =>
     request<{ job_id?: string | null }>(`/api/cases/${q(id)}/documents/${q(documentId)}/period`, {

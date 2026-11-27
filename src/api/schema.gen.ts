@@ -722,27 +722,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/cases/{case_id}/documents/{document_id}/pages/{page}/type": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Retype Document Page
-     * @description Story 7.2: read one page of a document as another type, in a document of its own; the document it came from
-     *     is read again without it. Recorded with the reason; the reading runs as a job.
-     */
-    post: operations["retype_document_page_api_cases__case_id__documents__document_id__pages__page__type_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/cases/{case_id}/documents/{document_id}/period": {
     parameters: {
       query?: never;
@@ -757,6 +736,28 @@ export interface paths {
      *     title and its columns disagree. Recorded with the reason and what was there before; the checks run again.
      */
     put: operations["set_document_period_api_cases__case_id__documents__document_id__period_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/{case_id}/documents/{document_id}/types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Document Types
+     * @description Story 7.2: the types a document's pages are read as, one or more, each a document of its own over the same
+     *     pages. A type added is read from those pages again; a type removed is set aside. Recorded with the reason; the
+     *     reading runs as a job.
+     */
+    put: operations["set_document_types_api_cases__case_id__documents__document_id__types_put"];
     post?: never;
     delete?: never;
     options?: never;
@@ -3435,6 +3436,16 @@ export interface components {
       satisfies?: string[];
     };
     /**
+     * DocumentTypesRequest
+     * @description The types a document's pages are read as: each a document of its own over the same pages.
+     */
+    DocumentTypesRequest: {
+      /** Reason */
+      reason: string;
+      /** Type Ids */
+      type_ids: string[];
+    };
+    /**
      * DocumentTypesSection
      * @description config/document_types.yaml (F-00.4).
      */
@@ -4968,16 +4979,6 @@ export interface components {
        * @enum {string}
        */
       route: "text" | "ocr" | "sheet";
-    };
-    /**
-     * PageTypeRequest
-     * @description Read one page of a document as another type, in a document of its own.
-     */
-    PageTypeRequest: {
-      /** Reason */
-      reason: string;
-      /** Type Id */
-      type_id: string;
     };
     /**
      * Party
@@ -7320,7 +7321,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["CreateCaseRequest"] | null;
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {
@@ -7353,11 +7358,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: {
-      content: {
-        "application/json": components["schemas"]["CreateCaseRequest"] | null;
-      };
-    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {
@@ -8023,7 +8024,7 @@ export interface operations {
       };
     };
   };
-  retype_document_page_api_cases__case_id__documents__document_id__pages__page__type_post: {
+  set_document_period_api_cases__case_id__documents__document_id__period_put: {
     parameters: {
       query?: never;
       header?: {
@@ -8032,13 +8033,12 @@ export interface operations {
       path: {
         case_id: string;
         document_id: string;
-        page: number;
       };
       cookie?: never;
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["PageTypeRequest"];
+        "application/json": components["schemas"]["PeriodRequest"];
       };
     };
     responses: {
@@ -8062,7 +8062,7 @@ export interface operations {
       };
     };
   };
-  set_document_period_api_cases__case_id__documents__document_id__period_put: {
+  set_document_types_api_cases__case_id__documents__document_id__types_put: {
     parameters: {
       query?: never;
       header?: {
@@ -8076,7 +8076,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["PeriodRequest"];
+        "application/json": components["schemas"]["DocumentTypesRequest"];
       };
     };
     responses: {

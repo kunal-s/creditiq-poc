@@ -13,7 +13,7 @@ import {
   groupFields,
   useFields,
 } from "@/domain/extraction";
-import { DocumentPages, DocumentPeriodRow } from "./DocumentCorrections";
+import { DocumentPages, DocumentPeriodRow, DocumentTypes } from "./DocumentCorrections";
 
 /** Values shown on the document itself; the rest are one click away. */
 const KEY_VALUES = 6;
@@ -27,6 +27,7 @@ export function DocumentDetail({
   file,
   defects,
   siblings = [],
+  group = [doc],
 }: {
   caseId: string;
   doc: LogicalDocument;
@@ -34,7 +35,11 @@ export function DocumentDetail({
   defects: ChecklistItemState[];
   /** The other documents read from the same file: a page may belong to two. */
   siblings?: LogicalDocument[];
+  /** The documents read from the same pages as this one, one per type, this one first. The pages and the change of
+   * type are said once, on the first; each type keeps its own values and period. */
+  group?: LogicalDocument[];
 }) {
+  const first = group[0]?.id === doc.id;
   const viewer = useDocViewer();
   const types = useDocumentTypes();
   const c = doc.classification;
@@ -104,6 +109,7 @@ export function DocumentDetail({
           </div>
         )}
       </dl>
+      {first && <DocumentTypes caseId={caseId} group={group} />}
       <div className="space-y-2 text-[12px]">
         {doc.label_mismatch && (
           <p className="rounded border border-flag/35 bg-flag-soft px-3 py-2 text-flag-foreground">
@@ -176,15 +182,17 @@ export function DocumentDetail({
       )}
 
       <DocumentPeriodRow caseId={caseId} doc={doc} />
-      <DocumentPages caseId={caseId} doc={doc} siblings={siblings} />
+      {first && <DocumentPages caseId={caseId} doc={doc} siblings={siblings} group={group} />}
 
-      <button
-        type="button"
-        onClick={() => viewer.open({ caseId, documentId: doc.id, page: doc.page_from })}
-        className="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-2.5 py-1 text-[12px] font-medium text-primary hover:bg-muted"
-      >
-        <Eye className="h-3.5 w-3.5" /> {t("validation.openDocument")}
-      </button>
+      {first && (
+        <button
+          type="button"
+          onClick={() => viewer.open({ caseId, documentId: doc.id, page: doc.page_from })}
+          className="inline-flex items-center gap-1.5 rounded border border-border bg-surface px-2.5 py-1 text-[12px] font-medium text-primary hover:bg-muted"
+        >
+          <Eye className="h-3.5 w-3.5" /> {t("validation.openDocument")}
+        </button>
+      )}
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
   isDocumentInProgress,
   pageRange,
   useDocumentTypes,
+  groupBySamePages,
   useReadAgain,
   type TreeFile,
   type TreeNode,
@@ -291,10 +292,14 @@ function FileRows({
   }
 
   // One file split into parts: its integrity check is the file's, said once; a checklist defect
-  // that names several parts is shown on the first of them.
+  // that names several parts is shown on the first of them. Documents read from the same pages,
+  // one per type, are one part.
+  const groups = groupBySamePages(documents);
   const seen = new Set<string>();
-  const firstDefects = documents.map((doc) =>
-    defectsFor(doc.id).filter((d) => !seen.has(d.item_id) && seen.add(d.item_id)),
+  const firstDefects = groups.map((group) =>
+    group
+      .flatMap((doc) => defectsFor(doc.id))
+      .filter((d) => !seen.has(d.item_id) && seen.add(d.item_id)),
   );
   const fileReading = file.status === "registered" && documents.some(isDocumentInProgress);
   // A part that waits on a person keeps the parts open, so it is never folded out of sight.
@@ -306,7 +311,7 @@ function FileRows({
       d.status === "in_exception" ||
       d.status === "in_review",
   );
-  if (documents.length > 1 && !showParts && !partsNeedPerson) {
+  if (groups.length > 1 && !showParts && !partsNeedPerson) {
     return (
       <SplitFileRow
         caseId={caseId}
@@ -323,7 +328,7 @@ function FileRows({
   }
   return (
     <div data-testid="tree-file" data-status={file.status}>
-      {documents.length > 1 && !partsNeedPerson && (
+      {groups.length > 1 && !partsNeedPerson && (
         <button
           type="button"
           onClick={() => setShowParts(false)}
@@ -332,17 +337,18 @@ function FileRows({
           data-testid="split-file-fold"
         >
           <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-          {t("documents.foldParts", { name: file.original_name, n: documents.length })}
+          {t("documents.foldParts", { name: file.original_name, n: groups.length })}
         </button>
       )}
-      {documents.map((doc, i) => (
+      {groups.map((group, i) => (
         <DocumentRow
-          key={doc.id}
+          key={group[0]!.id}
           caseId={caseId}
-          doc={doc}
+          doc={group[0]!}
+          group={group}
           file={file}
           depth={depth}
-          part={documents.length > 1 ? i + 1 : null}
+          part={groups.length > 1 ? i + 1 : null}
           actions={
             i === 0 ? <FileActions caseId={caseId} file={file} reading={fileReading} /> : null
           }
@@ -402,7 +408,7 @@ function SplitFileRow({
               type="button"
               onClick={onOpen}
               aria-expanded={false}
-              aria-label={t("documents.showParts", { n: documents.length })}
+              aria-label={t("documents.showParts", { n: groupBySamePages(documents).length })}
               className="grid h-5 w-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted"
               data-testid="split-file-open"
             >
@@ -413,7 +419,10 @@ function SplitFileRow({
         <Empty />
         <RegisterCell column="type">
           <span className="block text-[12.5px] text-foreground" data-testid="split-file-summary">
-            {t("documents.splitSummary", { n: documents.length, types: names.join(", ") })}
+            {t("documents.splitSummary", {
+              n: groupBySamePages(documents).length,
+              types: names.join(", "),
+            })}
           </span>
           {range && <span className="block text-[11.5px] text-muted-foreground">{range}</span>}
         </RegisterCell>
@@ -590,9 +599,12 @@ function DocumentRow({
   shownDefects,
   actions,
   siblings,
+  group,
 }: {
   caseId: string;
   doc: LogicalDocument;
+  /** The documents read from the same pages, one per type, `doc` first: one row naming every type. */
+  group: LogicalDocument[];
   file: FileRecord;
   depth: number;
   part: number | null;
@@ -611,11 +623,14 @@ function DocumentRow({
   const types = useDocumentTypes();
   const { borrower, itemsFor, defectsFor, satisfiesFor } = useContext(Register);
   const [open, setOpen] = useState(false);
-  const classified = (doc.classification?.types.length ?? 0) > 0;
+  const typeIds = [...new Set(group.flatMap((d) => d.classification?.types ?? []))];
+  const classified = typeIds.length > 0;
   const confidence = doc.classification?.confidence;
-  const items = itemsFor(doc.id);
-  const defects = defectsFor(doc.id);
-  const satisfies = satisfiesFor(doc.id);
+  const unique = <T extends { item_id: string }>(xs: T[]) =>
+    xs.filter((x, i) => xs.findIndex((y) => y.item_id === x.item_id) === i);
+  const satisfies = unique(group.flatMap((d) => satisfiesFor(d.id)));
+  // A status said once: two types of the same pages both waiting on a person read as one.
+  const statuses = group.filter((d, i) => group.findIndex((x) => x.status === d.status) === i);
   const row = useRegisterRow();
 
   return (
@@ -656,7 +671,7 @@ function DocumentRow({
             >
               {classified ? (
                 <span data-testid="document-type">
-                  {doc.classification!.types.map(types.name).join(" + ")}
+                  {typeIds.map(types.name).join(" + ")}
                   {instanceLabel(doc.instance_key) && (
                     <span className="text-muted-foreground">
                       {" "}
@@ -686,7 +701,9 @@ function DocumentRow({
                 </span>
               </Chip>
             )}
-            <DocStatus caseId={caseId} doc={doc} />
+            {statuses.map((d) => (
+              <DocStatus key={d.id} caseId={caseId} doc={d} />
+            ))}
           </span>
         </RegisterCell>
         <RegisterCell column="confidence" empty={!classified || confidence == null}>
@@ -732,20 +749,26 @@ function DocumentRow({
         </RegisterCell>
       </div>
       {panel}
-      {items.length > 0 && (
-        <div className="pb-2.5 pl-10 pr-4 max-md:pl-[calc(1rem+var(--indent,0px))]">
-          <DocumentActions doc={doc} items={items} borrower={borrower} />
-        </div>
+      {group.map(
+        (d) =>
+          itemsFor(d.id).length > 0 && (
+            <div key={d.id} className="pb-2.5 pl-10 pr-4 max-md:pl-[calc(1rem+var(--indent,0px))]">
+              <DocumentActions doc={d} items={itemsFor(d.id)} borrower={borrower} />
+            </div>
+          ),
       )}
-      {open && (
-        <DocumentDetail
-          caseId={caseId}
-          doc={doc}
-          file={file}
-          defects={defects}
-          siblings={siblings}
-        />
-      )}
+      {open &&
+        group.map((d) => (
+          <DocumentDetail
+            key={d.id}
+            caseId={caseId}
+            doc={d}
+            file={file}
+            defects={unique(defectsFor(d.id))}
+            siblings={siblings}
+            group={group}
+          />
+        ))}
     </div>
   );
 }

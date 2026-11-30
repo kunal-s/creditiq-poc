@@ -2,10 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, CheckCircle2, CircleDashed, Circle } from "lucide-react";
 import type { CaseDetail, CaseProgress } from "@/api/types";
 import { Panel } from "@/components/common/Panel";
-import { CASE_TABS, caseTabPath } from "@/components/shell/nav";
+import { CASE_TABS, caseTabPath, tabShown } from "@/components/shell/nav";
 import { t } from "@/config/terminology";
 import { readinessBreakdown, readyForCredit, useChecklist } from "@/domain/checklist";
 import { caseCreated, readinessWait } from "@/domain/progress";
+import { useProductTabs } from "@/domain/productTabs";
 import { useCrossVerification } from "@/domain/crossVerification";
 import { useCam } from "@/domain/findings";
 import { usePolicy } from "@/domain/policy";
@@ -49,13 +50,18 @@ const pathOf = (caseId: string, key: string) =>
   );
 
 export function CaseProgressCard({ c, progress }: { c: CaseDetail; progress: CaseProgress }) {
-  const canChecks = useCan("finding.read");
-  const canOutputs = useCan("output.read");
-  const created = caseCreated(progress);
+  const tabs = useProductTabs(c.product);
+  // A step the product has no tab for is neither listed nor waited for.
+  const canChecks = useCan("finding.read") && tabShown(tabs, "crossVerification");
+  const canOutputs = useCan("output.read") && tabShown(tabs, "outputs");
+  // Without the assessment steps there is no case to create: the documents line stands alone.
+  const created = caseCreated(progress) || tabs !== undefined;
   const checklist = useChecklist(c.id).data;
-  const board = useCrossVerification(c.id).data;
-  const policy = usePolicy(c.id).data;
-  const cam = useCam(c.id).data;
+  // The assessment steps are read only where the product has them.
+  const assessed = tabShown(tabs, "crossVerification");
+  const board = useCrossVerification(c.id, assessed).data;
+  const policy = usePolicy(c.id, assessed).data;
+  const cam = useCam(c.id, assessed).data;
 
   const rows: Row[] = [];
   if (checklist) rows.push(documentsRow(checklist, progress, created));

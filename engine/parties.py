@@ -28,6 +28,7 @@ from .config import load_app_config
 from .configstore import reader
 from .configstore.schema import PartyList
 from .contracts import Party
+from .lap import PRODUCT as LAP_PRODUCT
 from .names import normalise_name, similarity, tokens
 from .review_items import close_item, raise_item
 from .util import stable_id
@@ -79,6 +80,7 @@ class _Party:
     source: str
     pan: str | None = None
     din: str | None = None
+    aadhaar_last4: str | None = None
     ord: int = 0
     id: str = ""
     kyc: list[str] = field(default_factory=list)
@@ -144,6 +146,11 @@ def _types(row: sqlite3.Row) -> list[str]:
 def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
     tol = name_tolerance(root)
     case = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+    if case["product"] == LAP_PRODUCT:
+        # A loan against property case's parties are its applicants (L-03.8), not a borrower and promoters.
+        from .lap.parties import applicant_parties
+
+        return applicant_parties(conn, case_id)
     header = json.loads(case["header"] or "{}")
     parties: list[_Party] = []
 
@@ -286,6 +293,17 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
     return parties
 
 
+def _document_aadhaar(identity: dict, fields: dict, people: list[_Party]) -> str | None:
+    """The last four digits of the Aadhaar number a document carries, read only when a party has them
+    (so a business-banking case, whose parties have none, never reads it)."""
+    if not any(p.aadhaar_last4 for p in people):
+        return None
+    from .lap.parties import AADHAAR_FIELDS, last4
+
+    found = identity.get("aadhaar") or next((fields[f][0] for f in AADHAAR_FIELDS if f in fields), None)
+    return last4(found)
+
+
 def _attribute(
     conn: sqlite3.Connection, doc: sqlite3.Row, people: list[_Party], tol: float
 ) -> tuple[str | None, str | None, str, str | None]:
@@ -295,23 +313,27 @@ def _attribute(
     pan = (identity.get("pan") or (fields.get("pan") or (None, None))[0] or "").strip().upper() or None
     din = (identity.get("din") or "").strip() or None
     label = doc["archive_path"] or doc["original_name"]
+    aadhaar = _document_aadhaar(identity, fields, people)
 
     match = None
     if pan:
         match = next((p for p in people if p.pan and p.pan == pan), None)
     if match is None and din:
         match = next((p for p in people if p.din and p.din == din), None)
+    if match is None and aadhaar:
+        match = next((p for p in people if p.aadhaar_last4 == aadhaar), None)
     if match is None and name:
         scored = sorted(((similarity(name, p.name), p.ord, p) for p in people), key=lambda s: (-s[0], s[1]))
         if scored and scored[0][0] >= tol:
             match = scored[0][2]
     labelled = _hint_party(doc["label_hint"], people)
-    if match is not None and name and (pan or din) and similarity(name, match.name) < tol:
+    if match is not None and name and (pan or din or aadhaar) and similarity(name, match.name) < tol:
         # An identifier names one party and the printed name another: the document is internally
         # inconsistent. The identifier's party is proposed; a person decides.
         named = max(people, key=lambda p: (similarity(name, p.name), -p.ord))
         if named.id != match.id and similarity(name, named.name) >= tol:
-            how = "PAN" if pan and match.pan == pan else "DIN"
+            how = ("PAN" if pan and match.pan == pan
+                   else "Aadhaar" if aadhaar and match.aadhaar_last4 == aadhaar else "DIN")
             return (
                 match.id,
                 "conflict",
@@ -322,7 +344,8 @@ def _attribute(
         who = name or "an unnamed person"
         return None, "no_party", f"{label}: {who} matches no party on this case; may not belong to this case", None
     if labelled is not None and labelled.id != match.id:
-        how = "PAN" if pan and match.pan == pan else ("DIN" if din and match.din == din else "name")
+        how = ("PAN" if pan and match.pan == pan else "DIN" if din and match.din == din
+               else "Aadhaar" if aadhaar and match.aadhaar_last4 == aadhaar else "name")
         return (
             match.id,
             "refiled",

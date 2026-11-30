@@ -94,11 +94,24 @@ export function useDocumentTypes() {
     queryFn: api.documentTypes,
     staleTime: Infinity,
   });
+  // The loan against property types not published yet (a file marked as one by hand). Read from
+  // the cache only: the case workspace loads them for a loan against property case, so another
+  // product's screens never ask for them.
+  const lapTypes = useQuery({
+    queryKey: ["lap", "document-types"],
+    queryFn: api.lapDocumentTypes,
+    enabled: false,
+    staleTime: Infinity,
+  });
   const byId = useCallback(
     (id: string): DocumentTypeDef | undefined => query.data?.types.find((d) => d.id === id),
     [query.data],
   );
-  const name = useCallback((id: string) => byId(id)?.name ?? id.replace(/_/g, " "), [byId]);
+  const name = useCallback(
+    (id: string) =>
+      byId(id)?.name ?? lapTypes.data?.find((d) => d.id === id)?.name ?? id.replace(/_/g, " "),
+    [byId, lapTypes.data],
+  );
   return { ...query, byId, name };
 }
 

@@ -648,6 +648,56 @@ MIGRATIONS: list[str] = [
         BEGIN SELECT RAISE(ABORT, 'model_log is append-only'); END;
     ALTER TABLE model_log ADD COLUMN kind TEXT;
     """,
+    # 23: loan against property (L-01 to L-04), created from its own form (engine/lap). Its case numbers run
+    # on a sequence of their own per product and year, so business banking keeps case_seq untouched. The
+    # form's values are kept as it sent them: the loan section, one row per applicant (with the PAN apart,
+    # for the duplicate check) and one per property. Every table carries case_id, so delete_case removes
+    # them with the case. Each statement is guarded, so the migration can take another number at a merge.
+    """
+    CREATE TABLE IF NOT EXISTS case_seq_product (
+        product TEXT NOT NULL,
+        year INTEGER NOT NULL,
+        last INTEGER NOT NULL,
+        PRIMARY KEY (product, year)
+    );
+    CREATE TABLE IF NOT EXISTS lap_cases (
+        case_id TEXT PRIMARY KEY,
+        loan TEXT NOT NULL                 -- the loan section's values, JSON
+    );
+    CREATE TABLE IF NOT EXISTS lap_applicants (
+        case_id TEXT NOT NULL,
+        key TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL,
+        profile TEXT,
+        pan TEXT,
+        "values" TEXT NOT NULL,            -- the row's values, JSON
+        PRIMARY KEY (case_id, key)
+    );
+    CREATE TABLE IF NOT EXISTS lap_properties (
+        case_id TEXT NOT NULL,
+        key TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        "values" TEXT NOT NULL,            -- the row's values, JSON
+        PRIMARY KEY (case_id, key)
+    );
+    CREATE INDEX IF NOT EXISTS lap_applicants_pan ON lap_applicants(pan);
+    """,
+    # 24: a loan against property form saved before the case exists (L-02.4). A draft has no case ID and no
+    # checklist, belongs to the person who saved it, and holds the form's values as typed (JSON), not the
+    # files. Guarded like 23, so the migration can take another number at a merge.
+    """
+    CREATE TABLE IF NOT EXISTS lap_drafts (
+        id TEXT PRIMARY KEY,
+        owner TEXT NOT NULL,
+        title TEXT NOT NULL,
+        form TEXT NOT NULL,                -- loan, applicants, properties and message_fields, JSON
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS lap_drafts_owner ON lap_drafts(owner, updated_at);
+    """,
 ]
 
 

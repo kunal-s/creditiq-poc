@@ -23,6 +23,22 @@ class ChecklistItemState(BaseModel):
     document_ids: list[str] = Field(default_factory=list)
     why: str
     basis: str
+    stage: str | None = None
+    """Loan against property: the bank stage the item is needed by (L-06.4). None on business banking."""
+    request: str | None = None
+    """Loan against property: what to ask for, naming whom it is for (L-06.3). None on business banking,
+    whose request is on the item's definition."""
+
+
+class NotApplicableItem(BaseModel):
+    """Loan against property: an item that does not apply to an applicant, a property or the case,
+    and why (L-06.5)."""
+
+    item_id: str
+    name: str
+    group: str
+    """The applicant, property or case it was considered for, as the checklist's groups name them."""
+    reason: str
 
 
 class Readiness(BaseModel):
@@ -37,6 +53,11 @@ class Readiness(BaseModel):
     items: list[ChecklistItemState]
     ready_for_credit: bool = False
     """F-13.5: every item satisfied or waived, on a confirmed checklist."""
+    groups: list[str] = Field(default_factory=list)
+    """Loan against property: the items' `section` values in display order (each applicant, each
+    property, then the case). Empty on business banking, which orders by the taxonomy's sections."""
+    not_applicable: list[NotApplicableItem] = Field(default_factory=list)
+    """Loan against property: the items that do not apply, each with its reason (L-06.5)."""
 
 
 class QueryItem(BaseModel):
@@ -50,6 +71,11 @@ class QueryItem(BaseModel):
     source_ref: str
     evidence: list[Evidence] = Field(default_factory=list)
     resolved: bool = False
+    """No longer open: its need was met, or it no longer applies (`no_longer_needed`)."""
+    no_longer_needed: bool = False
+    """A loan against property item that dropped out because it no longer applies to the case (its
+    checklist item or its cross-check is not part of the case's list any more), not because it was met.
+    Always false for business banking. Implies `resolved`."""
 
 
 Outcome = Literal["pass", "fail", "incomplete", "not_applicable"]

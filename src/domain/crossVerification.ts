@@ -29,10 +29,11 @@ export const SEVERITIES: FindingSeverity[] = ["serious", "moderate", "mild"];
 
 const boardKey = (caseId: string) => ["cases", caseId, "cross-verification"];
 
-export function useCrossVerification(caseId: string) {
+export function useCrossVerification(caseId: string, enabled = true) {
   return useQuery({
     queryKey: boardKey(caseId),
     queryFn: () => api.caseCrossVerification(caseId),
+    enabled,
   });
 }
 

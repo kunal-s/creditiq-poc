@@ -43,7 +43,7 @@ def test_role_without_permission_gets_403(client: TestClient):
 
 def test_meta_carries_the_case_field_lists(client: TestClient):
     meta = client.get("/api/meta", headers=sign_in(client, RM)).json()
-    assert [o["id"] for o in meta["products"]] == ["bbg"]
+    assert [o["id"] for o in meta["products"]] == ["bbg", "lap"]
     assert meta["product_default"] == "bbg"
     assert {"new", "renewal", "enhancement", "takeover", "unknown"} == {o["id"] for o in meta["case_types"]}
     assert "mumbai_hub" in {o["id"] for o in meta["branches"]}
@@ -271,7 +271,7 @@ def test_store_migrates_to_version_22(published_data_root):
 
     conn = db.connect(published_data_root)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS) == 22
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS) == 24
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         finding_columns = {r["name"] for r in conn.execute("PRAGMA table_info(findings)")}
         case_columns = {r["name"] for r in conn.execute("PRAGMA table_info(cases)")}

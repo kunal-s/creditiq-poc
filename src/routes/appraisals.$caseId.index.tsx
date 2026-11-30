@@ -7,6 +7,9 @@ import { reviewItemPath } from "@/components/review/reviewLinks";
 import { CaseScreen } from "@/components/shell/CaseScreen";
 import { t } from "@/config/terminology";
 import { OverviewReadiness } from "@/components/case/checklist/Glance";
+import { IndicativeEligibility } from "@/components/lap/IndicativeEligibility";
+import { LapCaseBlock } from "@/components/lap/LapCaseBlock";
+import { LAP_PRODUCT } from "@/domain/lap";
 import { useCaseProgress } from "@/domain/progress";
 import { useReviewQueue } from "@/domain/review";
 import { useCan } from "@/domain/session";
@@ -45,6 +48,9 @@ function Overview({ c, progress }: { c: CaseDetail; progress: CaseProgress }) {
       {/* Document readiness in detail (whether it can go to credit review, the counts, every
           document by section), folded into one line under the progress. */}
       <OverviewReadiness caseId={progress.case_id} progress={progress} />
+      {/* A loan against property case: its applicants, properties and loan, and how to change them. */}
+      {c.product === LAP_PRODUCT && <LapCaseBlock caseId={c.id} />}
+      {c.product === LAP_PRODUCT && <IndicativeEligibility caseId={c.id} />}
 
       <WaitingForDecision caseId={progress.case_id} />
     </div>

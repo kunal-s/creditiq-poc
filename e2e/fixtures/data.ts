@@ -60,6 +60,7 @@ import type {
   XvItem,
   XvRun,
 } from "../../src/api/types";
+import { LAP_CASE_TYPES } from "./lap";
 
 export const API = "http://localhost:8201";
 
@@ -173,8 +174,18 @@ export const META: Meta = {
     { id: "term_loan", label: "Term loan" },
     { id: "bank_guarantee", label: "Bank guarantee" },
   ],
-  products: [{ id: "bbg", label: "Business banking" }],
+  // Loan against property is created from its own form (config/app.yaml `form: lap`).
+  products: [
+    { id: "bbg", label: "Business banking", form: null },
+    {
+      id: "lap",
+      label: "Loan against property",
+      form: "lap",
+      tabs: ["overview", "identity", "documents", "extraction", "completeness"],
+    },
+  ],
   product_default: "bbg",
+  product_case_types: { lap: LAP_CASE_TYPES },
   case_types: [
     { id: "new", label: "New" },
     { id: "renewal", label: "Renewal" },
@@ -408,6 +419,7 @@ function query(
     source_kind: "checklist",
     source_ref: id,
     resolved: false,
+    no_longer_needed: false,
     evidence: [],
     ...extra,
   };

@@ -15,6 +15,7 @@ import { t } from "@/config/terminology";
 import { useDocumentTypes } from "@/domain/documents";
 import { refusal } from "@/domain/errors";
 import { formatValue, useParties } from "@/domain/extraction";
+import { useLapAssignableTypes } from "@/domain/lapAssign";
 import { decisionsFor, reasonMin, useDecideReview } from "@/domain/review";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +60,8 @@ export function DecisionDialog({
   const [reason, setReason] = useState("");
   const decide = useDecideReview();
   const types = useDocumentTypes();
+  // A loan against property case also offers its own document types (TC-L14).
+  const lapTypes = useLapAssignableTypes(item.kind === "type" ? item.case_id : undefined);
   const manual = item.kind === "quality" && decision === "correct";
   const partyCorrect = item.kind === "party" && decision === "correct";
   const parties = useParties(item.case_id);
@@ -109,7 +112,24 @@ export function DecisionDialog({
             {d.name}
           </option>
         ))}
+        {lapTypes.length > 0 && (
+          <optgroup label={t("lap.assign.group")}>
+            {lapTypes.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
+      {lapTypes.some((d) => d.id === value) && (
+        <span
+          className="mt-1 block text-[11.5px] text-muted-foreground"
+          data-testid="assign-by-hand"
+        >
+          {t("lap.assign.byHand")}
+        </span>
+      )}
       {types.isError && <ErrorState error={types.error} compact />}
     </label>
   );

@@ -9,7 +9,9 @@ import { t } from "@/config/terminology";
 import { StepHeader } from "@/components/case/TabSection";
 import { stepKicker } from "@/domain/steps";
 import { useAnchor } from "@/domain/anchor";
+import { useCase } from "@/domain/cases";
 import { useChecklist, type Filter } from "@/domain/checklist";
+import { LAP_PRODUCT } from "@/domain/lap";
 import { useFindings } from "@/domain/findings";
 import { useCaseProgress } from "@/domain/progress";
 import { useCan } from "@/domain/session";
@@ -51,6 +53,7 @@ function CompletenessTab() {
   const [filter, setFilter] = useState<Filter>("all");
   const { caseId } = Route.useParams();
   const checklist = useChecklist(caseId);
+  const lap = useCase(caseId).data?.product === LAP_PRODUCT;
   const canReadFindings = useCan("finding.read");
   const findings = useFindings(caseId, canReadFindings);
   const gate = useCaseProgress(caseId).data?.gate ?? null;
@@ -62,7 +65,7 @@ function CompletenessTab() {
       <StepHeader
         kicker={stepKicker(caseId, "completeness")}
         title={t("page.completeness.title")}
-        purpose={t("page.completeness.purpose")}
+        purpose={t(lap ? "page.completeness.purposeLap" : "page.completeness.purpose")}
       />
       <div className="space-y-4 px-4 py-5 pb-10 sm:px-6">
         <QueryView
@@ -80,6 +83,7 @@ function CompletenessTab() {
                   r={r}
                   gate={gate}
                   blockingFindings={blockingFindings}
+                  lap={lap}
                 />
               </Anchor>
               <ChecksNeed caseId={caseId} />

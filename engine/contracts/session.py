@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .lap import ProductOption
+
 
 class SessionUser(BaseModel):
     id: str
@@ -61,7 +63,8 @@ class Meta(BaseModel):
     channels: list[Option]
     constitutions: list[Option]
     facilities: list[Option]
-    products: list[Option]
+    products: list[ProductOption]
+    """Every product; one with `form` set is created from its own form, never from the proposal."""
     product_default: str | None = None
     case_types: list[Option]
     branches: list[Option]
@@ -70,3 +73,6 @@ class Meta(BaseModel):
     """The stage a new case starts at (T2.1)."""
     case_create_minimum: list[str]
     features: Features = Field(default_factory=Features)
+    product_case_types: dict[str, list[Option]] = Field(default_factory=dict)
+    """The case types of a product created from its own form, by product id (`lap`), so a list of cases
+    can label them."""

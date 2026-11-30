@@ -105,7 +105,7 @@ class Context:
         self.own_banks = alignment.own_bank_names
         self.fy_start = alignment.financial_year_start_month
         self.version = reader.published_version(root)["version"]
-        self.rules = reader.load_crosschecks(root).enabled_rules
+        self.rules = reader.load_crosschecks(root).rules_for(case.product)
         types = reader.load_document_types(root).types
         self.type_names = {t.id: t.name for t in types}
         self.type_names[CASE_RECORD] = "Sourcing message"
@@ -1348,7 +1348,7 @@ def run(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> list[Finding]
     found = evaluate(root, case, facts_module.compute(conn, root, case))
     failing = {f"finding:{f.id}" for f in found if f.outcome == "fail"}
     with transaction(conn):
-        rules = reader.load_crosschecks(root).enabled_rules
+        rules = reader.load_crosschecks(root).rules_for(case.product)
         xv.assign_refs(conn, case.id, found, rules)
         xv.record_run(conn, case.id, found, rules, [t.id for t in reader.load_document_types(root).types])
         escalated = unresolved_escalations(conn, case.id)

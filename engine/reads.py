@@ -166,6 +166,8 @@ def query_items(conn: sqlite3.Connection, case_id: str) -> list[QueryItem]:
         d = dict(row)
         d["group"] = d.pop("grp")
         d["evidence"] = [Evidence(**e) for e in json.loads(d["evidence"])]
+        # 2 is "no longer needed" (engine/queries.NO_LONGER_NEEDED): done with, but not because it was met.
+        d["no_longer_needed"] = d["resolved"] == 2
         d["resolved"] = bool(d["resolved"])
         out.append(QueryItem(**d))
     return out

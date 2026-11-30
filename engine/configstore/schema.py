@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import ast
 import re
+import string
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..units import DEFAULT_UNIT, DisplayUnit
 
@@ -174,6 +175,108 @@ class ChecklistItemDef(BaseModel):
     """How to ask for it when missing, in plain language (F-14.2)."""
 
 
+LapScope = Literal["case", "applicant", "property", "owner"]
+
+# What an item's `applies_to` may test, by its scope: a case item tests the case alone; an applicant
+# item the applicant's row and the case; a property item the property's row and the case.
+LAP_APPLIES_TO_KEYS: dict[str, set[str]] = {
+    "case": {"case_types"},
+    "applicant": {"case_types", "profiles", "roles", "other_income", "has"},
+    "property": {"case_types", "property_types", "has"},
+    "owner": {"case_types"},
+}
+LAP_PLACEHOLDERS: dict[str, set[str]] = {"case": set(), "applicant": {"applicant"}, "property": {"property"},
+                                    "owner": {"owner", "property"}}
+# Coverage rules that read only the documents given to them, so they work on one applicant's documents.
+LAP_COVERAGE_KINDS = {"financial_year", "assessment_years", "monthly_periods", "account_months", "statements"}
+
+
+class LapStage(BaseModel):
+    """A bank stage a loan against property document is needed by (L-06.4)."""
+
+    id: str
+    label: str
+
+
+class LapPendingType(BaseModel):
+    """A document type the checklist names that the document types do not hold yet. Its items are
+    satisfied once the type is published and documents are recognised as it (L-07)."""
+
+    id: str
+    name: str
+
+
+class LapAppliesTo(BaseModel):
+    """When an item applies (L-06.1, L-06.2). Every key given must match; a key left out matches
+    everything. Values are ids of config/lap_intake.yaml's option lists."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_types: list[str] | None = None
+    profiles: list[str] | None = None
+    roles: list[str] | None = None
+    other_income: list[str] | None = None
+    """Any one of these declared on the applicant's row."""
+    property_types: list[str] | None = None
+    has: list[str] | None = None
+    """Fields of the row that must be given (for example gstin)."""
+
+    def keys(self) -> list[str]:
+        return [k for k in type(self).model_fields if getattr(self, k) is not None]
+
+
+class LapItemDef(BaseModel):
+    """A loan against property checklist item (L-06.2), repeated per applicant or per property by
+    its scope (L-06.3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    section: str
+    scope: LapScope
+    applies_to: LapAppliesTo = Field(default_factory=LapAppliesTo)
+    stage: str
+    satisfied_by: list[str] = Field(min_length=1)
+    """Document type ids; any one of them satisfies the item (L-06.6)."""
+    coverage: CoverageRule | None = None
+    """Completeness rule over the instance's own documents; None means one valid document suffices."""
+    blocking: bool
+    weight: int = Field(gt=0)
+    why: str
+    basis: str
+    request: str
+    """How to ask for it; {applicant} or {property} name whom it is for."""
+    source: Source
+
+    @model_validator(mode="after")
+    def _scope(self) -> "LapItemDef":
+        wrong = sorted(set(self.applies_to.keys()) - LAP_APPLIES_TO_KEYS[self.scope])
+        if wrong:
+            raise ValueError(f"{self.id}: a {self.scope} item cannot test {', '.join(wrong)}")
+        names = {f for _, f, _, _ in string.Formatter().parse(self.request) if f is not None}
+        if names - LAP_PLACEHOLDERS[self.scope]:
+            raise ValueError(f"{self.id}: request may name only {sorted(LAP_PLACEHOLDERS[self.scope]) or 'nothing'}")
+        if self.coverage is not None and self.coverage.kind not in LAP_COVERAGE_KINDS:
+            raise ValueError(f"{self.id}: coverage {self.coverage.kind!r} needs the case's parties, "
+                             "not one applicant's")
+        return self
+
+
+class LapChecklist(BaseModel):
+    """The loan against property checklist (docs/lap-functional-requirements.md L-06), derived after a
+    case is created from its applicants, properties and case type (engine/lap/checklist.py)."""
+
+    review_gate_threshold: int
+    review_gate_stages: list[str] = Field(min_length=1)
+    """The stages the review gate counts (L-06.4); later stages are listed and do not block."""
+    stages: list[LapStage] = Field(min_length=1)
+    sections: list[str]
+    """Order of the items within each applicant, property and the case."""
+    pending_document_types: list[LapPendingType] = Field(default_factory=list)
+    items: list[LapItemDef]
+
+
 class ChecklistTaxonomySection(BaseModel):
     """config/checklist_taxonomy.yaml"""
 
@@ -182,6 +285,34 @@ class ChecklistTaxonomySection(BaseModel):
     review_gate_threshold: int
     disbursement_gate_threshold: int
     items: list[ChecklistItemDef]
+    lap: LapChecklist | None = None
+    """Loan against property: its own checklist. A version published before it existed has none."""
+
+
+def lap_checklist_problems(lap: LapChecklist, type_ids: set[str], bbg_item_ids: set[str]) -> list[str]:
+    """What is wrong with the loan against property checklist, one problem per line."""
+    where = "checklist_taxonomy.lap"
+    problems: list[str] = []
+    stage_ids = [s.id for s in lap.stages]
+    pending = [p.id for p in lap.pending_document_types]
+    item_ids = [i.id for i in lap.items]
+    for label, ids in (("stage", stage_ids), ("pending document type", pending), ("item", item_ids),
+                       ("section", lap.sections)):
+        problems += [f"{where}: {label} {i!r} listed twice" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    problems += [f"{where}: review_gate_stages names unknown stage {s!r}" for s in lap.review_gate_stages
+                 if s not in stage_ids]
+    problems += [f"{where}.pending_document_types: {p!r} is a published document type; remove it here"
+                 for p in pending if p in type_ids]
+    problems += [f"{where}.items: {i!r} is also a business-banking item id" for i in item_ids if i in bbg_item_ids]
+    known = type_ids | set(pending)
+    for item in lap.items:
+        at = f"{where}.items.{item.id}"
+        if item.stage not in stage_ids:
+            problems.append(f"{at}: unknown stage {item.stage!r}")
+        if item.section not in lap.sections:
+            problems.append(f"{at}: section {item.section!r} is not in lap.sections")
+        problems += [f"{at}: satisfied_by unknown document type {t!r}" for t in item.satisfied_by if t not in known]
+    return problems
 
 
 DocumentGroup = Literal[
@@ -535,6 +666,10 @@ class CrossCheckRule(BaseModel):
     """A switched-off rule stays in configuration, and is still validated, but is not run: it gives
     no finding, so no review item, query, CAM or PD-note entry, and blocks nothing. A version
     published before the switch existed reads every rule as enabled."""
+    products: list[str] | None = None
+    """The products (config/app.yaml `products`) the rule runs for; None runs it for every product. A
+    rule that does not run for a case's product gives it no finding, review item, query, CAM or
+    PD-note entry. A version published before it existed reads every rule as running for every product."""
 
 
 class CrossChecksSection(BaseModel):
@@ -553,6 +688,11 @@ class CrossChecksSection(BaseModel):
     def enabled_rules(self) -> list[CrossCheckRule]:
         """The rules that run, in their configured order."""
         return [r for r in self.rules if r.enabled]
+
+    def rules_for(self, product: str | None) -> list[CrossCheckRule]:
+        """The enabled rules that run for a case of this product, in their configured order. A case
+        with no product is one made before products existed: business banking's, so every rule runs."""
+        return [r for r in self.enabled_rules if r.products is None or product is None or product in r.products]
 
 
 CamKind = Literal[
@@ -883,6 +1023,8 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
     covered = {item for t in types.types for item in t.satisfies}
     for item in sorted(item_ids - covered):
         problems.append(f"checklist item {item!r} is satisfied by no document type")
+    if checklist.lap is not None:
+        problems += lap_checklist_problems(checklist.lap, set(type_ids), item_ids)
     ages = sections["document_ages"]
     assert isinstance(ages, DocumentAgesSection)
     for age in ages.ages:

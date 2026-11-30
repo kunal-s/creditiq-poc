@@ -38,6 +38,7 @@ export function ReadinessPanel({
   r,
   gate,
   blockingFindings = 0,
+  lap = false,
 }: {
   caseId: string;
   r: Readiness;
@@ -45,7 +46,13 @@ export function ReadinessPanel({
   gate: AssessmentGate | null;
   /** Failed blocking cross-checks (F-19.5): shown here, decided on their tab. */
   blockingFindings?: number;
+  /** A loan against property case: the gate sends the case to credit review (L-12, credit
+   * review gate), so its words say that. */
+  lap?: boolean;
 }) {
+  // The gate's words: a loan against property case's own, otherwise the business banking ones.
+  const gateWord = (key: string, vars?: Record<string, string | number>) =>
+    t(lap ? `assessment.lap.${key}` : `assessment.${key}`, vars);
   const mutation = useOpenAssessment(caseId);
   const mayCreate = useCan("review.decide");
   const taxonomy = useTaxonomy();
@@ -71,7 +78,8 @@ export function ReadinessPanel({
       threshold: r.gate_pct,
       met: r.gate_met,
     },
-    ...(taxonomy.data
+    // A loan against property case has its own stages (L-06.4): only the review gate applies to it here.
+    ...(taxonomy.data && !r.groups?.length
       ? [
           {
             label: t("readiness.disbursementGate"),
@@ -91,8 +99,8 @@ export function ReadinessPanel({
   ] as const;
   const verdict = pending
     ? gate.can_open
-      ? t("assessment.gateTitle")
-      : t("assessment.gateTitleBlocked")
+      ? gateWord("gateTitle")
+      : gateWord("gateTitleBlocked")
     : ready
       ? t("readinessGates.readyForCredit")
       : t("readiness.notReady");
@@ -101,14 +109,14 @@ export function ReadinessPanel({
   return (
     <Panel
       title={t("caseHeader.readiness")}
-      subtitle={pending ? t("assessment.gateIntro") : undefined}
+      subtitle={pending ? gateWord("gateIntro") : undefined}
       testId="create-case-panel"
       action={
         pending && (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span
               className="flex items-center gap-2"
-              title={t("assessment.conditionsHelp")}
+              title={gateWord("conditionsHelp")}
               data-testid="gate-progress"
             >
               <span className="flex gap-1" aria-hidden>
@@ -130,7 +138,7 @@ export function ReadinessPanel({
                 onClick={() => mutation.mutate()}
                 title={
                   gate.can_open
-                    ? t("assessment.createHelp")
+                    ? gateWord("createHelp")
                     : `${t("assessment.createBlocked")} ${unmet}`
                 }
                 data-testid="create-case"
@@ -142,7 +150,7 @@ export function ReadinessPanel({
                 )}
               >
                 {mutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
-                {mutation.isPending ? t("assessment.creating") : t("assessment.create")}
+                {mutation.isPending ? gateWord("creating") : gateWord("create")}
               </button>
             )}
           </span>
@@ -172,7 +180,7 @@ export function ReadinessPanel({
             </p>
             {gate?.open && gate.opened_at && (
               <p className="mt-0.5 text-[12px] text-primary" data-testid="assessment-created">
-                {t("assessment.created", { at: gate.opened_at.slice(0, 10) })}
+                {gateWord("created", { at: gate.opened_at.slice(0, 10) })}
               </p>
             )}
             {blockingFindings > 0 && (

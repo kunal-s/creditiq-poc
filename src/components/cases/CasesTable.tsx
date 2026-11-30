@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
 import type { CaseSummary, Stage } from "@/api/types";
 import { formatDate, formatInr, stageKey, stageLabel, useLabels } from "@/domain/cases";
-import { CASE_TABS, caseTabPath, tabForStage } from "@/components/shell/nav";
+import { CASE_TABS, caseTabPath, tabForStage, tabShown } from "@/components/shell/nav";
+import { useProductTabs } from "@/domain/productTabs";
 import { t } from "@/config/terminology";
 import { useCan, useSession } from "@/domain/session";
 import { cn } from "@/lib/utils";
@@ -21,10 +22,11 @@ const stageTone: Record<Stage, string> = {
 export function StageLink({ c }: { c: CaseSummary }) {
   const permissions = useSession()?.user.permissions ?? [];
   const key = stageKey(c.stage);
+  const tabs = useProductTabs(c.product);
   const tab = key ? tabForStage(key) : undefined;
-  // A stage the role may not open links to the case Overview instead.
+  // A stage the role may not open, or the product has no tab for, links to the case Overview instead.
   const to =
-    tab && permissions.includes(tab.permission)
+    tab && permissions.includes(tab.permission) && tabShown(tabs, tab.key)
       ? caseTabPath(c.id, tab)
       : caseTabPath(c.id, CASE_TABS[0]!);
   return (

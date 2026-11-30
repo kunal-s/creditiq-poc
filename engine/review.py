@@ -42,6 +42,7 @@ from . import cases, completeness, figure_edits, jobs, recalculation
 from .configstore import reader
 from .contracts import ReviewDecisionRequest, ReviewItem
 from .db import log_decision, transaction
+from .lap import document_types as lap_document_types
 from .pipeline import effective_types, refresh_case
 from .review_items import close_item, reopen_item, resolve_escalation
 from .util import dumps, now_iso, stable_id
@@ -148,7 +149,10 @@ def decide(
             _require(doc is not None, "the document no longer exists", 409)
             if decision == "assign":
                 type_ids = {t.id for t in reader.load_document_types(root).types}
-                _require(isinstance(body.value, str) and body.value in type_ids,
+                # A loan against property case also takes its pending types (TC-L14): the service reads only
+                # published types, so such a document is not read again; the person's word is its type.
+                by_hand = lap_document_types.assignable_ids(conn, root, case_id)
+                _require(isinstance(body.value, str) and body.value in type_ids | by_hand,
                          "assign needs a document type id from the closed list")
                 conn.execute(
                     "UPDATE documents SET assigned_types = ?, status = 'classified' WHERE id = ?",
@@ -156,7 +160,8 @@ def decide(
                 )
                 log.update(document_id=doc["id"], assigned_type=body.value,
                            classification=json.loads(doc["classification"] or "null"))
-                queue_reextract = doc["id"]
+                if body.value in type_ids:
+                    queue_reextract = doc["id"]
             elif decision == "waive":
                 log.update(document_id=doc["id"])
             else:

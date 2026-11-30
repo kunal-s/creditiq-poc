@@ -2,7 +2,13 @@ import { AlertTriangle, CheckCircle2, CircleDashed, Info } from "lucide-react";
 import type { CaseProgress, Readiness } from "@/api/types";
 import { Panel } from "@/components/common/Panel";
 import { t } from "@/config/terminology";
-import { readyForCredit, scoreText, useChecklist, useTaxonomy } from "@/domain/checklist";
+import {
+  readyForCredit,
+  scoreText,
+  sectionOrder,
+  useChecklist,
+  useTaxonomy,
+} from "@/domain/checklist";
 import { readinessWait } from "@/domain/progress";
 import { cn } from "@/lib/utils";
 import { DocumentReadiness, DocumentStatusList } from "./Readiness";
@@ -71,7 +77,7 @@ export function OverviewReadiness({
       </summary>
       <div className="space-y-4 border-t border-border p-4">
         <OverviewStatus r={r} />
-        <ReadinessCard r={r} sections={taxonomy.data?.sections} />
+        <ReadinessCard r={r} sections={sectionOrder(r, taxonomy.data?.sections)} />
       </div>
     </details>
   );

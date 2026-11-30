@@ -83,7 +83,11 @@ class Party(BaseModel):
     id: str
     case_id: str
     name: str
-    role: Literal["borrower", "director", "partner", "proprietor", "guarantor", "promoter"]
+    role: Literal[
+        "borrower", "director", "partner", "proprietor", "guarantor", "promoter",
+        "applicant", "co_applicant", "owner_only",
+    ]
+    """The last three are a loan against property applicant's roles (config/lap_intake.yaml)."""
     pan: str | None = None
     din: str | None = None
     source: str

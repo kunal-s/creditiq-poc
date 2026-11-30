@@ -79,6 +79,12 @@ def option_default(key: str) -> str | None:
     return node.get("default") if isinstance(node, dict) else None
 
 
+def product_tabs(product: str | None) -> list[str] | None:
+    """The case tabs a product shows (config/app.yaml `products`, `tabs`), or None for every tab."""
+    option = next((o for o in option_list("products") if o["id"] == product), None)
+    return list(option["tabs"]) if option and option.get("tabs") is not None else None
+
+
 def branch_for_label(label: str | None) -> str | None:
     """The branch id whose label matches a user's branch (case-insensitive)."""
     if not label:

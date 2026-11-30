@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import (branch_for_label, feature_enabled, find_user_by_id, load_app_config, option_default,
-                     option_ids)
+                     option_ids, option_list)
 from .contracts import CaseCreate, CaseDetail, CaseSummary, HeaderField
 from .db import log_decision, transaction
 from .names import normalise_name, similarity
@@ -43,7 +43,14 @@ def _next_case_id(conn: sqlite3.Connection, year: int) -> str:
     return load_app_config()["case_id"]["format"].format(year=year, seq=seq)
 
 
+def has_own_form(product: str | None) -> bool:
+    """A product created from its own form (config/app.yaml `form`, e.g. lap), never from this one."""
+    return any(o["id"] == product and o.get("form") for o in option_list("products"))
+
+
 def _validate(data: CaseCreate) -> None:
+    if has_own_form(data.product):
+        raise CaseError(f"product {data.product!r} is created from its own form")
     if data.channel not in option_ids("channels"):
         raise CaseError(f"unknown channel {data.channel!r}")
     if data.constitution not in option_ids("constitutions"):

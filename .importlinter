@@ -41,6 +41,7 @@ source_modules =
     engine.model_retry
     engine.model_usage
     engine.keys
+    engine.lap
     engine.names
     engine.outbox
     engine.output_sources

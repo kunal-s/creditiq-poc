@@ -102,7 +102,15 @@ export function useLabels() {
   const facilities = useCallback((ids: string[]) => ids.map(facility).join(", "), [facility]);
   const channel = useCallback((id: string) => find(meta?.channels, id), [meta]);
   const product = useCallback((id?: string | null) => recorded(meta?.products, id), [meta]);
-  const caseType = useCallback((id?: string | null) => recorded(meta?.case_types, id), [meta]);
+  // A product with its own case types (loan against property) is labelled from its own list.
+  const caseType = useCallback(
+    (id?: string | null) =>
+      recorded(
+        [...(meta?.case_types ?? []), ...Object.values(meta?.product_case_types ?? {}).flat()],
+        id,
+      ),
+    [meta],
+  );
   const branch = useCallback((id?: string | null) => recorded(meta?.branches, id), [meta]);
   const bankStage = useCallback((id?: string | null) => recorded(meta?.bank_stages, id), [meta]);
   // Product and case type in one line; a case from before case types were recorded shows its

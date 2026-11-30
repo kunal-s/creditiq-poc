@@ -122,6 +122,8 @@ const OPTION_LISTS = {
 
 export function optionsFor(field: string, meta: Meta): Option[] {
   if (field === "facilities") return meta.facilities;
+  // A product created from its own form (loan against property) is not offered here.
+  if (field === "product") return meta.products.filter((p) => !p.form);
   const key = OPTION_LISTS[field as keyof typeof OPTION_LISTS];
   return key ? (meta[key] as Option[]) : [];
 }

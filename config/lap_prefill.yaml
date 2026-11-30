@@ -1,0 +1,93 @@
+# Loan against property: the words the parser of a pasted RM message reads (docs/lap-functional-requirements.md
+# L-02.1). Vocabulary only; the rules are in engine/lap/prefill.py. Deployment bootstrap configuration,
+# read like config/lap_intake.yaml: a change needs no code change, only a restart of the engine. Each list
+# is keyed by the id of an option of config/lap_intake.yaml `options`, which the engine checks when it first
+# reads this file. Every word is matched as a whole word; a word written in capitals only (BT, CTS) matches
+# in capitals only. Honorifics and connecting words are those of config/app.yaml `proposal`.
+
+# The kind of loan asked for. Both BT and top-up words in one message propose BT plus top-up.
+case_types:
+  balance_transfer: [balance transfer, BT, takeover, take over, take-over, transfer from]
+  top_up: [top-up, top up, topup, additional loan]
+  fresh: [fresh, new loan, fresh loan]
+
+# What the loan is for.
+end_uses:
+  business_expansion: [business expansion, expansion]
+  working_capital: [working capital]
+  debt_consolidation: [debt consolidation, consolidation]
+  education: [education, studies, tuition]
+  medical: [medical, treatment, hospital]
+  marriage: [marriage, wedding]
+  property_purchase: [purchase of property, property purchase, buy a property]
+
+# How an applicant earns, read on the line that names the person.
+profiles:
+  salaried: [salary, salaried, employed, employee, job]
+  sep: [practice, practising, practicing, doctor, clinic, advocate, architect, consultant, chartered accountant]
+  senp: [business, businessman, trader, trading, manufacturer, proprietor, self-employed, self employed]
+
+# Income other than salary or business, read on the line that names the person.
+other_income:
+  rental: [rent, rental]
+
+# The kind of property offered.
+property_types:
+  residential_flat: [flat, apartment, society]
+  residential_house: [bungalow, independent house, house, villa, row house]
+  commercial_office: [office]
+  commercial_shop: [shop, showroom]
+  industrial: [factory, industrial, warehouse, godown]
+  mixed_use: [mixed use, mixed-use]
+  plot: [plot, land]
+
+# How the property is used today.
+occupancies:
+  self_occupied_residence: [self occupied, self-occupied, own residence, residence]
+  self_occupied_business: [business premises, own business]
+  rented: [rented, on rent, tenanted, tenant, let out, leased]
+  vacant: [vacant]
+
+# How a co-applicant, guarantor or owner is related to the applicant.
+relationships:
+  spouse: [spouse, wife, husband]
+  father: [father]
+  mother: [mother]
+  son: [son]
+  daughter: [daughter]
+  brother: [brother]
+  sister: [sister]
+  business_partner: [business partner, partner]
+
+# The role a person is named in.
+roles:
+  co_applicant: [co-applicant, co applicant, coapplicant, co-borrower, co borrower]
+  guarantor: [guarantor]
+
+# Words that show a line is about the property: its PIN code, city and value are read there.
+property_context: [CTS, survey, "S. No", "S.No", gat, khasra, property, collateral, mortgage, security, society, flat, bungalow, shop, office, plot]
+
+# The value of the property, read next to an amount.
+value_words: [value, valuation, valued, worth, market value]
+
+# The loan taken over, read next to an amount.
+outstanding_words: [outstanding, "o/s", pos, balance, present loan, existing loan]
+
+# The loan asked for, read next to an amount.
+request_words: [loan, lap, requirement, required, require, requested, request, need, needs, needed, looking for, sanction, amount]
+
+# The length of the loan.
+tenor_years: [years, year, yrs, yr]
+tenor_months: [months, month, mths, mth]
+
+# A loan origination system's application number, read after one of these labels.
+application_id_labels: [application id, application no, application number, app id, LOS id, LOS no]
+
+# An amount that is the sum of the parts (the total, not one of them).
+total_words: [total, combined, overall, aggregate]
+
+# What an applicant earns and owes each month, read next to an amount on the line that names the person.
+income_words: [income, salary, earning, earns, take-home, take home]
+obligation_words: [emi, emis, obligation, obligations, existing loans]
+monthly_words: [per month, p.m., pm, monthly, a month, "/month", pcm]
+annual_words: [per annum, p.a., pa, annual, annually, yearly, a year, lpa]

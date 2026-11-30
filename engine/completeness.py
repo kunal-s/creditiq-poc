@@ -33,6 +33,7 @@ from .configstore import reader
 from .configstore.schema import ChecklistItemDef
 from .contracts import CaseDetail, ChecklistItemState, Readiness
 from .facts import DECLARATION, MESSAGE_ACCOUNT, banking_named
+from .lap import PRODUCT as LAP_PRODUCT
 from .parties import field_map, table_rows
 from .pipeline import effective_types
 from .util import (
@@ -642,7 +643,11 @@ class Evaluator:
 def applicable_items(root: Path, case: CaseDetail, data: CaseData | None) -> tuple[list[ChecklistItemDef], bool]:
     """F-12: the items for the case's constitution and attributes. While the
     constitution is unknown, only the items every constitution needs (F-12.3).
-    Without the case's documents (`data` None), no facilities are taken as declared."""
+    Without the case's documents (`data` None), no facilities are taken as declared.
+    A loan against property case has none of these: its checklist is its own, derived from its
+    applicants and properties by `evaluate` (engine/lap/checklist.py)."""
+    if case.product == LAP_PRODUCT:
+        return [], False
     return items_for(
         root,
         constitution=case.constitution,
@@ -694,6 +699,11 @@ def items_for(
 
 
 def evaluate(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> tuple[Readiness, list[ItemResult]]:
+    if case.product == LAP_PRODUCT:
+        # Loan against property: its own checklist, per applicant and per property (L-06).
+        from .lap import checklist as lap_checklist
+
+        return lap_checklist.evaluate(conn, root, case)
     taxonomy = reader.load_checklist_taxonomy(root)
     data = load_case_data(conn, case)
     items, provisional = applicable_items(root, case, data)

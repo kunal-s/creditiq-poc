@@ -63,6 +63,7 @@ from . import (
     xv,
 )
 from .config import (
+    branch_for_label,
     feature_enabled,
     find_user_by_id,
     load_app_config,
@@ -147,14 +148,46 @@ from .contracts import (
     CamTemplateChoice,
     CamTemplateCreate,
     CamTemplates,
+    LapApplicantChange,
+    LapCaseCreate,
+    LapCaseDetail,
+    LapForm,
+    LapLoanChange,
+    LapPropertyChange,
+    LapRemoval,
 )
 from .deps import bearer_token, current_user, get_conn, require
+from .lap import create as lap_create, edit as lap_edit, intake as lap_intake, read as lap_read
+from .lap.config import load_lap_config
+from .contracts.lap_extras import (
+    IndicativeEligibility,
+    LapDocumentType,
+    LapDraft,
+    LapDraftBody,
+    LapDraftSummary,
+    LapPrefill,
+    LapPrefillRequest,
+)
+from .lap import (
+    document_types as lap_document_types,
+    drafts as lap_drafts,
+    indicative as lap_indicative,
+    prefill as lap_prefill,
+)
+from .lap.policy import load_policy as load_lap_policy
+from .lap.prefill_config import load_vocabulary as load_lap_vocabulary
 from .store import data_root
 from .units import UNITS
 from .util import now_iso
 
 # Keys from git-ignored files (workflow/private/), where the environment does not carry them.
 keys.load()
+# The LAP form's configuration is checked now, so a mistake in config/lap_intake.yaml stops the engine at start.
+load_lap_config()
+# So are the words a pasted message is read with (config/lap_prefill.yaml) and the policy of the indicative
+# eligibility (config/lap_policy.yaml).
+load_lap_vocabulary()
+load_lap_policy()
 
 
 @asynccontextmanager
@@ -255,7 +288,8 @@ def meta(_: dict = Depends(current_user)) -> dict:
         "channels": [{"id": c["id"], "label": c["label"]} for c in cfg["channels"]],
         "constitutions": [{"id": c["id"], "label": c["label"]} for c in cfg["constitutions"]],
         "facilities": [{"id": f["id"], "label": f["label"]} for f in cfg["facilities"]],
-        "products": [{"id": o["id"], "label": o["label"]} for o in option_list("products")],
+        "products": [{"id": o["id"], "label": o["label"], "form": o.get("form"), "tabs": o.get("tabs")}
+                     for o in option_list("products")],
         "product_default": option_default("products"),
         "case_types": [{"id": o["id"], "label": o["label"]} for o in option_list("case_types")],
         "branches": [{"id": o["id"], "label": o["label"]} for o in option_list("branches")],
@@ -264,6 +298,9 @@ def meta(_: dict = Depends(current_user)) -> dict:
         "case_create_minimum": cfg["case_create_minimum"],
         "features": {"integrity_checks": feature_enabled("integrity_checks"),
                      "model_usage": feature_enabled("model_usage")},
+        # A product created from the LAP form labels its cases with the form's case types.
+        "product_case_types": {o["id"]: [c.model_dump() for c in load_lap_config().options["case_types"]]
+                               for o in option_list("products") if o.get("form") == "lap"},
     }
 
 
@@ -379,6 +416,201 @@ def delete_case(
         raise HTTPException(status_code=409, detail=str(e)) from e
     except cases.CaseError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+# --- Loan against property (L-01 to L-04): cases created from their own form ---
+
+
+@app.get("/api/lap/form", response_model=LapForm)
+def lap_form(user: dict = Depends(require("case.create"))) -> LapForm:
+    """L-02: the form a LAP case is created from (config/lap_intake.yaml): its sections, the lists its
+    fields offer, and the signed-in user's branch, which the loan takes when none is chosen."""
+    config = load_lap_config()
+    return LapForm(options=config.options, sections=list(config.sections),
+                   branch_default=branch_for_label(user.get("branch")))
+
+
+@app.post("/api/lap/cases", response_model=CaseDetail, status_code=201)
+def create_lap_case(
+    body: LapCaseCreate, user: dict = Depends(require("case.create")), conn: sqlite3.Connection = Depends(get_conn)
+):
+    """L-02: create a LAP case from its form. 422 names each value missing and each value refused (with
+    its reason); 409 lists the cases with an applicant's PAN or the application ID (L-02.3), as the
+    business-banking create does, until a duplicate_override_reason is given."""
+    root = data_root()
+    try:
+        created = lap_create.create_lap_case(conn, body, created_by=user["id"], config_version=_published_version())
+    except lap_intake.LapRefused as e:
+        raise HTTPException(
+            status_code=422, detail={"message": e.message, "missing": e.missing, "invalid": e.invalid}
+        ) from e
+    except lap_create.DuplicateLapCase as e:
+        raise HTTPException(
+            status_code=409,
+            detail={"message": str(e), "duplicates": [d.model_dump() for d in e.duplicates]},
+        ) from e
+    try:
+        pipeline.refresh_case(conn, root, created.id)
+    except configstore_reader.NoPublishedConfig:
+        pass  # derived state is built once configuration is published
+    return created
+
+
+@app.get("/api/lap/cases/{case_id}", response_model=LapCaseDetail)
+def get_lap_case(
+    case_id: str, user: dict = Depends(require("case.read")), conn: sqlite3.Connection = Depends(get_conn)
+):
+    """What a LAP case's form stored: the loan, the applicants and the properties. 404 for a case this
+    user may not see, and for a case not created from the form."""
+    _case_for(conn, case_id, user)
+    lap = lap_read.lap_case(conn, case_id)
+    if lap is None:
+        raise HTTPException(status_code=404, detail=f"case {case_id!r} has no loan against property form")
+    return lap
+
+
+def _lap_change(conn: sqlite3.Connection, case_id: str, user: dict, make) -> LapCaseDetail:
+    """A change to a LAP case after creation (L-03.7): needs the permission to create cases and sight of
+    this case (404 otherwise). 422 names each value missing or refused, as creation does; 404 for a row
+    the case does not have; 409 for a change that is not allowed. The query list follows the change."""
+    _case_for(conn, case_id, user)
+    try:
+        detail = make()
+    except lap_intake.LapRefused as e:
+        raise HTTPException(
+            status_code=422, detail={"message": e.message, "missing": e.missing, "invalid": e.invalid}
+        ) from e
+    except lap_edit.LapEditError as e:
+        raise HTTPException(status_code=404 if e.missing else 409, detail=str(e)) from e
+    try:
+        pipeline.refresh_case(conn, data_root(), case_id)
+    except configstore_reader.NoPublishedConfig:
+        pass  # derived state is built once configuration is published
+    return detail
+
+
+@app.put("/api/lap/cases/{case_id}/applicants/{key}", response_model=LapCaseDetail)
+def change_lap_applicant(
+    case_id: str, key: str, body: LapApplicantChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-03.7: change an applicant's profile, role, other income or any value of the row, with a reason."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.change_applicant(
+        conn, case_id, key, body.values, actor=user["id"], reason=body.reason))
+
+
+@app.post("/api/lap/cases/{case_id}/applicants", response_model=LapCaseDetail, status_code=201)
+def add_lap_applicant(
+    case_id: str, body: LapApplicantChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-03.7: add a co-applicant or guarantor, under the next key, with a reason."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.add_applicant(
+        conn, case_id, body.values, actor=user["id"], reason=body.reason))
+
+
+@app.post("/api/lap/cases/{case_id}/applicants/{key}/removal", response_model=LapCaseDetail)
+def remove_lap_applicant(
+    case_id: str, key: str, body: LapRemoval, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-03.7: take a co-applicant or guarantor off the case, with a reason. The applicant cannot be
+    removed. Documents on file stay, unattributed where they matched this person."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.remove_applicant(
+        conn, case_id, key, actor=user["id"], reason=body.reason))
+
+
+@app.put("/api/lap/cases/{case_id}/properties/{key}", response_model=LapCaseDetail)
+def change_lap_property(
+    case_id: str, key: str, body: LapPropertyChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-04: change a property's values and its owners, with a reason."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.change_property(
+        conn, case_id, key, body.values, actor=user["id"], reason=body.reason))
+
+
+@app.put("/api/lap/cases/{case_id}/loan", response_model=LapCaseDetail)
+def change_lap_loan(
+    case_id: str, body: LapLoanChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-01.3: change the loan's values, the case type among them, with a reason."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.change_loan(
+        conn, case_id, body.loan, actor=user["id"], reason=body.reason))
+
+
+# --- Loan against property: intake extras (L-02.1, L-02.4, L-05, TC-L14) ---
+
+
+@app.post("/api/lap/proposals", response_model=LapPrefill)
+def propose_lap_values(body: LapPrefillRequest, _: dict = Depends(require("case.create"))) -> LapPrefill:
+    """L-02.1: read a pasted RM message into proposed values for the LAP form, each with where in the message
+    it was read. Stores nothing; the person reviews and applies."""
+    return lap_prefill.propose(body.text)
+
+
+def _draft_call(make):
+    try:
+        return make()
+    except lap_drafts.DraftRefused as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except lap_drafts.DraftNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@app.get("/api/lap/drafts", response_model=list[LapDraftSummary])
+def list_lap_drafts(user: dict = Depends(require("case.create")), conn: sqlite3.Connection = Depends(get_conn)):
+    """L-02.4: this person's saved forms, the latest first."""
+    return lap_drafts.list_mine(conn, user["id"])
+
+
+@app.post("/api/lap/drafts", response_model=LapDraft, status_code=201)
+def save_lap_draft(body: LapDraftBody, user: dict = Depends(require("case.create")),
+                   conn: sqlite3.Connection = Depends(get_conn)):
+    """L-02.4: save the form as a draft. A draft has no case ID and no checklist, and holds no files."""
+    return _draft_call(lambda: lap_drafts.save(conn, user["id"], body))
+
+
+@app.get("/api/lap/drafts/{draft_id}", response_model=LapDraft)
+def get_lap_draft(draft_id: str, user: dict = Depends(require("case.create")),
+                  conn: sqlite3.Connection = Depends(get_conn)):
+    return _draft_call(lambda: lap_drafts.get(conn, user["id"], draft_id))
+
+
+@app.put("/api/lap/drafts/{draft_id}", response_model=LapDraft)
+def replace_lap_draft(draft_id: str, body: LapDraftBody, user: dict = Depends(require("case.create")),
+                      conn: sqlite3.Connection = Depends(get_conn)):
+    return _draft_call(lambda: lap_drafts.save(conn, user["id"], body, draft_id))
+
+
+@app.delete("/api/lap/drafts/{draft_id}", status_code=204)
+def delete_lap_draft(draft_id: str, user: dict = Depends(require("case.create")),
+                     conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+    _draft_call(lambda: lap_drafts.delete(conn, user["id"], draft_id))
+    return Response(status_code=204)
+
+
+@app.get("/api/lap/cases/{case_id}/indicative-eligibility", response_model=IndicativeEligibility)
+def lap_indicative_eligibility(case_id: str, user: dict = Depends(require("case.read")),
+                               conn: sqlite3.Connection = Depends(get_conn)):
+    """L-05: what the values declared on the form allow (the calculator of L-23). Indicative, never part of
+    the CAM. 404 for a case this user may not see, and for a case not created from the form."""
+    _case_for(conn, case_id, user)
+    result = lap_indicative.indicative(conn, case_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"case {case_id!r} has no loan against property form")
+    return result
+
+
+@app.get("/api/lap/document-types", response_model=list[LapDocumentType])
+def lap_document_type_list(_: dict = Depends(require("case.read"))):
+    """TC-L14: the document types a person may assign by hand on a loan against property case, beyond the
+    published ones."""
+    try:
+        return lap_document_types.pending_types(data_root())
+    except configstore_reader.NoPublishedConfig as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
 
 # --- Documents and data (F-05, F-07 to F-09, F-15) ---
@@ -999,6 +1231,9 @@ def checklist_preview(body: ChecklistPreviewRequest, _: dict = Depends(require("
     for value, key in ((body.constitution, "constitutions"), (body.product, "products"), (body.case_type, "case_types")):
         if value is not None and value not in option_ids(key):
             raise HTTPException(status_code=422, detail=f"unknown {key[:-1]} {value!r}")
+    if cases.has_own_form(body.product):
+        # A product created from its own form has no business-banking checklist to preview.
+        raise HTTPException(status_code=422, detail=f"product {body.product!r} is created from its own form")
     unknown = set(body.facilities) - option_ids("facilities")
     if unknown:
         raise HTTPException(status_code=422, detail=f"unknown facilities {sorted(unknown)}")

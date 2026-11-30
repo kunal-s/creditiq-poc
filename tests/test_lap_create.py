@@ -13,13 +13,17 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from engine.contracts import CaseSummary
+
 from engine import db
 from tests.conftest import ANALYST, MANAGER, RM, new_case, sign_in
 
 PAN_MAIN = "ABCDE1234F"
 PAN_CO = "PQRST6789K"
-SUMMARY_KEYS = {"id", "borrower", "constitution", "facilities", "amount_inr", "stage", "product", "case_type",
-                "bank_stage", "rm", "created_at", "open_review_items", "files_attention", "files_altered"}
+SUMMARY_KEYS = set(CaseSummary.model_fields)
+# A person's PAN (fourth letter P): the one a proprietorship banks under, so a business banking case
+# can carry it as its own (engine/intake_rules.py checks the holder letter).
+PAN_PERSON = "PQRPT6789K"
 
 
 def lap_body(loan: dict | None = None, applicants: list[dict] | None = None, properties: list[dict] | None = None,
@@ -201,10 +205,10 @@ def _conflict(client: TestClient, headers: dict, body: dict) -> dict:
 
 def test_a_co_applicant_pan_on_a_business_banking_case_is_a_duplicate(client: TestClient):
     rm = sign_in(client, RM)
-    bbg = client.post("/api/cases", json=new_case(pan=PAN_CO), headers=rm).json()
+    bbg = client.post("/api/cases", json=new_case(pan=PAN_PERSON, constitution="proprietorship"), headers=rm).json()
     detail = _conflict(client, rm, full_body() | {"applicants": [
         {"key": "a1", "values": {"name": "Meera Joshi", "profile": "senp"}},
-        {"key": "a2", "values": {"name": "Anil Joshi", "role": "co_applicant", "pan": PAN_CO.lower()}}]})
+        {"key": "a2", "values": {"name": "Anil Joshi", "role": "co_applicant", "pan": PAN_PERSON.lower()}}]})
     assert [d["id"] for d in detail["duplicates"]] == [bbg["id"]]
 
 
@@ -242,8 +246,8 @@ def test_creating_anyway_records_the_reason_and_never_a_pan_or_aadhaar(client: T
 
 def test_a_business_banking_case_still_finds_a_lap_main_applicant_pan(client: TestClient):
     rm = sign_in(client, RM)
-    lap = create(client, rm, full_body())
-    response = client.post("/api/cases", json=new_case(pan=PAN_MAIN), headers=rm)
+    lap = create(client, rm, lap_body(applicants=[{"name": "Meera Joshi", "profile": "senp", "pan": PAN_PERSON}]))
+    response = client.post("/api/cases", json=new_case(pan=PAN_PERSON, constitution="proprietorship"), headers=rm)
     assert response.status_code == 409 and lap["id"] in response.text
 
 
@@ -258,15 +262,15 @@ def test_business_banking_create_refuses_the_lap_product(client: TestClient):
 
 def test_meta_lists_lap_with_its_form_and_its_case_types(client: TestClient):
     meta = client.get("/api/meta", headers=sign_in(client, RM)).json()
-    assert meta["products"] == [
-        {"id": "bbg", "label": "Business banking", "form": None, "tabs": None},
-        {"id": "lap", "label": "Loan against property", "form": "lap",
-         "tabs": ["overview", "identity", "documents", "extraction", "completeness"]},
+    assert [(p["id"], p["label"], p["form"], p["tabs"]) for p in meta["products"]] == [
+        ("bbg", "Business banking", None, None),
+        ("lap", "Loan against property", "lap", ["overview", "identity", "documents", "extraction", "completeness"]),
     ]
     assert meta["product_default"] == "bbg"
     assert [o["id"] for o in meta["product_case_types"]["lap"]] == ["fresh", "balance_transfer", "top_up",
                                                                     "bt_top_up"]
-    assert {"new", "renewal", "enhancement", "takeover", "unknown"} == {o["id"] for o in meta["case_types"]}
+    bbg = next(p for p in meta["products"] if p["id"] == "bbg")
+    assert {"new", "renewal", "enhancement", "takeover", "unknown"} == {o["id"] for o in bbg["case_types"]}
 
 
 # --- Reading, refreshing and deleting ---

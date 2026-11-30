@@ -38,12 +38,42 @@ class FieldResult(C):
     key_field: bool = False
     needs_review: bool = False
     """A key field below the review threshold (F-17.2): it goes to the review queue before use."""
+    origin: Literal["configured", "named", "discovered", "gap"] = "configured"
+    """Where the field came from: the published type's schema, a field a person named for a case
+    document type (F-15.8), a field the model proposed for one (F-15.8), or a published gap field read
+    from one (F-15.9); the last two are held for review (F-17.7)."""
+    label: str | None = None
+    """The field as the document labels it, for a discovered field."""
+    correction: str | None = None
+    """An identifier read by undoing a scan's confusion and confirmed by a check (GSTIN check digit, the PAN inside a
+    GSTIN of the same document): what was printed and what was read. Always held for review."""
 
 
 class TableRow(C):
     cells: dict[str, Any]
     raw: dict[str, str]
     source: dict[str, Any]
+
+
+class ContractFailure(C):
+    identity: str
+    column: str
+    left: float
+    right: float
+
+
+class TableContractResult(C):
+    """How the kept reading meets the table's contract (fields.yaml table_contracts)."""
+
+    met: bool
+    missing: list[str] = Field(default_factory=list)
+    """Rows the contract needs that the reading does not hold."""
+    failed: list[ContractFailure] = Field(default_factory=list)
+    """Sums the printed figures should make and do not, by column."""
+    passed: int = 0
+    rows: int = 0
+    summary: str = ""
+    """What failed, in words; empty when the contract is met."""
 
 
 class TableResult(C):
@@ -55,9 +85,11 @@ class TableResult(C):
     repairs: list[dict[str, Any]] = Field(default_factory=list)
     unparsed: int = 0
     confidence: float = 0.0
-    method: Literal["rules", "model"] = "rules"
+    method: Literal["rules", "layout", "keywords", "model"] = "rules"
     """rules: a configured layout read the table; model: the model mapped its rows when no layout found it, and
     every figure was read from the page."""
+    contract: TableContractResult | None = None
+    """For a table with a contract: how the reading kept meets it. Absent for a table without one."""
 
 
 class Check(C):
@@ -114,6 +146,14 @@ class PageInfo(C):
     sheet: str | None = None
     blank: bool = False
     words: int = 0
+    types: list[str] = Field(default_factory=list)
+    """The document types the page carries (F-09.2), when pages are typed one by one (keywords.yaml)."""
+    placed_by: str | None = None
+    """How its first placed section was placed: keywords, all_types, continued, gap, model, or index (a cover page)."""
+    type_candidates: list[Candidate] = Field(default_factory=list)
+    """Its three best guesses."""
+    sections: list[dict[str, Any]] = Field(default_factory=list)
+    """Where a title opens another document's part on the page: each section's first line, types and how placed."""
 
 
 class Defect(C):
@@ -122,6 +162,29 @@ class Defect(C):
     code: Literal["pages_absent", "period_gap", "unsigned", "unstamped", "plain_paper", "pagination_break"]
     detail: str
     pages: list[int] = Field(default_factory=list)
+
+
+class ExtraPair(C):
+    label: str
+    values: list[str]
+    page: int
+    line_id: str
+
+
+class ExtraTable(C):
+    description: str | None = None
+    described_by: Literal["heading", "columns", "model", "none"]
+    page: int
+    columns: list[str] = Field(default_factory=list)
+    rows: list[list[str]]
+    line_ids: list[str] = Field(default_factory=list)
+
+
+class ExtraData(C):
+    """What the document prints that no field and no table claimed (Story 6.4), each item with its page."""
+
+    pairs: list[ExtraPair] = Field(default_factory=list)
+    tables: list[ExtraTable] = Field(default_factory=list)
 
 
 class Document(C):
@@ -144,6 +207,15 @@ class Document(C):
     """The pages this document was read from. A document found by the second pass need not be contiguous."""
     classification: Classification | None = None
     """How a document found by the second pass was recognised; absent for the file's own type."""
+    period: dict[str, str] | None = None
+    """The period the document covers as a date range, read from its own pages (Epic 4): start, end, kind, text."""
+    period_status: Literal["found", "derived", "conflict", "not_found", "none"] | None = None
+    """found; derived (a bank statement's from its transactions); conflict (its title and its table columns
+    disagree); not_found (a person sets it); none (the type has no period). Absent when documents are split by signals."""
+    period_source: dict[str, Any] | None = None
+    """Where the period was read (title, footer, body, columns, rows, model), on which page, and any note."""
+    extra: ExtraData | None = None
+    """Story 6.4: what the document prints that no field and no table claimed."""
 
 
 class IntegrityEvidence(C):
@@ -307,6 +379,9 @@ class FileResult(C):
     """Every figure the page checks read, with its place, font and size."""
     decision: Literal["auto_accept", "human_review", "reject"] | None = None
     review_reasons: list[dict[str, Any]] = Field(default_factory=list)
+    unplaced: list[dict[str, Any]] = Field(default_factory=list)
+    """Runs of pages no document type placed (F-09.5, F-09.8): their pages and three best guesses. Kept for a person,
+    and for the sweep of leftovers (F-15.11)."""
     trace: list[TraceEntry] = Field(default_factory=list)
 
 
@@ -329,6 +404,21 @@ class IngestResult(C):
     files: list[FileResult]
 
 
+class CaseField(C):
+    name: str
+    hint: str | None = None
+
+
+class CaseType(C):
+    """A document type a person made for one case (F-09.8). The file is read as this type: no
+    classification, and its fields are the ones named here, or proposed by the model when none are."""
+
+    id: str
+    name: str
+    description: str | None = None
+    fields: list[CaseField] = Field(default_factory=list)
+
+
 class FileSpec(C):
     file_id: str
     sha256: str
@@ -338,9 +428,57 @@ class FileSpec(C):
     """Never used to classify (F-09.1)."""
     assigned_type: str | None = None
     """A person's type assignment (F-09.5): classification is skipped, the file is read as this type."""
+    case_type: CaseType | None = None
+    """A person's case document type (F-09.8), instead of `assigned_type`: read as F-15.8 says."""
+    pages: list[int] | None = None
+    """Read only these pages of the file (Story 7.2: one page a person gave its own type, or a document read again
+    without it). Page numbers stay those of the file."""
 
 
 class IngestRequest(C):
     case_ref: str
     config_version: str
     files: list[FileSpec]
+
+
+# --- Filling the case's pending fields (Epic 6) ------------------------------------------------------------------
+
+
+class FillField(C):
+    """A required field to read (fields.yaml required_fields), for one financial year when it is a yearly one."""
+
+    name: str
+    period_end: str | None = None
+    """ISO date the financial year ends on, for a field read per financial year."""
+
+
+class FillRequest(C):
+    """Read some of a case's pending fields from some pages of one file (Stories 6.2 and 6.8). Only field names,
+    hints and page numbers are sent: never another document's value."""
+
+    case_ref: str
+    config_version: str
+    file: FileSpec
+    pages: list[int]
+    """The pages that may be read; with `select`, the model reads those of them that score highest for the fields."""
+    fields: list[FillField]
+    select: bool = True
+
+
+class FillValue(C):
+    field: str
+    period_end: str | None = None
+    value: Any = None
+    raw_text: str
+    method: Literal["rules", "model"]
+    page: int
+    bbox: list[float] | None = None
+    line: str | None = None
+    unit: str | None = None
+    """For an amount: the unit its page states (thousand, lakh, crore, million, rupee), or None where it states none."""
+
+
+class FillResult(C):
+    found: list[FillValue] = Field(default_factory=list)
+    pages_read: list[int] = Field(default_factory=list)
+    trace: list[dict[str, Any]] = Field(default_factory=list)

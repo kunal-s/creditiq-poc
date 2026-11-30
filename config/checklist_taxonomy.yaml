@@ -1,21 +1,49 @@
-# Document checklist taxonomy: what's required, by constitution and by case
-# attribute. Items are those the nine configured document types can satisfy (AD-2a);
-# an item is added here together with a type that satisfies it. Consumed by engine/checklist.py's deriver, never read directly
-# by the checklist screens — those go through the published config store.
+# Document checklist taxonomy: what's required, by product, by constitution (a business) or customer
+# type, case type and case attribute, and by what the intake form declares. Items are those the configured
+# document types can satisfy (AD-2a); an item is added here together with a type that satisfies it.
+# Consumed by engine/checklist.py's deriver, never read directly by the checklist screens — those go
+# through the published config store. A key, or an id an item names, that is not defined is refused at
+# publish (engine/configstore/schema.py).
 #
 # coverage: what "complete" means beyond presence (F-13.2), measured from
-# the case's as_of date. request: how to ask for the item when it is
+# the case's as_of date; a parties coverage may name only the people an intake field lists (`named_in`)
+# and say what each one's document is (`what`). request: how to ask for the item when it is
 # missing, in plain language for the pre-login query list (F-14.2).
 
 sections:
   - "Constitution and KYC"
   - Financials
   - "Banking and operations"
+  # A loan against property's sections: the document categories of RBL's LAP input documents
+  # (scope document section 2.2). RBL to confirm.
+  - Application
+  - "KYC and identity"
+  - "Address and residence"
+  - "Business and constitution"
+  - "Income and financials"
+  - Banking
+  - "Bureau and loans"
+  - "Property and security"
+  - "Professional and qualification"
+  - "Other income"
+  - "Supporting and exception"
 
 section_weight:
   "Constitution and KYC": 20
   Financials: 30
   "Banking and operations": 30
+  # A loan against property's: RBL to confirm.
+  Application: 5
+  "KYC and identity": 15
+  "Address and residence": 5
+  "Business and constitution": 10
+  "Income and financials": 25
+  Banking: 15
+  "Bureau and loans": 10
+  "Property and security": 15
+  "Professional and qualification": 5
+  "Other income": 5
+  "Supporting and exception": 0      # as applicable: never weighs against readiness
 
 review_gate_threshold: 85
 disbursement_gate_threshold: 100
@@ -26,6 +54,7 @@ items:
     name: Certificate of incorporation
     category: "Constitution and KYC"
     constitutions: [private_limited]
+    products: [bbg]
     why: Establishes legal existence and the date from which the borrowing entity has existed.
     basis: Companies Act constitution requirement.
     source: published_policy
@@ -37,6 +66,7 @@ items:
     name: Memorandum and Articles of Association
     category: "Constitution and KYC"
     constitutions: [private_limited]
+    products: [bbg]
     why: Establishes the objects clause and borrowing powers.
     basis: Companies Act constitution requirement.
     source: published_policy
@@ -48,6 +78,7 @@ items:
     name: Board resolution authorising the facility
     category: "Constitution and KYC"
     constitutions: [private_limited]
+    products: [bbg]
     why: Evidences the company's authority to borrow and who may sign.
     basis: Companies Act, delegation of powers.
     source: published_policy
@@ -59,6 +90,7 @@ items:
     name: Entity PAN
     category: "Constitution and KYC"
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Primary tax identifier; cross-checked against every other filing.
     basis: RBL KYC policy.
     source: published_policy
@@ -70,6 +102,7 @@ items:
     name: KYC of directors, partners or proprietor
     category: "Constitution and KYC"
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Identity and address verification of the people behind the borrower.
     basis: RBL KYC policy.
     source: published_policy
@@ -83,6 +116,7 @@ items:
     name: Audited financial statements, third-latest year
     category: Financials
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Completes the three-year trend behind the latest audited year.
     basis: RBL credit policy, minimum audited history.
     source: published_policy
@@ -95,6 +129,7 @@ items:
     name: Audited financial statements, second-latest year
     category: Financials
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Establishes the trend line behind the latest audited year.
     basis: RBL credit policy, minimum audited history.
     source: published_policy
@@ -107,6 +142,7 @@ items:
     name: Audited financial statements, latest year
     category: Financials
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: The primary basis for the spread and ratio assessment.
     basis: RBL credit policy, minimum audited history.
     source: published_policy
@@ -119,6 +155,7 @@ items:
     name: Income Tax Return with computation, last three assessment years
     category: Financials
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Independent corroboration of profit and tax paid.
     basis: RBL credit policy.
     source: published_policy
@@ -132,6 +169,7 @@ items:
     name: Bank statements, twelve months, all operative accounts
     category: "Banking and operations"
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Independent evidence of turnover and conduct.
     basis: RBL credit policy.
     source: published_policy
@@ -144,6 +182,7 @@ items:
     name: GSTR-3B, twelve months
     category: "Banking and operations"
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Independent evidence of turnover, cross-checked against books and bank credits.
     basis: RBL credit policy.
     source: published_policy
@@ -199,31 +238,20 @@ lap:
   pending_document_types:
     - {id: lap_application_form, name: Loan application form}
     - {id: individual_pan, name: PAN card}
-    - {id: form_60, name: Form 60}
     - {id: aadhaar_masked, name: Aadhaar (masked)}
     - {id: passport, name: Passport}
     - {id: voter_id, name: Voter ID card}
     - {id: driving_licence, name: Driving licence}
     - {id: utility_bill, name: Utility bill}
-    - {id: rent_agreement, name: Rent agreement}
     - {id: cancelled_cheque, name: Cancelled cheque}
     - {id: signature_verification, name: Banker's signature verification}
-    - {id: partnership_deed, name: Partnership or LLP deed}
     - {id: shareholding_list, name: List of directors, partners or shareholders}
-    - {id: gst_registration, name: GST registration certificate}
     - {id: udyam_certificate, name: Udyam registration certificate}
     - {id: shop_establishment, name: Shop and Establishment certificate}
-    - {id: professional_registration, name: Professional registration certificate}
-    - {id: salary_slip, name: Salary slip}
-    - {id: form_16, name: Form 16}
-    - {id: salary_certificate, name: Salary certificate}
     - {id: provisional_financials, name: Provisional financial statements}
-    - {id: tds_certificate, name: TDS certificate}
     - {id: land_record, name: Land record}
     - {id: commission_statement, name: Commission statement}
-    - {id: consumer_bureau_report, name: Consumer credit bureau report}
     - {id: loan_account_statement, name: Loan account statement}
-    - {id: repayment_schedule, name: Repayment schedule}
     - {id: foreclosure_letter, name: Foreclosure letter}
     - {id: lender_document_list, name: List of documents held by the lender}
     - {id: sale_deed, name: Sale or conveyance deed}
@@ -241,7 +269,7 @@ lap:
       section: Application
       scope: case
       stage: login
-      satisfied_by: [lap_application_form]
+      satisfied_by: [lap_application_form, application_form]
       blocking: true
       weight: 3
       why: The customer's own request for the loan, with the declarations, the consent to verify the details given and a photograph of each applicant.
@@ -270,7 +298,7 @@ lap:
       scope: case
       applies_to: {case_types: [balance_transfer, bt_top_up]}
       stage: login
-      satisfied_by: [loan_account_statement]
+      satisfied_by: [loan_account_statement, loan_statement]
       blocking: true
       weight: 4
       why: What is outstanding on the loan to be taken over and how it has been repaid.
@@ -298,7 +326,7 @@ lap:
       scope: case
       applies_to: {case_types: [balance_transfer, bt_top_up]}
       stage: pre_disbursal
-      satisfied_by: [foreclosure_letter]
+      satisfied_by: [foreclosure_letter, loan_closure]
       blocking: false
       weight: 2
       why: The amount that closes the loan taken over, which the disbursement pays.
@@ -327,7 +355,7 @@ lap:
       scope: applicant
       applies_to: {profiles: [salaried, sep, senp, non_earning]}
       stage: login
-      satisfied_by: [individual_pan, form_60, director_kyc]
+      satisfied_by: [individual_pan, form_60, director_kyc, pan_card]
       blocking: true
       weight: 3
       why: The tax identifier every other document is checked against, or the declaration of a person who has none.
@@ -341,7 +369,7 @@ lap:
       scope: applicant
       applies_to: {profiles: [salaried, sep, senp, non_earning]}
       stage: login
-      satisfied_by: [aadhaar_masked, passport, voter_id, driving_licence, director_kyc]
+      satisfied_by: [aadhaar_masked, passport, voter_id, driving_licence, director_kyc, identity_proof]
       blocking: true
       weight: 3
       why: An officially valid document establishing who the person is.
@@ -355,7 +383,7 @@ lap:
       scope: applicant
       applies_to: {profiles: [salaried, sep, senp, non_earning], roles: [applicant, co_applicant, guarantor]}
       stage: login
-      satisfied_by: [cancelled_cheque, signature_verification]
+      satisfied_by: [cancelled_cheque, signature_verification, signature_proof]
       blocking: false
       weight: 1
       why: The specimen against which the signatures on the loan documents are checked.
@@ -369,7 +397,7 @@ lap:
       scope: applicant
       applies_to: {profiles: [salaried, sep, senp, non_earning]}
       stage: login
-      satisfied_by: [utility_bill, aadhaar_masked, passport, rent_agreement]
+      satisfied_by: [utility_bill, aadhaar_masked, passport, rent_agreement, address_proof, identity_proof]
       blocking: true
       weight: 3
       why: Where the person lives now, for contact, verification and recovery.
@@ -398,7 +426,7 @@ lap:
       scope: applicant
       applies_to: {profiles: [non_individual]}
       stage: login
-      satisfied_by: [certificate_of_incorporation, memorandum_articles_of_association, partnership_deed]
+      satisfied_by: [certificate_of_incorporation, memorandum_articles_of_association, partnership_deed, llp_agreement]
       blocking: true
       weight: 4
       why: Establishes the entity's legal existence and its powers to borrow and to mortgage.
@@ -426,7 +454,7 @@ lap:
       scope: applicant
       applies_to: {profiles: [non_individual]}
       stage: pre_sanction
-      satisfied_by: [shareholding_list]
+      satisfied_by: [shareholding_list, directors_shareholders_list]
       blocking: false
       weight: 1
       why: The people who own and run the entity.
@@ -440,7 +468,7 @@ lap:
       scope: applicant
       applies_to: {profiles: [sep, senp]}
       stage: login
-      satisfied_by: [gst_registration, udyam_certificate, shop_establishment]
+      satisfied_by: [gst_registration, udyam_certificate, shop_establishment, udyam_registration]
       blocking: false
       weight: 2
       why: Establishes that the business exists and how long it has run.
@@ -556,7 +584,7 @@ lap:
       scope: applicant
       applies_to: {profiles: [sep, senp, non_individual]}
       stage: pre_sanction
-      satisfied_by: [provisional_financials]
+      satisfied_by: [provisional_financials, provisional_financial_statements]
       blocking: false
       weight: 1
       why: The current year's income, before the books are closed.
@@ -585,7 +613,7 @@ lap:
       scope: applicant
       applies_to: {profiles: [sep]}
       stage: pre_sanction
-      satisfied_by: [tds_certificate]
+      satisfied_by: [tds_certificate, form_26as]
       blocking: false
       weight: 1
       why: The tax deducted from professional receipts, which corroborates them.
@@ -673,7 +701,7 @@ lap:
       scope: applicant
       applies_to: {other_income: [commission]}
       stage: pre_sanction
-      satisfied_by: [commission_statement]
+      satisfied_by: [commission_statement, commission_certificate]
       blocking: false
       weight: 1
       why: The commission income declared, and the tax deducted from it.
@@ -716,7 +744,7 @@ lap:
       section: Property
       scope: property
       stage: login
-      satisfied_by: [sale_deed]
+      satisfied_by: [sale_deed, property_title]
       blocking: true
       weight: 5
       why: Establishes who owns the property offered as security.
@@ -729,7 +757,7 @@ lap:
       section: Property
       scope: property
       stage: pre_sanction
-      satisfied_by: [title_chain_document]
+      satisfied_by: [title_chain_document, property_title]
       blocking: false
       weight: 2
       why: How ownership passed to the present owner, for the title search.
@@ -755,7 +783,7 @@ lap:
       section: Property
       scope: property
       stage: pre_sanction
-      satisfied_by: [occupancy_certificate]
+      satisfied_by: [occupancy_certificate, property_completion]
       blocking: false
       weight: 2
       why: Establishes that the property is complete and fit to occupy.

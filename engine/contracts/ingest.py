@@ -30,6 +30,24 @@ class IngestFile(_C):
     """Never used to classify (F-09.1)."""
     assigned_type: str | None = None
     """A person's type assignment (F-09.5): classification is skipped and the file is read as this type."""
+    case_type: CaseType | None = None
+    """A person's case document type (F-09.8), instead of `assigned_type`."""
+    pages: list[int] | None = None
+    """Read only these pages of the file (Story 7.2); page numbers stay those of the file."""
+
+
+class CaseField(_C):
+    name: str
+    hint: str | None = None
+
+
+class CaseType(_C):
+    """A document type a person made for one case (F-09.8): the file is read by the model, as F-15.8 says."""
+
+    id: str
+    name: str
+    description: str | None = None
+    fields: list[CaseField] = Field(default_factory=list)
 
 
 class IngestRequest(_C):
@@ -63,12 +81,34 @@ class IngestField(_C):
     required: bool = False
     key_field: bool = False
     needs_review: bool = False
+    origin: Literal["configured", "named", "discovered", "gap"] = "configured"
+    label: str | None = None
+    correction: str | None = None
+    """An identifier read by undoing a scan's confusion, confirmed by a check; held for review with this note."""
 
 
 class IngestTableRow(_C):
     cells: dict[str, Any]
     raw: dict[str, str]
     source: dict[str, Any]
+
+
+class IngestContractFailure(_C):
+    identity: str
+    column: str
+    left: float
+    right: float
+
+
+class IngestTableContract(_C):
+    """How the reading the service kept meets the table's contract (the service's fields.yaml table_contracts)."""
+
+    met: bool
+    missing: list[str] = Field(default_factory=list)
+    failed: list[IngestContractFailure] = Field(default_factory=list)
+    passed: int = 0
+    rows: int = 0
+    summary: str = ""
 
 
 class IngestTable(_C):
@@ -80,9 +120,11 @@ class IngestTable(_C):
     repairs: list[dict[str, Any]] = Field(default_factory=list)
     unparsed: int = 0
     confidence: float = 0.0
-    method: Literal["rules", "model"] = "rules"
+    method: Literal["rules", "layout", "keywords", "model"] = "rules"
     """rules: a configured layout read the table; model: the model mapped its rows when no layout found it, and
     every figure was read from the page."""
+    contract: IngestTableContract | None = None
+    """For a table with a contract: how the reading kept meets it. Absent for a table without one."""
 
 
 class IngestCheck(_C):
@@ -139,6 +181,12 @@ class IngestPage(_C):
     sheet: str | None = None
     blank: bool = False
     words: int = 0
+    types: list[str] = Field(default_factory=list)
+    """The document types the page carries, when the service types pages one by one (decision 14)."""
+    placed_by: str | None = None
+    """keywords, all_types, continued, gap, model, or index (a cover page)."""
+    type_candidates: list[IngestCandidate] = Field(default_factory=list)
+    sections: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class DocumentDefect(_C):
@@ -166,7 +214,14 @@ class IngestDocument(_C):
     """classified: the file's own type. sibling: another document of the same category found inside the
     file by the service's second pass (F-08.1), read on its own pages."""
     pages: list[int] = Field(default_factory=list)
+    period: dict[str, str] | None = None
+    """The period the document covers, read from its own pages: start, end, kind, text (decision 14)."""
+    period_status: Literal["found", "derived", "conflict", "not_found", "none"] | None = None
+    period_source: dict[str, Any] | None = None
     """The pages the document was read from; a document found by the second pass need not be contiguous."""
+    extra: dict[str, Any] | None = None
+    """What the document prints that no field and no table claimed, each item with its page (Story 6.4): pairs
+    (label, values) and tables (description, columns, rows). Read by the case summary and the assistant only."""
     classification: IngestClassification | None = None
     """How a document found by the second pass was recognised; absent for the file's own type."""
 
@@ -298,6 +353,8 @@ class IngestFileResult(_C):
     integrity_figures: list[IngestIntegrityFigure] = Field(default_factory=list)
     decision: Literal["auto_accept", "human_review", "reject"] | None = None
     review_reasons: list[dict[str, Any]] = Field(default_factory=list)
+    unplaced: list[dict[str, Any]] = Field(default_factory=list)
+    """Runs of pages no document type placed: {pages, candidates}. Each becomes an unclassified document."""
     trace: list[IngestTrace] = Field(default_factory=list)
 
 

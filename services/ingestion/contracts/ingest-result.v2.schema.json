@@ -224,6 +224,35 @@
       "title": "ConfigRef",
       "type": "object"
     },
+    "ContractFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "identity": {
+          "title": "Identity",
+          "type": "string"
+        },
+        "left": {
+          "title": "Left",
+          "type": "number"
+        },
+        "right": {
+          "title": "Right",
+          "type": "number"
+        }
+      },
+      "required": [
+        "identity",
+        "column",
+        "left",
+        "right"
+      ],
+      "title": "ContractFailure",
+      "type": "object"
+    },
     "Defect": {
       "additionalProperties": false,
       "description": "A defect of the document, not of the extraction (F-13.3).",
@@ -287,6 +316,17 @@
           "title": "Document Type",
           "type": "string"
         },
+        "extra": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExtraData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "fields": {
           "additionalProperties": {
             "$ref": "#/$defs/FieldResult"
@@ -341,6 +381,53 @@
           "title": "Pages",
           "type": "array"
         },
+        "period": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
+        },
+        "period_source": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period Source"
+        },
+        "period_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "found",
+                "derived",
+                "conflict",
+                "not_found",
+                "none"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period Status"
+        },
         "tables": {
           "additionalProperties": {
             "$ref": "#/$defs/TableResult"
@@ -393,6 +480,122 @@
       "title": "EngineRef",
       "type": "object"
     },
+    "ExtraData": {
+      "additionalProperties": false,
+      "description": "What the document prints that no field and no table claimed (Story 6.4), each item with its page.",
+      "properties": {
+        "pairs": {
+          "items": {
+            "$ref": "#/$defs/ExtraPair"
+          },
+          "title": "Pairs",
+          "type": "array"
+        },
+        "tables": {
+          "items": {
+            "$ref": "#/$defs/ExtraTable"
+          },
+          "title": "Tables",
+          "type": "array"
+        }
+      },
+      "title": "ExtraData",
+      "type": "object"
+    },
+    "ExtraPair": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "line_id": {
+          "title": "Line Id",
+          "type": "string"
+        },
+        "page": {
+          "title": "Page",
+          "type": "integer"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "values",
+        "page",
+        "line_id"
+      ],
+      "title": "ExtraPair",
+      "type": "object"
+    },
+    "ExtraTable": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "described_by": {
+          "enum": [
+            "heading",
+            "columns",
+            "model",
+            "none"
+          ],
+          "title": "Described By",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "line_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Line Ids",
+          "type": "array"
+        },
+        "page": {
+          "title": "Page",
+          "type": "integer"
+        },
+        "rows": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "described_by",
+        "page",
+        "rows"
+      ],
+      "title": "ExtraTable",
+      "type": "object"
+    },
     "FieldResult": {
       "additionalProperties": false,
       "properties": {
@@ -408,10 +611,34 @@
           "title": "Confidence",
           "type": "number"
         },
+        "correction": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correction"
+        },
         "key_field": {
           "default": false,
           "title": "Key Field",
           "type": "boolean"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
         },
         "method": {
           "anyOf": [
@@ -435,6 +662,17 @@
           "default": false,
           "title": "Needs Review",
           "type": "boolean"
+        },
+        "origin": {
+          "default": "configured",
+          "enum": [
+            "configured",
+            "named",
+            "discovered",
+            "gap"
+          ],
+          "title": "Origin",
+          "type": "string"
         },
         "raw_text": {
           "anyOf": [
@@ -678,6 +916,14 @@
             "$ref": "#/$defs/TraceEntry"
           },
           "title": "Trace",
+          "type": "array"
+        },
+        "unplaced": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Unplaced",
           "type": "array"
         }
       },
@@ -1277,6 +1523,18 @@
           "title": "Page",
           "type": "integer"
         },
+        "placed_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Placed By"
+        },
         "reading_trust": {
           "title": "Reading Trust",
           "type": "number"
@@ -1286,6 +1544,14 @@
             "type": "string"
           },
           "title": "Reasons",
+          "type": "array"
+        },
+        "sections": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Sections",
           "type": "array"
         },
         "sheet": {
@@ -1308,6 +1574,20 @@
           ],
           "title": "Source",
           "type": "string"
+        },
+        "type_candidates": {
+          "items": {
+            "$ref": "#/$defs/Candidate"
+          },
+          "title": "Type Candidates",
+          "type": "array"
+        },
+        "types": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
         },
         "width": {
           "default": 0.0,
@@ -1453,6 +1733,50 @@
       "title": "Source",
       "type": "object"
     },
+    "TableContractResult": {
+      "additionalProperties": false,
+      "description": "How the kept reading meets the table's contract (fields.yaml table_contracts).",
+      "properties": {
+        "failed": {
+          "items": {
+            "$ref": "#/$defs/ContractFailure"
+          },
+          "title": "Failed",
+          "type": "array"
+        },
+        "met": {
+          "title": "Met",
+          "type": "boolean"
+        },
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "passed": {
+          "default": 0,
+          "title": "Passed",
+          "type": "integer"
+        },
+        "rows": {
+          "default": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "summary": {
+          "default": "",
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "met"
+      ],
+      "title": "TableContractResult",
+      "type": "object"
+    },
     "TableResult": {
       "additionalProperties": false,
       "properties": {
@@ -1468,10 +1792,23 @@
           "title": "Confidence",
           "type": "number"
         },
+        "contract": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TableContractResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "method": {
           "default": "rules",
           "enum": [
             "rules",
+            "layout",
+            "keywords",
             "model"
           ],
           "title": "Method",

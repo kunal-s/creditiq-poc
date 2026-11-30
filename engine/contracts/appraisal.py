@@ -67,7 +67,7 @@ class QueryItem(BaseModel):
     case_id: str
     group: Literal["documents_needed", "documents_to_redo", "clarifications"]
     text: str
-    source_kind: Literal["checklist", "quality", "label", "party", "finding", "cam"]
+    source_kind: Literal["checklist", "quality", "label", "party", "finding", "cam", "required_field"]
     source_ref: str
     evidence: list[Evidence] = Field(default_factory=list)
     resolved: bool = False
@@ -353,7 +353,7 @@ class XvQueryRequest(BaseModel):
     """The finding's id (incomplete checks have no XV reference)."""
 
 
-ReviewKind = Literal["type", "field", "quality", "party", "split", "manual_entry", "finding", "transactions",
+ReviewKind = Literal["type", "mapping", "field", "quality", "party", "split", "manual_entry", "finding", "transactions",
                      "integrity"]
 ReviewDecision = Literal["confirm", "correct", "waive", "assign"]
 

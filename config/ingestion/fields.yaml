@@ -3,6 +3,163 @@
 #   identifier scan -> label aliases -> patterns -> (optional) model for what is still missing.
 # Patterns: group 1 is the value unless `group` says otherwise; flags i=ignore case, m=multiline,
 # s=dot matches newline; `multi: true` makes every match one list element.
+# F-15.9: the gap fields. The cross-checks read these from any document, whatever its type
+# (engine/facts.py identities: PAN, GSTIN, CIN, legal name). A document of a type a person made for
+# one appraisal (F-09.8) is read for each, with the same request for every document: never another
+# document's value. Every value found waits for a person's confirmation before a check uses it.
+# Story 2.6: characters a scan confuses, read as a PAN's or GSTIN's position requires, to find one the format misses as
+# printed ("AAACR5O55K"). Used to find the value only; a reading counts when a check on the same document confirms it
+# (a GSTIN's check digit, or a PAN that is the PAN inside one of the document's GSTINs), and it always goes to review.
+identifier_reading:
+  digit_as_letter: {"0": O, "1": I, "2": Z, "5": S, "8": B}
+  letter_as_digit: {O: "0", D: "0", Q: "0", I: "1", L: "1", Z: "2", S: "5", B: "8"}
+  max_corrections: 2
+
+# Story 5.4: how amounts are printed. Brackets and a leading minus are always negative.
+numbers:
+  nil_words: [nil]                 # a cell holding only this is 0
+  debit_markers: [dr]              # before or after a figure, with or without a full stop: negative
+  credit_markers: [cr]             # before or after a figure: the marker is dropped
+  trailing_minus: true             # "1,234-" is negative
+  space_grouping: true             # "1 23 456" is one figure when the pieces form a grouping and no comma is printed
+
+# Story 5.3: the unit amounts are printed in, stated in a table's caption or a page's title lines ("Rs. in lakhs",
+# "(Rs. '000)", "All amounts in Indian Rupees"). The key is the name the engine scales by; rupee is 1.
+units:
+  words:
+    thousand: [thousand, thousands, "'000", 000s, "000's", "000"]
+    lakh: [lakh, lakhs, lac, lacs]
+    crore: [crore, crores, cr]
+    million: [million, millions, mn]
+    rupee: [rupees, rupee, indian rupees, inr, rs, ₹]
+  currency: [rs, inr, ₹, rupees]   # may stand beside a unit in a bracket: (Rs. '000)
+  reach: 4                         # a unit word counts at most this many words after "in"
+  required: [audited_financial_statements, provisional_financial_statements, projected_financial_statements, cma_data]
+
+# The case's required fields (Story 1.7, Epic 6): every field something downstream reads (used_by). `from` names the
+# document fields (type.field), statement lines (type.line:key, config/statements.yaml) and tables (type.table:name)
+# that supply it; `per` is its scope. Where its own documents leave it empty it is pending: it is then read from the
+# leftovers of the case's documents (unplaced pages, lines and tables no field claimed), and, where `sweep` is true,
+# from the pages of other document types that score highest for it. A value found that way carries its page and
+# always waits for a person. `case_documents`: also read from every document of a case document type (F-15.9).
+required_fields:
+  # Entity
+  legal_name:
+    {kind: text, per: case, sweep: true, case_documents: true, used_by: [identity checks, CAM],
+     from: [certificate_of_incorporation.company_name, company_pan.company_name, gstr_3b.legal_name, gstr_1.legal_name, gstr_9.legal_name,
+            income_tax_return.taxpayer_name, partnership_deed.firm_name, udyam_registration.enterprise_name],
+     aliases: [Name of the Company, Name of Company, Legal Name, Name of the Assessee],
+     llm_hint: "the full legal name of the business the document is about, as printed"}
+  cin:
+    {kind: identifier, identifier: cin, per: case, sweep: true, case_documents: true, used_by: [identity checks, CAM],
+     from: [certificate_of_incorporation.cin, memorandum_articles_of_association.cin],
+     llm_hint: "the corporate identity number (CIN) of the company the document is about"}
+  pan:
+    {kind: identifier, identifier: pan, per: case, sweep: true, case_documents: true, used_by: [identity checks, CAM],
+     from: [company_pan.pan, certificate_of_incorporation.pan, income_tax_return.pan, itr_acknowledgement.pan, form_26as.pan],
+     llm_hint: "the permanent account number (PAN) of the business the document is about, not of a customer, supplier or official"}
+  gstin:
+    {kind: identifier, identifier: gstin, per: case, sweep: true, case_documents: true, used_by: [identity checks, CAM],
+     from: [gstr_3b.gstin, gstr_1.gstin, gstr_9.gstin],
+     llm_hint: "the GSTIN of the business the document is about, not of a customer or supplier"}
+  date_of_incorporation:
+    {kind: date, per: case, sweep: true, used_by: [vintage norm, document ages, CAM],
+     from: [certificate_of_incorporation.date_of_incorporation, company_pan.date_of_incorporation, udyam_registration.date_of_incorporation],
+     aliases: [Date of Incorporation, Incorporated on],
+     llm_hint: "the date the company was incorporated, copied as printed"}
+  company_type:
+    {kind: text, per: case, sweep: true, used_by: [CAM], from: [certificate_of_incorporation.company_type],
+     aliases: [Company Category, Type of Company],
+     llm_hint: "the type of company as printed, for example \"Company limited by shares\" or \"Private Limited\""}
+  registered_address:
+    {kind: text, per: case, sweep: true, used_by: [CAM],
+     from: [certificate_of_incorporation.registered_address, memorandum_articles_of_association.registered_office, partnership_deed.registered_address],
+     aliases: [Registered Office, Registered Address],
+     llm_hint: "the address of the business's registered office, as printed"}
+
+  # Promoters and authority: read only from their own documents
+  director_name: {kind: text, per: person, used_by: [promoter checks, parties], from: [director_kyc.person_name], llm_hint: "the director's full name, as printed"}
+  director_din: {kind: identifier, identifier: din, per: person, used_by: [promoter checks, CAM], from: [director_kyc.din], llm_hint: "the director identification number (DIN)"}
+  director_pan: {kind: identifier, identifier: pan, per: person, used_by: [promoter checks], from: [director_kyc.pan], llm_hint: "the director's own PAN"}
+  director_designation: {kind: text, per: person, used_by: [parties], from: [director_kyc.designation], llm_hint: "the director's designation, as printed"}
+  directors: {kind: list, per: case, used_by: [authority checks], from: [memorandum_articles_of_association.directors], llm_hint: "the names of the directors or subscribers, as printed"}
+  borrowing_limit: {kind: amount, per: case, used_by: [authority checks, CAM], from: [board_resolution_borrowing.borrowing_limit], llm_hint: "the borrowing limit the resolution authorises, the amount as printed"}
+  resolution_date: {kind: date, per: case, used_by: [authority checks, document ages], from: [board_resolution_borrowing.resolution_date], llm_hint: "the date the resolution was passed, as printed"}
+  authorized_signatories:
+    {kind: list, per: case, used_by: [authority checks, CAM],
+     from: [board_resolution_borrowing.authorized_persons, board_resolution_borrowing.authorized_signatories],
+     llm_hint: "the persons the resolution authorises to sign, as printed"}
+  purpose_of_borrowing: {kind: text, per: case, used_by: [CAM], from: [board_resolution_borrowing.purpose_of_borrowing], llm_hint: "the purpose of the borrowing the resolution states"}
+
+  # Financial statements, per financial year: the inputs of the norms, ratios and derived figures. A current-asset or
+  # current-liability line a statement does not print is nil where its section ties out, so it is pending only when not.
+  revenue_from_operations:
+    {kind: amount, per: financial_year, sweep: true, used_by: [turnover checks, norms, spread, CAM],
+     from: [audited_financial_statements.line:revenue_from_operations, provisional_financial_statements.line:revenue_from_operations],
+     aliases: [Revenue from operations, Turnover, Net Sales, Sales],
+     llm_hint: "the revenue from operations (turnover) for the year, the amount as printed"}
+  profit_before_tax:
+    {kind: amount, per: financial_year, sweep: true, used_by: [interest cover, EBITDA, ITR check, CAM],
+     from: [audited_financial_statements.line:profit_before_tax, provisional_financial_statements.line:profit_before_tax],
+     aliases: [Profit before tax], llm_hint: "the profit before tax for the year, the amount as printed"}
+  profit_after_tax:
+    {kind: amount, per: financial_year, sweep: true, used_by: [norms, DSCR, CAM], from: [audited_financial_statements.line:profit_after_tax],
+     aliases: [Profit for the year, Profit after tax, Net profit], llm_hint: "the profit after tax for the year, the amount as printed"}
+  finance_costs:
+    {kind: amount, per: financial_year, sweep: true, used_by: [interest cover, EBITDA], from: [audited_financial_statements.line:finance_costs],
+     aliases: [Finance costs, Interest and finance charges], llm_hint: "the finance costs (interest) for the year, the amount as printed"}
+  depreciation:
+    {kind: amount, per: financial_year, sweep: true, used_by: [DSCR, EBITDA], from: [audited_financial_statements.line:depreciation],
+     aliases: [Depreciation and amortisation expense, Depreciation], llm_hint: "the depreciation and amortisation for the year, the amount as printed"}
+  share_capital:
+    {kind: amount, per: financial_year, sweep: true, used_by: [net worth], from: [audited_financial_statements.line:share_capital],
+     aliases: [Share capital, Equity share capital], llm_hint: "the share capital at the year end, the amount as printed"}
+  reserves_and_surplus:
+    {kind: amount, per: financial_year, sweep: true, used_by: [net worth], from: [audited_financial_statements.line:reserves_and_surplus],
+     aliases: [Reserves and surplus, Other equity], llm_hint: "the reserves and surplus (other equity) at the year end, the amount as printed"}
+  long_term_borrowings:
+    {kind: amount, per: financial_year, sweep: true, used_by: [TOL/TNW, debt/equity, obligations], from: [audited_financial_statements.line:long_term_borrowings],
+     aliases: [Long-term borrowings], llm_hint: "the long-term (non-current) borrowings at the year end, the amount as printed"}
+  short_term_borrowings:
+    {kind: amount, per: financial_year, sweep: true, used_by: [total borrowings, current liabilities], from: [audited_financial_statements.line:short_term_borrowings],
+     aliases: [Short-term borrowings], llm_hint: "the short-term (current) borrowings at the year end, the amount as printed"}
+  trade_payables:
+    {kind: amount, per: financial_year, sweep: true, used_by: [working capital cycle, current liabilities], from: [audited_financial_statements.line:trade_payables],
+     aliases: [Trade payables, Sundry creditors], llm_hint: "the trade payables at the year end, the amount as printed"}
+  inventories:
+    {kind: amount, per: financial_year, sweep: true, used_by: [working capital cycle, current assets], from: [audited_financial_statements.line:inventories],
+     aliases: [Inventories, Closing stock], llm_hint: "the inventories at the year end, the amount as printed"}
+  trade_receivables:
+    {kind: amount, per: financial_year, sweep: true, used_by: [working capital cycle, current assets], from: [audited_financial_statements.line:trade_receivables],
+     aliases: [Trade receivables, Sundry debtors], llm_hint: "the trade receivables at the year end, the amount as printed"}
+  cash_and_bank_balances:
+    {kind: amount, per: financial_year, sweep: true, used_by: [current assets, balance check], from: [audited_financial_statements.line:cash_and_bank_balances],
+     aliases: [Cash and bank balances, Cash and cash equivalents], llm_hint: "the cash and bank balances at the year end, the amount as printed"}
+  other_current_assets: {kind: amount, per: financial_year, used_by: [current assets], from: [audited_financial_statements.line:other_current_assets], llm_hint: "other current assets at the year end, the amount as printed"}
+  short_term_loans_and_advances: {kind: amount, per: financial_year, used_by: [current assets], from: [audited_financial_statements.line:short_term_loans_and_advances], llm_hint: "short-term loans and advances at the year end, the amount as printed"}
+  other_current_liabilities: {kind: amount, per: financial_year, used_by: [current liabilities], from: [audited_financial_statements.line:other_current_liabilities], llm_hint: "other current liabilities at the year end, the amount as printed"}
+  short_term_provisions: {kind: amount, per: financial_year, used_by: [current liabilities], from: [audited_financial_statements.line:short_term_provisions], llm_hint: "short-term provisions at the year end, the amount as printed"}
+
+  # Tax and GST
+  itr_total_income: {kind: amount, per: financial_year, used_by: [ITR against statements], from: [income_tax_return.total_income, itr_acknowledgement.total_income], llm_hint: "the total income the return states, the amount as printed"}
+  itr_filing_date: {kind: date, per: financial_year, used_by: [document ages, completeness], from: [income_tax_return.filing_date, itr_acknowledgement.filing_date], llm_hint: "the date the return was filed, as printed"}
+  gst_outward_supplies: {kind: amount, per: month, used_by: [turnover checks], from: [gstr_3b.table:outward_supplies], llm_hint: "the taxable value of outward supplies for the period, the amount as printed"}
+  gst_filing_date: {kind: date, per: month, used_by: [document ages, completeness], from: [gstr_3b.filing_date, gstr_1.filing_date], llm_hint: "the date the return was filed, as printed"}
+
+  # Banking, per account
+  account_number: {kind: identifier, per: account, used_by: [account set, completeness, CAM], from: [bank_statement.account_number], llm_hint: "the account number, as printed"}
+  bank_name: {kind: text, per: account, used_by: [account set, completeness, CAM], from: [bank_statement.bank_name], llm_hint: "the name of the bank, as printed"}
+  account_holder_name: {kind: text, per: account, used_by: [identity checks], from: [bank_statement.account_holder_name], llm_hint: "the name of the account holder, as printed"}
+  statement_period: {kind: date_range, per: account, used_by: [coverage, document ages], from: [bank_statement.statement_period_start, bank_statement.statement_period_end], llm_hint: "the period the statement covers, the two dates as printed"}
+  opening_balance: {kind: amount, per: account, used_by: [balance continuity], from: [bank_statement.opening_balance], llm_hint: "the opening balance of the statement, the amount as printed"}
+
+  # Facilities and bureau
+  existing_facilities: {kind: table, per: case, used_by: [obligations, CAM], from: [existing_facilities_declaration.table:facilities], llm_hint: "the existing credit facilities declared"}
+  declaration_date: {kind: date, per: case, used_by: [document ages], from: [existing_facilities_declaration.declaration_date], llm_hint: "the date of the declaration, as printed"}
+  sanction_reference: {kind: text, per: facility, used_by: [obligations], from: [sanction_letter.reference_number], llm_hint: "the sanction letter's reference number, as printed"}
+  bureau_rank: {kind: text, per: case, used_by: [bureau norm], from: [commercial_bureau_report.credit_rank], llm_hint: "the commercial bureau rank, as printed"}
+  bureau_report_date: {kind: date, per: case, used_by: [bureau norm, document ages], from: [commercial_bureau_report.report_date], llm_hint: "the date of the bureau report, as printed"}
+
 types:
   certificate_of_incorporation:
     extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
@@ -35,19 +192,14 @@ types:
       borrowing_powers: {llm_hint: 'the article on borrowing powers, as printed: whether the Board may borrow, and any cap, condition or need for members approval; null if the articles have none'}
       private_company_restrictions: {llm_hint: 'the definition of a private company in the articles, as printed: restriction on transfer of shares, members limited to two hundred, no invitation to the public; null if absent'}
       latest_alteration_date: {llm_hint: 'the date of the latest alteration noted beside an altered clause ("Altered vide special resolution dated ..."), copied as printed; null if none'}
-    tables:
+    table_keywords:
       shareholding:
-        page_match: 'SUBSCRIPTION CLAUSE'
-        start: '^Name, address, description and occupation of subscriber'
-        header_lines: 1
-        end: '^Dated this'
-        text_only: continuation
-        skip_rows: ['^Total']
-        columns:
-          - {name: shareholder_name, header: '^Name,$'}
-          - {name: number_of_shares, header: '^No\.$'}
-          - {name: signature, header: '^Signature$', emit: false}
-
+        label: shareholder_name
+        headings:
+          shareholder_name: [name address description and occupation of subscriber, name of subscriber, name of subscribers, name]
+          number_of_shares: [number of shares, no of shares, no of equity shares, shares taken, shares]
+          signature: [signature]
+        ignore: [signature]
   company_pan:
     extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
     identity: {name: company_name, pan: pan}
@@ -102,6 +254,68 @@ types:
     # fallback when no model is configured.
     extraction: model
     identity: {name: company_name}
+    # Tables found by their column headings, for any layout (Epic 5); the XBRL filing layouts below read that format.
+    table_keywords:
+      balance_sheet: &statement_table
+        label: particulars
+        part: balance_sheet
+        headings:
+          particulars: [particulars, description, items]
+          notes: [notes, note, note no, schedule, sch]
+        ignore: [notes]
+        periods: [current_period, previous_period]     # year columns, latest first, by the dates in their headings
+        dash_is_zero: true
+        hints:   # for the model, when no header is found (it reads the column headings; no position is assumed)
+          current_period: the figure for the year the statements are for
+          previous_period: the figure for the year before (the comparative year)
+      profit_and_loss: {<<: *statement_table, part: profit_and_loss}
+      cash_flow: {<<: *statement_table, part: cash_flow, optional: true}   # a small company may file no cash flow
+    # What a right reading of each statement holds. Every reader proposes the statement (each header its headings name,
+    # each layout below, the model last) and the reading that meets this best is kept; one that does not is reported
+    # with what failed. A header found without the statement's title above it counts only when its reading holds a row
+    # the statement must have. A sum is checked only where all its rows are printed, so a statement that prints no
+    # "other income" line is not held to it.
+    table_contracts: &statement_contracts
+      profit_and_loss:
+        label: particulars
+        columns: [current_period, previous_period]
+        rows:
+          revenue_from_operations: [revenue from operations, income from operations, net sales, net revenue from operations, turnover]
+          other_income: [other income]
+          total_income: [total income, total revenue]
+          total_expenses: [total expenses, total expenditure]
+          profit_before_exceptional: [profit before exceptional]
+          profit_before_tax: [profit before tax, profit loss before tax]
+        must_have: [revenue_from_operations, total_expenses, profit_before_tax]
+        identities:
+          - total_income = revenue_from_operations + other_income
+          - profit_before_exceptional = total_income - total_expenses
+        min_rows: 8
+      balance_sheet:
+        label: particulars
+        columns: [current_period, previous_period]
+        rows:
+          total_assets: [total assets, "=total"]           # a statement that prints both totals as a bare "TOTAL"
+          total_equity_and_liabilities: [total equity and liabilities, total liabilities and equity]
+        must_have: [total_assets]
+        identities:
+          - total_assets = total_equity_and_liabilities
+      cash_flow:
+        label: particulars
+        columns: [current_period, previous_period]
+        rows:
+          net_cash_from_operating_activities:   # the section's net line, not its heading or an adjustment within it
+            - net cash from operating activities
+            - net cash flow from operating activities
+            - net cash flows from operating activities
+            - net cash flows from used in operating activities
+            - net cash from used in operating activities
+            - net cash generated from operating activities
+            - net cash generated from used in operating activities
+            - net cash used in operating activities
+            - net cash generated by operating activities
+        must_have: [net_cash_from_operating_activities]
+        min_rows: 3
     fields:
       # Statements filed in XBRL print each value on a labelled line ("Name of audit firm  PRICE WATERHOUSE ..."); the hints
       # point the model at those lines, and the rule-read fields try the labelled line first.
@@ -132,9 +346,10 @@ types:
       # The unit the statements print their amounts in, read from the face ("All Amounts are in INR Thousands", "(Rs. in lakhs)",
       # a filed statement's "Level of rounding used in financial statements  Millions"); absent means rupees.
       amount_unit: {llm: false, patterns: ['^\s*Level of rounding used in financial statements\s+(thousands?|lakhs?|lacs?|crores?|millions?)\b', '(?:amounts?|figures|values)?\s*(?:are\s+)?in\s+(?:INR|Rs\.?|₹)?\s*(thousands?|lakhs?|lacs?|crores?|millions?)\b', '(?:INR|Rs\.?|₹)\s*in\s+(thousands?|lakhs?|lacs?|crores?|millions?)\b']}
-    tables:
-      # Each statement lists layout variants, tried in order: the summary layout, then the filed-accounts layout (a Notes column
-      # between the label and the amounts; the period dates in the column headings), then the XBRL filing layout.
+    tables: &financial_statement_tables  # provisional statements read the same layouts
+      # Statements are found by their headings (table_keywords above). These layouts read the one format headings do not:
+      # the XBRL filing as the registrar renders it (Epic 5: the sample-specific layouts were retired once the keyword
+      # reading read every table they did).
       #
       # XBRL filing layout (the statements as filed with the registrar, rendered to PDF): each statement opens with its
       # taxonomy code ("[110000] Balance sheet", "[210000] Statement of profit and loss", "[320000] Cash flow statement"),
@@ -144,24 +359,6 @@ types:
       # figures on a line of their own between its halves, so label lines join the row within a few points of them.
       # The first Ind AS year adds a third balance-sheet column (the transition date), read and not kept.
       balance_sheet:
-        - page_match: 'BALANCE SHEET AS AT'
-          dash_is_zero: true
-          start: 'As at 31 March\s+As at 31 March'
-          header_lines: 2
-          end: '^Net worth'
-          columns:
-            - {name: particulars, header: '^Particulars$'}
-            - {name: current_period, header: '^As$', nth: 0, align: right}
-            - {name: previous_period, header: '^As$', nth: 1, align: right}
-        - page_match: 'BALANCE SHEET AS AT'
-          dash_is_zero: true
-          start: '^Particulars\s+Notes\s+As at'
-          end: '^NOTES TO ACCOUNTS'
-          columns:
-            - {name: particulars, header: '^Particulars$'}
-            - {name: notes, header: '^Notes$', align: right, emit: false}
-            - {name: current_period, header: '^31\.03\.20\d\d$', nth: 0, align: right}
-            - {name: previous_period, header: '^31\.03\.20\d\d$', nth: 1, align: right}
         - page_match: '^\[110000\]\s+Balance sheet'
           start: '^\d{2}/\d{2}/\d{4}\s+\d{2}/\d{2}/\d{4}'
           header_lines: 1
@@ -178,38 +375,6 @@ types:
             - {name: previous_period, header: '^\d{2}/\d{2}/\d{4}$', nth: 1, align: right}
             - {name: transition_date, header: '^\d{2}/\d{2}/\d{4}$', nth: 2, align: right, emit: false}
       profit_and_loss:
-        - page_match: 'STATEMENT OF PROFIT AND LOSS FOR THE YEAR'
-          dash_is_zero: true
-          start: 'Year ended 31\s+Year ended 31'
-          header_lines: 2
-          end: '^EBITDA'
-          columns:
-            - {name: particulars, header: '^Particulars$'}
-            - {name: current_period, header: '^Year$', nth: 0, align: right}
-            - {name: previous_period, header: '^Year$', nth: 1, align: right}
-        - page_match: 'PROFIT & LOSS STATEMENT FOR THE PERIOD'
-          dash_is_zero: true
-          start: '^For the Period\s+For the Period'
-          header_lines: 1
-          end: '^Notes referred to above'
-          columns:
-            - {name: particulars, header: '^Particulars$'}
-            - {name: notes, header: '^Notes$', emit: false}
-            - {name: current_period, header: '^Period$', nth: 0, align: right}
-            - {name: previous_period, header: '^Period$', nth: 1, align: right}
-        - page_match: 'PROFIT & LOSS STATEMENT FOR THE PERIOD'
-          dash_is_zero: true
-          start: 'Particulars\s+Notes\s+For the Period'
-          header_lines: 1
-          end: '^Notes referred to above'
-          columns:
-            - {name: particulars, header: '^Particulars$'}
-            - {name: notes, header: '^Notes$', emit: false}
-            - {name: current_period, header: '^Period$', nth: 0, align: right}
-            - {name: previous_period, header: '^Period$', nth: 1, align: right}
-        # The period columns are headed "01/04/2025 / to / 31/03/2026" over three lines; the start date anchors each column.
-        # The "[210000]" heading may head an earnings-per-share breakdown first (four period columns, one pair per class
-        # of share), with the statement itself on a later page that repeats only its "[Abstract]" line: either marks a page.
         - page_match: '^\[210000\]\s+Statement of profit and loss|^\s*Statement of profit and loss \[Abstract\]\s*$'
           start: '^\d{2}/\d{2}/\d{4}\s+\d{2}/\d{2}/\d{4}$'
           header_lines: 3
@@ -227,14 +392,6 @@ types:
             - {name: current_period, header: '^\d{2}/\d{2}/\d{4}$', nth: 0, align: right}
             - {name: previous_period, header: '^\d{2}/\d{2}/\d{4}$', nth: 1, align: right}
       cash_flow:
-        - optional: true   # a small company's filed accounts may carry no cash flow statement; the table is still reported missing
-          dash_is_zero: true
-          page_match: 'CASH FLOW STATEMENT FOR THE YEAR'
-          start: '^Year ended 31 March$'
-          header_lines: 2
-          columns:
-            - {name: particulars, header: '^Particulars$'}
-            - {name: current_period, header: '^Year$', nth: 0, align: right}
         - optional: true
           page_match: '^\[320000\]\s+Cash flow statement'
           start: '^\d{2}/\d{2}/\d{4}\s+\d{2}/\d{2}/\d{4}$'
@@ -251,33 +408,11 @@ types:
             - {name: current_period, header: '^\d{2}/\d{2}/\d{4}$', nth: 0, align: right}
             - {name: previous_period, header: '^\d{2}/\d{2}/\d{4}$', nth: 1, align: right}
 
-    # When none of the layouts above finds a statement, the model maps its rows from the pages that name it; every
-    # figure is still read from the page (stages/extract/llm_tables.py), and the document goes to a person once.
-    model_tables:
-      balance_sheet:
-        pages: ['balance\s+sheet', 'statement\s+of\s+(assets\s+and\s+liabilities|financial\s+position)', '\[110000\]']
-        span: 2
-        hints: &period_hints
-          current_period: the figure for the year the statements are for (the first figure column)
-          previous_period: the figure for the year before (the comparative column)
-      profit_and_loss:
-        pages: ['profit\s*(and|&)\s*loss', 'income\s+(and\s+expenditure|statement)', '\[210000\]']
-        span: 2
-        hints: *period_hints
-      cash_flow:
-        pages: ['cash[\s-]*flow', '\[320000\]']
-        span: 2
-        hints: *period_hints
-
   income_tax_return:
-    # The model reads the fields from the first page and the computation sections (Part B-TI and B-TTI); code checks every
-    # value against its page and validators.yaml checks the figures against each other. Identifiers stay rule-based.
+    # The model reads the fields from the first page and the pages that score highest for them (the computation
+    # sections, Part B-TI and B-TTI, by their aliases); code checks every value against its page and validators.yaml checks the figures against each other. Identifiers stay rule-based.
     # The aliases and patterns below are the fallback when no model is configured; with a model they are not used.
     extraction: model
-    model_pages:
-      - {match: 'PART B[\s_-]*TI\s*-\s*COMPUTATION OF TOTAL INCOME', span: 4}
-      - {match: 'FINANCIAL YEAR 20\d{2}-\d{2}', span: 1}
-      - {match: '^\s*VERIFICATION\b', span: 1}
     identity: {name: taxpayer_name, pan: pan}
     fields:
       pan: {identifier: pan, validators: ['format:pan']}
@@ -294,15 +429,13 @@ types:
       itr_form: {patterns: ['\b(ITR-\s?[1-7])\b'], llm_hint: 'the ITR form number printed in the heading of the return, for example "ITR-6"'}
       filing_section: {aliases: ['Filed u/s', 'Filed under section'], llm_hint: 'the section the return was filed under, as printed, for example "139(1)" for an original return, "139(4)" belated or "139(5)" revised'}
       verification_mode: {aliases: ['Verified (?:by|using|through)', 'Mode of verification'], llm_hint: 'how the return was verified, as printed: digital signature certificate (DSC) or electronic verification code (EVC); null if not stated'}
-    tables:
+    table_keywords:
       income_computation:
-        page_match: 'COMPUTATION OF (?:TOTAL )?INCOME'
-        start: '^Particulars\s+Amount'
-        end: '^Reconciliation'
-        columns:
-          - {name: particulars, header: '^Particulars$'}
-          - {name: amount, header: '^Amount(?:\s*\(.*\))?$', align: right}
-
+        label: particulars
+        part: itr_computation
+        headings:
+          particulars: [particulars, description, head of income]
+          amount: [amount]
   gstr_3b:
     extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
     identity: {name: legal_name, gstin: gstin}
@@ -315,77 +448,48 @@ types:
       filing_date: {aliases: ['2\(d\)\.?\s*Date of ARN', 'Date of Filing'], llm_hint: 'the date of filing or ARN date, table 2(d), copied as printed'}
       return_status: {patterns: ['Return status:\s*([A-Za-z]+)'], llm: false}
       arn: {aliases: ['2\(c\)\.?\s*ARN', 'ARN'], llm_hint: 'the ARN (acknowledgement reference number) of the return, table 2(c), as printed'}
-    # Two layouts, tried in order: the portal's own printout, then the summary layout.
-    tables:
+    table_keywords:   # each table by its columns' headings
       outward_supplies:
-        - start: '^Nature of Supplies\s+Total taxable\s+Integrated\s+Central'
-          end: '^3\.2'
-          row_start_col: description
-          row_start: '^\([a-z]\s?\)\s'
-          columns:
-            - {name: description, header: '^Nature$'}
-            - {name: taxable_value, header: '^Total$', align: right}
-            - {name: igst, header: '^Integrated$', align: right}
-            - {name: cgst, header: '^Central$', align: right}
-            - {name: sgst, header: '^State/UT$', align: right}
-            - {name: cess, header: '^Cess$', align: right, emit: false}
-        - start: '^Nature of Supplies'
-          end: '^4\.'
-          row_start_col: description
-          row_start: '^\([a-z]\)\s'
-          columns:
-            - {name: description, header: '^Nature$'}
-            - {name: taxable_value, header: '^Taxable$', align: right}
-            - {name: igst, header: '^IGST$', align: right}
-            - {name: cgst, header: '^CGST$', align: right}
-            - {name: sgst, header: '^SGST$', align: right}
+        label: description
+        headings:
+          description: [nature of supplies, nature of supply, description]
+          taxable_value: [total taxable value, taxable value, taxable]
+          igst: [integrated tax, igst]
+          cgst: [central tax, cgst]
+          sgst: [state ut tax, sgst]
+          cess: [cess]
+        ignore: [cess]
       input_tax_credit:
-        - start: '^Details\s+Integrated tax\s+Central tax\s+State/UT tax\s+Cess'
-          end: '^5\s'
-          row_start_col: description
-          row_start: '^(?:\(\d\)|\([A-D]\)|[A-D]\.)\s'
-          skip_rows: ['^[AB]\.\s']
-          columns:
-            - {name: description, header: '^Details$'}
-            - {name: igst, header: '^Integrated$', align: right}
-            - {name: cgst, header: '^Central$', align: right}
-            - {name: sgst, header: '^State/UT$', align: right}
-            - {name: cess, header: '^Cess$', align: right, emit: false}
-        - start: '^Details\s+IGST'
-          end: '^5\.'
-          row_start_col: description
-          row_start: '^\([A-Z]\)\s'
-          columns:
-            - {name: description, header: '^Details$'}
-            - {name: igst, header: '^IGST$', align: right}
-            - {name: cgst, header: '^CGST$', align: right}
-            - {name: sgst, header: '^SGST$', align: right}
+        label: description
+        headings:
+          description: [details]
+          igst: [integrated tax, igst]
+          cgst: [central tax, cgst]
+          sgst: [state ut tax, sgst]
+          cess: [cess]
+        ignore: [cess]
       tax_payment:
-        - start: '^Descripti\s+Tax'
-          header_lines: 8
-          end: '^\(B\)'
-          row_start_col: tax_type
-          row_start: '^(?:Integrated|Central|State/UT|Cess)\b'
-          columns:
-            - {name: tax_type, header: '^Descripti$'}
-            - {name: tax_amount, header: '^Tax$', align: right, join: ''}
-            - {name: adjustment, header: '^Adjustment$', align: right, emit: false}
-            - {name: net_payable, header: '^Net$', align: right, emit: false}
-            - {name: itc_igst, header: '^Integrated$', align: right}
-            - {name: itc_cgst, header: '^Central$', align: right}
-            - {name: itc_sgst, header: '^State/UT$', align: right}
-            - {name: itc_cess, header: '^Cess$', align: right}
-            - {name: paid_cash, header: '^paid$', nth: 1, align: right, join: ''}
-            - {name: interest, header: '^Interest$', align: right}
-            - {name: late_fee, header: '^Late$', align: right}
-        - start: '^Description\s+Tax Payable'
-          end: '^Verified and filed'
-          columns:
-            - {name: tax_type, header: '^Description$'}
-            - {name: tax_amount, header: '^Tax$', align: right}
-            - {name: paid_itc, header: '^Paid$', nth: 0, align: right}
-            - {name: paid_cash, header: '^Paid$', nth: 1, align: right}
-
+        label: tax_type
+        headings:
+          tax_type: [description]
+          tax_amount: [tax payable, tax]
+          paid_itc: [paid through itc]
+          itc_igst: [integrated tax, integrated]
+          itc_cgst: [central tax, central]
+          itc_sgst: [state ut tax, state ut]
+          itc_cess: [cess]
+          paid_cash: [paid in cash, tax paid in cash]
+          interest: [interest]
+          late_fee: [late fee, late]
+    table_contracts:
+      # Table 3.1: its row (a) is the return's taxable turnover. Table 3.2 (inter-state supplies) has the same headings
+      # and no such row.
+      outward_supplies:
+        label: description
+        columns: [taxable_value]
+        rows:
+          outward_taxable: [outward taxable supplies other than zero rated]
+        must_have: [outward_taxable]
   gstr_1:
     extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
     identity: {name: legal_name, gstin: gstin}
@@ -397,29 +501,22 @@ types:
       tax_period: {patterns: ['Tax period\s+([A-Za-z]{3}(?:-[A-Za-z]{3})?)\s*$'], llm_hint: 'the tax period of the return, the month name as printed (for example Dec)'}
       filing_date: {aliases: ['ARN date'], llm_hint: 'the ARN date, copied as printed'}
     # One row per section, from its Total line, headed by the section's own title (4A, 4B, 5, 6A to 6C, 7, 8).
-    tables:
+    table_keywords:
       outward_supplies:
-        start: '^Description\s+Value'
-        header_lines: 1
-        end: '^9A'
+        label: description
+        headings:
+          description: [description]
+          records: [no of records, records]
+          doc_type: [type]
+          value: [taxable value, value]
+          igst: [integrated tax, integrated, igst]
+          cgst: [central tax, central, cgst]
+          sgst: [state ut tax, state ut, sgst]
+          cess: [cess]
+        ignore: [doc_type]
         multi_page: true
-        attach: heading
-        row_start_col: description
-        row_start: '^Total\b'
-        columns:
-          - {name: description, header: '^Description$'}
-          - {name: records, header: '^records$', align: right}
-          - {name: doc_type, header: '^Type$', emit: false}
-          - {name: value, header: '^Value$', align: right}
-          - {name: igst, header: '^Integrated$', align: right}
-          - {name: cgst, header: '^Central$', align: right}
-          - {name: sgst, header: '^State/UT$', align: right}
-          - {name: cess, header: '^Cess$', align: right}
-
   bank_statement:
     extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
-    model_pages:
-      - {match: 'Statement Summary', span: 1}
     identity: {name: account_holder_name}
     fields:
       account_holder_name: {aliases: ['Account Name'], llm_hint: 'the name of the account holder, as printed'}
@@ -437,23 +534,25 @@ types:
       drawing_power: {aliases: ['Drawing Power', 'DP'], llm_hint: 'the drawing power of a cash credit or overdraft account, the amount only, as printed; null if not stated'}
       customer_id: {aliases: ['Customer ID', 'Cust(?:omer)?\.? ID', 'CIF(?: No\.?| Number)?'], llm_hint: 'the customer ID or CIF number, as printed'}
       holder_address: {aliases: ['Address'], llm_hint: 'the address printed under the account holder name, as printed'}
-    tables:
+    table_keywords:
       transactions:
-        start: '^Date\s+Particulars\s+Reference'
-        end: '^Statement Summary'
+        label: date
+        part: transactions
+        headings:   # each column by its role, as banks head it
+          date: [date, txn date, transaction date, tran date, posting date]
+          value_date: [value date, value dt]
+          description: [particulars, narration, description, transaction details, details, remarks]
+          reference_number: [reference, ref no, chq no, cheque no, chq ref no, instrument no, utr no]
+          debit: [debit, withdrawal, withdrawals, withdrawal amt, debit amount, dr]
+          credit: [credit, deposit, deposits, deposit amt, credit amount, cr]
+          balance: [balance, closing balance, running balance, balance amt]
+          amount: [amount, transaction amount, txn amount]     # one column for both directions ...
+          dr_cr: [dr cr, cr dr, dr/cr, cr/dr, type]              # ... with its marker
+        signed: {amount: amount, marker: dr_cr, debit: debit, credit: credit}
+        ignore: [amount, dr_cr]
+        join: {reference_number: ""}
         multi_page: true
         repair: {kind: running_balance, debit: debit, credit: credit, balance: balance}
-        row_start_col: date
-        row_start: '^(\d{1,2}\s+[A-Za-z]{3}\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})$'
-        columns:
-          - {name: date, header: '^Date$'}
-          - {name: value_date, header: '^Value$'}
-          - {name: description, header: '^Particulars$'}
-          - {name: reference_number, header: '^Reference$', join: ''}
-          - {name: debit, header: '^Debit$', align: right}
-          - {name: credit, header: '^Credit$', align: right}
-          - {name: balance, header: '^Balance$', align: right}
-
   # Declaration of existing facilities: a table of facilities and one of bank accounts. A nil
   # declaration prints neither; its letterhead carries the identifiers.
   existing_facilities_declaration:
@@ -466,24 +565,21 @@ types:
       cin: {identifier: cin, validators: ['format:cin']}
       gstin: {identifier: gstin, validators: ['format:gstin']}
       facilities_as_of: {patterns: ['outstanding\s+as\s+(?:on|at)\s+(\d{1,2}[\s/-][A-Za-z0-9]+[\s/-]\d{4})'], llm_hint: 'the date the outstanding amounts are stated as on ("as on <date>" in the facilities table heading), copied as printed'}
-    tables:
+    table_keywords:
       facilities:
-        start: '^Name of Lender\s+Nature of Facility'
-        end: '^(Total\b|We (also|further) declare|Bank accounts)'
-        columns:
-          - {name: lender, header: '^Lender$'}
-          - {name: facility, header: '^Facility$'}
-          - {name: sanctioned_amount, header: '^Limit$', align: right}
-          - {name: outstanding, header: '^Outstanding$', align: right}
-          - {name: emi, header: '^EMI$', align: right}
+        label: lender
+        headings:
+          lender: [name of lender, lender, name of bank financial institution]
+          facility: [nature of facility, type of facility, facility]
+          sanctioned_amount: [sanctioned limit, sanctioned amount, sanction limit, limit]
+          outstanding: [amount outstanding, balance outstanding, outstanding]
+          emi: [monthly instalment, instalment, emi]
       bank_accounts:
-        start: '^Name of Bank\s+Account Number'
-        end: '^(For\s|Place\b|Authori[sz]ed)'
-        columns:
-          - {name: bank, header: '^Bank$'}
-          - {name: account_number, header: '^Number$'}
-          - {name: account_type, header: '^Type$'}
-
+        label: bank
+        headings:
+          bank: [name of bank, bank]
+          account_number: [account number, account no, a c no]
+          account_type: [type of account, account type, type]
   sanction_letter:
     extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
     identity: {name: borrower_name}
@@ -493,17 +589,15 @@ types:
       sanction_date: {aliases: ['Date of Sanction', 'Date'], llm_hint: 'the date of the sanction letter, copied as printed'}
       reference_number: {aliases: ['Reference', 'Ref\.? No\.?'], llm_hint: 'the reference number of the letter, as printed'}
       security: {llm_hint: 'the security for the facilities from the Security section, primary and collateral, as printed; null if not stated'}
-    tables:
+    table_keywords:
       facilities:
-        start: '^Facility\s+Sanctioned Amount'
-        end: '^(Terms and conditions|Security\b|For\s)'
-        columns:
-          - {name: facility, header: '^Facility$'}
-          - {name: sanctioned_amount, header: '^Amount$', align: right}
-          - {name: interest_rate, header: '^Interest$'}
-          - {name: tenure, header: '^Tenure$'}
-          - {name: emi, header: '^EMI$', align: right}
-
+        label: facility
+        headings:
+          facility: [nature of facility, type of facility, facility]
+          sanctioned_amount: [sanctioned amount, sanction amount, limit, amount]
+          interest_rate: [rate of interest, interest rate, interest, roi]
+          tenure: [repayment period, tenure, period]
+          emi: [monthly instalment, instalment, emi]
   # The company's PAN is printed above the related parties, so the first PAN on the page is the company's.
   commercial_bureau_report:
     extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
@@ -518,21 +612,134 @@ types:
       dpd_asset_class: {aliases: ['DPD', 'Asset Classification', 'Asset Class'], llm_hint: 'the days-past-due or asset classification summary of the borrower, as printed (for example "0 DPD" or "Standard")'}
       suit_filed_wilful_default: {aliases: ['Suit Filed', 'Wilful Default(?:er)?'], llm_hint: 'whether the report shows any suit filed or wilful default against the borrower, as printed (for example "No suit filed" or "Nil"); null if not stated'}
       enquiries_6m: {aliases: ['Enquiries (?:in )?(?:the )?last 6 months', 'Enquiries \(6 months\)'], llm_hint: 'the number of credit enquiries in the last six months, the count only, as printed'}
-    tables:
+    table_keywords:
       credit_facilities:
-        start: '^Lender\s+Facility\s+Sanctioned'
-        end: '^(RELATED PARTIES|END OF REPORT)'
-        columns:
-          - {name: lender, header: '^Lender$'}
-          - {name: facility, header: '^Facility$'}
-          - {name: sanctioned_amount, header: '^Sanctioned$', align: right}
-          - {name: outstanding, header: '^Outstanding$', align: right}
-          - {name: overdue, header: '^Overdue$', align: right}
-          - {name: status, header: '^Status$'}
+        label: lender
+        headings:
+          lender: [lender, credit grantor, institution, member]
+          facility: [facility, account type, credit type]
+          sanctioned_amount: [sanctioned amount, sanction amount, sanctioned, limit]
+          outstanding: [current balance, outstanding, balance]
+          overdue: [amount overdue, overdue]
+          status: [asset classification, status]
       related_parties:
-        start: '^Name\s+Relationship'
-        end: '^END OF REPORT'
-        columns:
-          - {name: name, header: '^Name$'}
-          - {name: relationship, header: '^Relationship$'}
-          - {name: pan, header: '^PAN$'}
+        label: name
+        headings:
+          name: [name]
+          relationship: [relationship, designation]
+          pan: [pan]
+  # ---- Types added for the restructure (decision 14). The model reads each field and code checks it on its page.
+  # Their tables, other than the provisional statements' (found by headings like the audited), are not read yet.
+  provisional_financial_statements:
+    extraction: model
+    identity: {name: company_name}
+    table_keywords:
+      balance_sheet: {<<: *statement_table, part: balance_sheet}
+      profit_and_loss: {<<: *statement_table, part: profit_and_loss}
+      cash_flow: {<<: *statement_table, part: cash_flow, optional: true}   # a small company may file no cash flow
+    table_contracts: *statement_contracts
+    fields:
+      company_name: {llm_hint: 'the full legal name of the company whose statements these are, as printed'}
+      period_from: {llm_hint: 'the first day of the period the statements cover, copied as printed; null if only the end is printed'}
+      period_to: {llm_hint: 'the last day of the period the statements cover ("for the nine months ended 31 December 2025", "as at 31 December 2025"), copied as printed'}
+      statement_basis: {llm_hint: 'the words that say these statements are provisional or unaudited, copied as printed from the title or a heading'}
+      certified_by: {llm_hint: 'the firm or chartered accountant that certifies or prepared the statements, as printed; null if none'}
+      certification_date: {llm_hint: 'the date the statements were certified or signed, copied as printed; null if none'}
+      amount_unit: {llm: false, patterns: ['(?:amounts?|figures|values)?\s*(?:are\s+)?in\s+(?:INR|Rs\.?|₹)?\s*(thousands?|lakhs?|lacs?|crores?|millions?)\b', '(?:INR|Rs\.?|₹)\s*in\s+(thousands?|lakhs?|lacs?|crores?|millions?)\b']}
+    tables: *financial_statement_tables
+
+  projected_financial_statements:
+    extraction: model
+    identity: {name: company_name}
+    fields:
+      company_name: {llm_hint: 'the full legal name of the company the projections are for, as printed'}
+      years_projected: {llm_hint: 'each year the statements project or estimate, one entry per year, as printed in the column headings (for example "FY 2026-27 (Projected)")'}
+      prepared_by: {llm_hint: 'the firm or person that prepared the projections, as printed; null if none'}
+      amount_unit: {llm: false, patterns: ['(?:amounts?|figures|values)?\s*(?:are\s+)?in\s+(?:INR|Rs\.?|₹)?\s*(thousands?|lakhs?|lacs?|crores?|millions?)\b', '(?:INR|Rs\.?|₹)\s*in\s+(thousands?|lakhs?|lacs?|crores?|millions?)\b']}
+
+  cma_data:
+    extraction: model
+    identity: {name: company_name}
+    fields:
+      company_name: {llm_hint: 'the full legal name of the borrower the CMA data is prepared for, as printed'}
+      years: {llm_hint: 'each year column of the CMA data, one entry per year with the year as printed and its basis as printed ("Actual", "Audited", "Estimate", "Projected")'}
+      amount_unit: {llm: false, patterns: ['(?:amounts?|figures|values)?\s*(?:are\s+)?in\s+(?:INR|Rs\.?|₹)?\s*(thousands?|lakhs?|lacs?|crores?|millions?)\b', '(?:INR|Rs\.?|₹)\s*in\s+(thousands?|lakhs?|lacs?|crores?|millions?)\b']}
+
+  stock_statement:
+    extraction: model
+    identity: {name: borrower_name}
+    fields:
+      borrower_name: {llm_hint: 'the name of the borrower submitting the statement, as printed'}
+      as_of_date: {llm_hint: 'the date the stock and book debts are stated as at, copied as printed'}
+      lender: {llm_hint: 'the bank or lender the statement is addressed to, as printed'}
+      account_number: {llm_hint: 'the loan or cash credit account number the statement is for, as printed; null if none'}
+      raw_material: {llm_hint: 'the value of raw material stock, as printed'}
+      work_in_progress: {llm_hint: 'the value of work in progress, as printed'}
+      finished_goods: {llm_hint: 'the value of finished goods stock, as printed'}
+      total_stock: {llm_hint: 'the total value of stock, as printed'}
+      book_debts: {llm_hint: 'the total of book debts (sundry debtors, receivables), as printed'}
+      book_debts_ageing: {llm_hint: 'the book debts by age, one entry per ageing bucket with the bucket and the amount, each as printed'}
+      creditors: {llm_hint: 'the total of sundry creditors (trade payables) for goods, as printed; null if not stated'}
+      drawing_power: {llm_hint: 'the drawing power worked out on the statement, as printed; null if not stated'}
+      signed_date: {llm_hint: 'the date the statement was signed, copied as printed'}
+
+  gstr_9:
+    extraction: model
+    identity: {name: legal_name, gstin: gstin}
+    fields:
+      gstin: {identifier: gstin, validators: ['format:gstin']}
+      legal_name: {llm_hint: 'the legal name of the registered person, as printed'}
+      financial_year: {llm_hint: 'the financial year the annual return is for, as printed'}
+      filing_date: {llm_hint: 'the date the return was filed, copied as printed; null if not printed'}
+      arn: {llm_hint: 'the acknowledgement reference number (ARN), as printed; null if not printed'}
+      total_outward_taxable_value: {llm_hint: 'the total taxable value of outward supplies on which tax is payable for the year (tables 4 and 5), as printed'}
+      total_tax_paid: {llm_hint: 'the total tax paid for the year (table 9), as printed'}
+
+  form_26as:
+    extraction: model
+    identity: {name: name, pan: pan}
+    fields:
+      pan: {identifier: pan, validators: ['format:pan']}
+      name: {llm_hint: 'the name of the assessee, as printed'}
+      assessment_year: {llm_hint: 'the assessment year of the statement, as printed'}
+      total_tds_on_receipts: {llm_hint: 'the total tax deducted at source on the assessee''s receipts (Part A), as printed'}
+      tax_paid: {llm_hint: 'the total of tax paid other than TDS or TCS (advance tax and self-assessment tax), as printed; null if none'}
+      refund: {llm_hint: 'the total refund paid, as printed; null if none'}
+
+  itr_acknowledgement:
+    extraction: model
+    identity: {name: name, pan: pan}
+    fields:
+      pan: {identifier: pan, validators: ['format:pan']}
+      name: {llm_hint: 'the name of the assessee, as printed on the acknowledgement'}
+      assessment_year: {llm_hint: 'the assessment year, as printed'}
+      itr_form: {llm_hint: 'the ITR form filed (for example "ITR-6"), as printed'}
+      filing_date: {llm_hint: 'the date the return was filed, copied as printed'}
+      acknowledgement_number: {llm_hint: 'the acknowledgement number, as printed'}
+      total_income: {llm_hint: 'the total income stated on the acknowledgement, as printed'}
+      tax_payable: {llm_hint: 'the net tax payable stated on the acknowledgement, as printed'}
+
+  partnership_deed:
+    extraction: model
+    identity: {name: firm_name}
+    fields:
+      firm_name: {llm_hint: 'the name of the partnership firm, as printed'}
+      deed_date: {llm_hint: 'the date the deed was made, copied as printed'}
+      registration_number: {llm_hint: 'the firm''s registration number with the Registrar of Firms, as printed; null if none'}
+      registered_address: {llm_hint: 'the principal place of business of the firm, as printed'}
+      nature_of_business: {llm_hint: 'the business the firm carries on, as printed'}
+      partners: {llm_hint: 'the partners, one entry per partner with the name, the profit share and the capital contribution, each as printed'}
+
+  udyam_registration:
+    extraction: model
+    identity: {name: enterprise_name, pan: pan}
+    fields:
+      udyam_number: {patterns: ['(UDYAM-[A-Z]{2}-\d{2}-\d{7})'], llm_hint: 'the Udyam registration number (UDYAM-XX-00-0000000), as printed'}
+      enterprise_name: {llm_hint: 'the name of the enterprise, as printed'}
+      enterprise_type: {llm_hint: 'the type of enterprise (micro, small or medium), as printed'}
+      registration_date: {llm_hint: 'the date of Udyam registration, copied as printed'}
+      date_of_incorporation: {llm_hint: 'the date of incorporation or registration of the enterprise, copied as printed'}
+      pan: {identifier: pan, validators: ['format:pan']}
+      major_activity: {llm_hint: 'the major activity (manufacturing or services), as printed'}
+      nic_codes: {llm_hint: 'the National Industry Classification codes, one entry per code with its description, as printed'}
+      address: {llm_hint: 'the official address of the enterprise, as printed'}

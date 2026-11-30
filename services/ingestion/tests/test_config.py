@@ -10,8 +10,11 @@ from .conftest import CONFIG
 
 def test_loads_every_type(cfg):
     # The nine of the PoC's first scope, then the declaration of existing facilities, the sanction
-    # letter and the commercial bureau report (test plan TC-20, TC-23).
-    assert len(cfg.document_types.documents) == 13
+    # letter and the commercial bureau report (test plan TC-20, TC-23), then the nine added for the
+    # restructure (decision 14), then the 28 loan against property documents, switched off for the
+    # classifier (a person assigns them).
+    assert len(cfg.document_types.documents) == 50
+    assert len(cfg.document_types.enabled_ids()) == 22
     assert cfg.document_types.by_id()["director_kyc"].schema_.fields[1].name == "din"  # added 6 Oct
 
 
@@ -65,7 +68,7 @@ def _edited(tmp_path, fname, fn):
 
 
 def test_bad_regex_is_rejected_at_load(tmp_path):
-    d = _edited(tmp_path, "signals.yaml", lambda x: x["types"]["company_pan"]["required"].append("(unclosed"))
+    d = _edited(tmp_path, "routing.yaml", lambda x: x["reading"]["boilerplate"].append("(unclosed"))
     with pytest.raises(ConfigError, match="bad regex"):
         load_dir(d)
 
@@ -88,10 +91,20 @@ def test_weights_must_sum_to_one(tmp_path):
         load_dir(d)
 
 
-def test_a_type_without_signals_is_rejected(tmp_path):
-    d = _edited(tmp_path, "signals.yaml", lambda x: x["types"].pop("gstr_3b"))
+def test_a_type_without_keywords_is_rejected(tmp_path):
+    d = _edited(tmp_path, "keywords.yaml", lambda x: x["types"].pop("gstr_3b"))
     with pytest.raises(ConfigError, match="no entry for document type gstr_3b"):
         load_dir(d)
+
+
+def test_a_type_switched_off_for_the_classifier_needs_no_keywords(cfg):
+    """A switched-off type is never offered to the classifier, so it has nothing to be recognised by: a
+    person assigns it. Switched on, it needs its keywords."""
+    off = next(d.document_type for d in cfg.document_types.documents if not d.enabled)
+    assert off not in cfg.keywords.types and cfg.check_consistency() == []
+    on = cfg.model_copy(deep=True)
+    next(d for d in on.document_types.documents if d.document_type == off).enabled = True
+    assert f"keywords: no entry for document type {off}" in on.check_consistency()
 
 
 def test_threshold_edit_changes_hash_and_behaviour(cfg, tmp_path):
@@ -110,8 +123,10 @@ def test_threshold_edit_changes_hash_and_behaviour(cfg, tmp_path):
 
 def test_every_type_names_a_document_fields_category(cfg):
     cats = {t.document_type: t.category for t in cfg.document_types.documents}
-    assert set(cats.values()) == {"constitution_kyc", "financials", "banking_operations", "supporting"}
-    assert cats["company_pan"] == cats["certificate_of_incorporation"] == "constitution_kyc"
+    # The three categories of the classification restructure (decision 14); GST returns are Financials.
+    assert set(cats.values()) == {"identity", "financials", "banking"}
+    assert cats["company_pan"] == cats["certificate_of_incorporation"] == "identity"
+    assert cats["gstr_3b"] == cats["gstr_1"] == "financials"
 
 
 @pytest.mark.parametrize("change, message", [
@@ -125,13 +140,7 @@ def test_an_unknown_identifier_format_or_normaliser_is_rejected(tmp_path, change
         load_dir(d)
 
 
-def test_the_second_pass_prompt_is_required(tmp_path):
-    d = _edited(tmp_path, "llm.yaml", lambda x: x["prompts"].pop("sibling"))
-    with pytest.raises(ConfigError, match="missing 'sibling'"):
-        load_dir(d)
-
-
-def test_the_second_pass_settings_are_checked(tmp_path):
-    d = _edited(tmp_path, "llm.yaml", lambda x: x["siblings"].update(min_key_fields=0))
-    with pytest.raises(ConfigError):
+def test_the_page_prompt_is_required(tmp_path):
+    d = _edited(tmp_path, "llm.yaml", lambda x: x["prompts"].pop("classify_page"))
+    with pytest.raises(ConfigError, match="missing 'classify_page'"):
         load_dir(d)

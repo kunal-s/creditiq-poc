@@ -3,6 +3,7 @@ import { Eye } from "lucide-react";
 import type { ChecklistItemState, FileRecord, LogicalDocument } from "@/api/types";
 import { useDocViewer } from "@/components/docviewer/DocViewer";
 import { t, tOr } from "@/config/terminology";
+import { useChecklist } from "@/domain/checklist";
 import { pageRange, useDocumentTypes } from "@/domain/documents";
 import {
   confidencePct,
@@ -12,7 +13,7 @@ import {
   groupFields,
   useFields,
 } from "@/domain/extraction";
-import { GradeChip } from "./chips";
+import { DocumentPages, DocumentPeriodRow } from "./DocumentCorrections";
 
 /** Values shown on the document itself; the rest are one click away. */
 const KEY_VALUES = 6;
@@ -25,11 +26,14 @@ export function DocumentDetail({
   doc,
   file,
   defects,
+  siblings = [],
 }: {
   caseId: string;
   doc: LogicalDocument;
   file: FileRecord | undefined;
   defects: ChecklistItemState[];
+  /** The other documents read from the same file: a page may belong to two. */
+  siblings?: LogicalDocument[];
 }) {
   const viewer = useDocViewer();
   const types = useDocumentTypes();
@@ -47,6 +51,11 @@ export function DocumentDetail({
           ? t("validation.pageClear")
           : t("validation.pagesClear", { n: total });
   const problems = hard + unreadable > 0;
+  // A type made for this appraisal counts toward a checklist item only once mapped (F-09.9).
+  const mappings = types.caseTypes.find((x) => x.id === c?.types[0])?.mappings ?? [];
+  const checklist = useChecklist(caseId);
+  const itemName = (id: string) =>
+    checklist.data?.items.find((i) => i.item_id === id)?.name ?? id.replace(/_/g, " ");
 
   // What was read from this document: values with a value, in the order they were extracted.
   const fields = useFields(caseId);
@@ -70,6 +79,16 @@ export function DocumentDetail({
             )}
           </dd>
         </div>
+        {mappings.length > 0 && (
+          <div className="flex gap-2">
+            <dt className="w-28 shrink-0 text-muted-foreground">{t("caseType.countsToward")}</dt>
+            <dd className="min-w-0 text-foreground" data-testid="case-type-mapping">
+              {mappings
+                .map((m) => t(`caseType.mapping.${m.status}`, { item: itemName(m.item_id) }))
+                .join("; ")}
+            </dd>
+          </div>
+        )}
         <div className="flex gap-2">
           <dt className="w-28 shrink-0 text-muted-foreground">{t("validation.readability")}</dt>
           <dd className="min-w-0 text-foreground" data-testid="readability">
@@ -156,43 +175,8 @@ export function DocumentDetail({
         </div>
       )}
 
-      {problems && (
-        <div className="min-w-0" data-testid="doc-details">
-          <p className="field-label">{t("validation.pages")}</p>
-          <table className="mt-1 w-full text-[12px]">
-            <thead>
-              <tr className="text-left text-[10.5px] uppercase tracking-wide text-muted-foreground">
-                <th className="py-1 pr-2 font-medium">{t("validation.page")}</th>
-                <th className="py-1 pr-2 font-medium">{t("validation.grade")}</th>
-                <th className="py-1 font-medium">{t("validation.reasons")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {doc.pages.map((p) => (
-                <tr key={p.n} className="border-t border-border align-top">
-                  <td className="tabular py-1 pr-2">
-                    <button
-                      type="button"
-                      className="text-primary hover:underline"
-                      onClick={() => viewer.open({ caseId, documentId: doc.id, page: p.n })}
-                    >
-                      {p.n}
-                    </button>
-                  </td>
-                  <td className="py-1 pr-2">
-                    <GradeChip grade={p.grade} />
-                  </td>
-                  <td className="py-1 text-muted-foreground" data-testid="page-reasons">
-                    {(p.reasons ?? []).map((r) => tOr(`gradeReason.${r}`, r)).join(", ") || "—"}
-                    {typeof p.ocr_confidence === "number" &&
-                      ` · ${t("validation.ocr", { pct: Math.round(p.ocr_confidence * 100) })}`}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <DocumentPeriodRow caseId={caseId} doc={doc} />
+      <DocumentPages caseId={caseId} doc={doc} siblings={siblings} />
 
       <button
         type="button"

@@ -132,6 +132,8 @@ const FIELD: FieldValue = {
   status: "accepted",
   missing_reason: null,
   corrected_value: null,
+  origin: "configured",
+  fills_gap: false,
 };
 
 const RECALCULATION: Recalculation = {

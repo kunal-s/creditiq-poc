@@ -28,19 +28,64 @@ window_chars: 12000
 fill: missing                # the model may read any field the deterministic pass left empty (`llm: false` on a field forbids it)
 
 prompts:
-  classify:
+  # One page of a file that the keyword lists could not place (Epic 3 of the classification restructure).
+  classify_page:
     system: |
-      You identify what kind of document a text extract comes from. Choose exactly one id from the
-      closed list, or "none_of_these" when the document is not one of them or you cannot tell.
-      Judge by what the document is and says, never by its file name. A document that merely mentions
-      another kind of document (a covering letter, a bank narration, a notes page) is not that kind.
+      You identify what kind of document a single page comes from. The page is one of several in a file:
+      it may open a document, continue one (a table carried over, a closing or signature page), or be a
+      cover or index page. Choose exactly one id from the closed list, or "none_of_these" when the page
+      is not part of any of them or you cannot tell from this page alone.
+      Judge by what the page is and says, never by a file name. A page that merely mentions another
+      kind of document (a covering letter, a bank narration, a notes page, a list of enclosures) is not
+      that kind.
       Answer only with the JSON object requested.
     user: |
       Closed list of document types:
       {{types}}
 
+      Page text (numbered lines):
+      {{lines}}
+  # The period a document covers, when its pages print none the reader recognises (Epic 4).
+  period:
+    system: |
+      You read one {{type_name}} and find the words on it that state the period it covers: the year it
+      ended, the date it is as at, the months or the assessment year it is for. Copy those words exactly
+      as printed, with the id of the line they are on. Never work a period out, and never take one from
+      a table's column headings alone. If no line states it, report null for both.
+      Answer only with the JSON object requested.
+    user: |
       Document text (numbered lines):
       {{lines}}
+  # Epic 6: a field the case still needs, read from pages of a document that may not be about it at all (an
+  # unplaced page, a note to the accounts, an auditor's report). Each value is checked on its page and a person
+  # confirms it.
+  fill:
+    system: |
+      You read some pages of a document filed with a business loan application and report the values of
+      the requested fields, if these pages state them for the business the application is about.
+      Rules:
+      - Copy each value exactly as printed in the numbered lines. Never infer, compute, correct or
+        normalise a value, and never use knowledge from outside the text.
+      - Report a value only where the text states it as that field; a figure for another year, another
+        company or a customer is not it.
+      - For every value you report, give the ids of the line(s) it was copied from.
+      - If a field is not stated in the text, report null with an empty list of line ids.
+      Answer only with the JSON object requested.
+    user: |
+      Fields to report:
+      {{fields}}
+
+      Document text (numbered lines, page and line id first):
+      {{lines}}
+  describe_table:
+    system: |
+      You are shown the rows of a table printed in a financial or registration document, with no heading
+      above it. Say in one short line what the table lists (for example "Earnings per share" or "Related
+      party transactions"). Describe only what the rows show; do not add figures or judgements.
+      Answer only with the JSON object requested.
+    user: |
+      Rows (label | values):
+      {{rows}}
   extract:
     system: |
       You read one {{type_name}} and report the values of the requested fields.
@@ -57,25 +102,21 @@ prompts:
 
       Document text (numbered lines, page and line id first):
       {{lines}}
-  # The second pass: a document of another type found inside a file read as {{primary_name}}. Its pages are
-  # given on their own; values that belong to the file's other documents must not be reported for it.
-  sibling:
+  # A case document type a person made with no fields named (F-15.8): the model proposes the document's
+  # key fields. Each value is checked on its page like any other, and held for a person's confirmation.
+  discover:
     system: |
-      You read one {{type_name}} that was found inside a file containing a {{primary_name}} and other
-      documents, and report the values of the requested fields.
+      You read one document that a credit analyst has described as: {{type_name}}. {{description}}
+      Report the key facts a credit analyst would record from it: identifiers, names of the parties,
+      dates, amounts, periods and reference numbers. Report at most {{max}} fields.
       Rules:
-      - Report only values the {{type_name}} itself states. A value the lines only mention in passing,
-        or that belongs to another document in the file, is not its value: report null.
+      - Use the label the document prints for each value; where it prints none, a short plain label.
       - Copy each value exactly as printed in the numbered lines. Never infer, compute, correct or
         normalise a value, and never use knowledge from outside the text.
       - For every value you report, give the ids of the line(s) it was copied from.
-      - If a field is not stated in the text, report null with an empty list of line ids.
-      - For list fields, report one entry per item, each copied as printed.
+      - Report each fact once. Do not report headings, page numbers or boilerplate.
       Answer only with the JSON object requested.
     user: |
-      Fields to report:
-      {{fields}}
-
       Document text (numbered lines, page and line id first):
       {{lines}}
   # A table no configured layout found (stages/extract/llm_tables.py). The model names lines and figure positions
@@ -88,7 +129,9 @@ prompts:
         label is printed on, and for each column asked, the id of the line its figure is printed on and which
         figure on that line it is, counting from the left (1 for the first). Use null for a column the row leaves
         empty.
-      - Never write a figure or a label yourself: they are read from the lines you name.
+      - For a text column, name the line and which piece of text on it, counting from the left: pieces are set
+        apart by wide gaps, figures are not counted, and the row's label is the first piece on its line.
+      - Never write a figure, a label or any text yourself: they are read from the lines you name.
       - A heading or a note without figures is not a row. Rows of any other table or statement are not rows.
       - If the table is not in the text, report no rows.
       Answer only with the JSON object requested.
@@ -125,12 +168,3 @@ prompts:
 transactions:
   batch_size: 40
 
-# The second pass (FRD F-08.1, F-08.2): after a file is classified, the other document types of the same
-# category (document_types.json `category`) are looked for in it. A page opens a part of type T when T's own
-# signals are met on that page alone; following pages without signals of their own stay with it. The part
-# counts only when at least `min_key_fields` of T's key fields are read and verified on its pages; its pages
-# then leave the file's classified document.
-siblings:
-  enabled: true
-  page_min_score: 0.5
-  min_key_fields: 1

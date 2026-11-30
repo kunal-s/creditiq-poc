@@ -468,7 +468,29 @@ function DocumentFields({
                           data-testid="field-row"
                           data-focused={f.id === focus ? "true" : undefined}
                         >
-                          <td className="px-4 py-2 text-muted-foreground">{fieldLabel(f.field)}</td>
+                          <td className="px-4 py-2 text-muted-foreground">
+                            {/* A field proposed from the document reads by the document's own label (F-15.8). */}
+                            {f.label ?? fieldLabel(f.field)}
+                            {f.origin === "discovered" && (
+                              <Chip
+                                tone="info"
+                                className="ml-1.5 align-middle"
+                                title={t("caseType.proposedHelp")}
+                              >
+                                <span data-testid="field-proposed">{t("caseType.proposed")}</span>
+                              </Chip>
+                            )}
+                            {/* A field the checks read that no other document gives (F-15.9). */}
+                            {f.origin === "gap" && f.fills_gap && (
+                              <Chip
+                                tone="info"
+                                className="ml-1.5 align-middle"
+                                title={t("caseType.fillsGapHelp")}
+                              >
+                                <span data-testid="field-fills-gap">{t("caseType.fillsGap")}</span>
+                              </Chip>
+                            )}
+                          </td>
                           <td className="px-3 py-2">
                             <FieldValueButton caseId={caseId} field={f} />
                             <FieldSource field={f} />

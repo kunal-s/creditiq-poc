@@ -31,6 +31,7 @@ from .configstore import reader
 from .configstore.schema import DocumentTypeDef
 from .contracts import Candidate, Classification, IngestFile, IngestFileResult, IngestRequest, IngestResult, PageInfo
 from .contracts.ingest import IngestDocument, IngestField
+from . import case_types
 from .db import log_decision, transaction
 from .ingest_client import IngestError
 from .review_items import close_item, raise_item
@@ -39,7 +40,10 @@ from .util import dumps, now_iso, stable_id
 
 GRADE_ORDER = {"A": 0, "B": 1, "C": 2, "U": 3}
 ROUTE = {"text_layer": "text", "ocr": "ocr", "sheet": "sheet"}
-METHOD = {"identifier": "deterministic", "alias": "deterministic", "pattern": "deterministic", "model": "model"}
+# How the service read a value, as the engine records it. "rules" is the service's fill reading a value by its rules
+# (services/ingestion/ingestion/fill.py), the same kind of reading as an identifier, alias or pattern.
+METHOD = {"identifier": "deterministic", "alias": "deterministic", "pattern": "deterministic", "rules": "deterministic",
+          "model": "model"}
 
 
 @dataclass
@@ -77,6 +81,9 @@ class Flat:
     """Why a value is held for review when a validation check on it failed (not only a low confidence)."""
     line: str | None = None
     """The printed line the value was read from."""
+    origin: str = "configured"
+    """configured, named or discovered (F-15.8)."""
+    label: str | None = None
 
 
 @dataclass
@@ -94,6 +101,10 @@ class Unit:
     fields: list[Flat] = field(default_factory=list)
     origin: str = "classified"
     """classified: the file's own type. sibling: another document of its category found in the file (F-08.1)."""
+    period: dict | None = None
+    """The period the service read from the document's own pages, with its status and where (decision 14)."""
+    extra: dict | None = None
+    """What the document prints that no field and no table claimed (Story 6.4)."""
 
 
 def document_grade(pages: list[PageInfo]) -> str:
@@ -148,17 +159,18 @@ def _flatten(doc: IngestDocument, dims: dict[int, tuple[float, float]]) -> list[
         page = f.source.page if f.source else None
         bbox = _norm_bbox(f.source.bbox, dims.get(page)) if f.source and page else None
         if f.status == "missing" or f.value is None:
-            out.append(Flat(name, None, f.raw_text, page, None, METHOD.get(f.method or "pattern", "deterministic"), None, {}, "missing", f.reason or "not_found"))
+            out.append(Flat(name, None, f.raw_text, page, None, METHOD.get(f.method or "pattern", "deterministic"), None, {}, "missing",
+                            f.reason or "not_found", origin=f.origin, label=f.label))
             return
         status = "in_review" if (f.needs_review or name in failed) else "accepted"
         method = METHOD[f.method] if f.method else "deterministic"
-        note = failed.get(name)
+        note = failed.get(name) or f.correction
 
         line = f.source.line if f.source else None
 
         def add(fname: str, value: object, raw: str | None) -> None:
             out.append(Flat(fname, value, raw, page, bbox, method, f.confidence, dict(f.components), status, None, note,
-                            line))
+                            line, origin=f.origin, label=f.label))
 
         if isinstance(f.value, list):
             for i, el in enumerate(f.value):
@@ -236,16 +248,38 @@ def units_of(fr: IngestFileResult) -> list[Unit]:
         units = []
         for d in fr.documents:
             key = hashlib.sha256(f"{fr.sha256}|{d.document_type}|{d.instance_no}|{d.page_from}-{d.page_to}".encode()).hexdigest()[:16]
-            # A part the service found inside the file carries its own classification and its own pages.
+            # A document carries its own classification and pages when the service gives them: a part found inside a
+            # file, or every document of a file typed page by page (a page may then belong to two documents).
             dcls = _classification_of(d.classification) if d.classification else cls
-            units.append(Unit(key, d.page_from, d.page_to, _page_infos(fr, d.page_from, d.page_to, d.pages if d.origin == "sibling" else None),
-                              dcls, d.instance_key, dict(d.identity), [x.model_dump() for x in d.defects], _flatten(d, dims), d.origin))
+            units.append(Unit(key, d.page_from, d.page_to, _page_infos(fr, d.page_from, d.page_to, d.pages or None),
+                              dcls, d.instance_key, dict(d.identity), [x.model_dump() for x in d.defects], _flatten(d, dims), d.origin,
+                              {"range": d.period, "status": d.period_status, **(d.period_source or {})} if d.period_status else None,
+                              d.extra))
+        units += _unplaced_units(fr)
         return units
+    if fr.unplaced:
+        return _unplaced_units(fr)
     if not fr.pages:
         return []
     last = max(p.page for p in fr.pages)
     key = hashlib.sha256(f"{fr.sha256}|-|1|1-{last}".encode()).hexdigest()[:16]
     return [Unit(key, 1, last, _page_infos(fr, 1, last), cls)]
+
+
+def _unplaced_units(fr: IngestFileResult) -> list[Unit]:
+    """Each run of pages the service could not place: an unclassified document, with its best guesses, for a person to
+    assign (F-09.5)."""
+    out = []
+    for u in fr.unplaced:
+        nos = sorted(int(n) for n in u.get("pages", []))
+        if not nos:
+            continue
+        key = hashlib.sha256(f"{fr.sha256}|-|unplaced|{nos[0]}-{nos[-1]}".encode()).hexdigest()[:16]
+        cands = [Candidate(type_id=c["type"], confidence=float(c["score"])) for c in u.get("candidates", [])[:3]]
+        cls = Classification(types=[], confidence=0.0, exit_tier="none", candidates=cands,
+                             why_unclassified="model_found_none" if "model" in str(u.get("note", "")) else "signals_weak")
+        out.append(Unit(key, nos[0], nos[-1], _page_infos(fr, nos[0], nos[-1], nos), cls))
+    return out
 
 
 # --- Storing one document ---
@@ -255,26 +289,28 @@ def _store_fields(conn: sqlite3.Connection, ctx: Context, case_id: str, doc_id: 
     """Insert the document's field values; returns the document status
     (accepted, or in_review when a key field is below the threshold)."""
     in_review = False
-    label = ", ".join(ctx.type_name(t) for t in types)
+    own = case_types.names(conn, case_id) if any(case_types.is_case_type(t) for t in types) else {}
+    label = ", ".join(own.get(t) or ctx.type_name(t) for t in types)
     for f in unit.fields:
         fv_id = stable_id("FV", doc_id, f.field)
         evidence = ({"document_id": doc_id, "page": f.page, "bbox": f.bbox, **({"line": f.line} if f.line else {})}
                     if f.page and f.status != "missing" else None)
         conn.execute(
             """INSERT INTO field_values (id, case_id, document_id, field, value, raw, evidence, method, confidence,
-                   confidence_components, status, missing_reason)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   confidence_components, status, missing_reason, origin, label)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO NOTHING""",
             (fv_id, case_id, doc_id, f.field, json.dumps(f.value), f.raw, json.dumps(evidence) if evidence else None, f.method,
-             f.confidence, json.dumps(f.components), f.status, f.missing_reason),
+             f.confidence, json.dumps(f.components), f.status, f.missing_reason, f.origin, f.label),
         )
         if f.status == "in_review":
             in_review = True
             shown = f.raw if f.raw is not None else f.value
-            why = f.check_note or (f"confidence {f.confidence:.2f}" if f.confidence is not None else "held for review")
+            why = f.check_note or ("proposed by the model, to confirm" if f.origin == "discovered" else
+                                   f"confidence {f.confidence:.2f}" if f.confidence is not None else "held for review")
             raise_item(
                 conn, case_id=case_id, kind="field", ref=f"field:{fv_id}",
-                summary=f"{label}: {f.field} = {shown} ({why})",
+                summary=f"{label}: {f.label or f.field} = {shown} ({why})",
                 detail={"document_id": doc_id, "field_value_id": fv_id, "page": f.page},
             )
     return "in_review" if in_review else "accepted"
@@ -333,11 +369,12 @@ def _store_document(conn: sqlite3.Connection, ctx: Context, case_id: str, file_r
         status = "extracted"
     conn.execute(
         """INSERT INTO documents (id, case_id, file_id, page_from, page_to, pages, grade, classification, status,
-               instance_key, duplicate_of, config_version, doc_key, identity, defects, split_uncertain, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               instance_key, duplicate_of, config_version, doc_key, identity, defects, split_uncertain, created_at, period, extra)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (doc_id, case_id, file_row["id"], unit.page_from, unit.page_to, json.dumps([p.model_dump() for p in unit.pages]), grade,
          unit.classification.model_dump_json(), status, unit.instance_key, None, ctx.version, unit.doc_key, dumps(unit.identity),
-         json.dumps(unit.defects), 1 if unit.origin == "sibling" else 0, now_iso()),
+         json.dumps(unit.defects), 1 if unit.origin == "sibling" else 0, now_iso(), json.dumps(unit.period) if unit.period else None,
+         json.dumps(unit.extra) if unit.extra else None),
     )
     where = f"{_file_label(file_row)} p{unit.page_from}" + (f"-{unit.page_to}" if unit.page_to != unit.page_from else "")
     if status == "in_exception":
@@ -497,19 +534,39 @@ def process_files(conn: sqlite3.Connection, root: Path, job_id: str, case_id: st
             detail=dumps({"job_id": job_id, "config_version": result.config.version, "config_hash": result.config.hash,
                           "engine_version": result.engine.version, "model": result.engine.model, "files": [r["id"] for r in rows]}),
         )
+        # Epic 6: the case's required fields its documents left empty, read from the leftovers and other types' pages.
+        from datetime import date
+
+        from . import cases, pending
+
+        case = cases.get_case(conn, case_id)
+        if case is not None and case.as_of:
+            pending.fill(conn, root, case_id, date.fromisoformat(case.as_of[:10]), client, ctx.version)
     refresh_case(conn, root, case_id, running_job=job_id, client=client)
 
 
-def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_id: str, document_id: str, client) -> None:
+def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_id: str, document_id: str, client,
+                       pages: list[int] | None = None) -> None:
     """After a person assigns a type (F-09.5): read the file again as that type. The document
-    keeps its row; further instances the new type finds in the file become new rows."""
+    keeps its row; further instances the new type finds in the file become new rows. With `pages`,
+    only those pages are read (a document read again without a page a person gave its own type)."""
     doc = conn.execute("SELECT * FROM documents WHERE id = ? AND case_id = ?", (document_id, case_id)).fetchone()
     if doc is None or not doc["assigned_types"]:
         return
     file_row = conn.execute("SELECT * FROM files WHERE id = ?", (doc["file_id"],)).fetchone()
     ctx = Context.load(root)
     types = json.loads(doc["assigned_types"])
-    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[_ingest_file(file_row, assigned_type=types[0])])
+    if case_types.is_case_type(types[0]):
+        # F-15.8: a case document type is read by the model as the person described it.
+        own = case_types.get(conn, case_id, types[0])
+        if own is None:
+            raise IngestError(f"no case document type {types[0]} on case {case_id}")
+        spec = _ingest_file(file_row).model_copy(update={"case_type": case_types.as_ingest(own)})
+    else:
+        spec = _ingest_file(file_row, assigned_type=types[0])
+    if pages:
+        spec = spec.model_copy(update={"pages": sorted(pages)})
+    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec])
     payloads = {file_row["id"]: (case_files_dir(case_id, root) / file_row["stored_name"]).read_bytes()}
     started_at = now_iso()
     t0 = time.perf_counter()
@@ -520,7 +577,8 @@ def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_i
     units = units_of(fr) if fr.status == "processed" else []
     # The document read as the assigned type, on the same pages; never a part of another type found in the file.
     own = [u for u in units if types[0] in u.classification.types] or units
-    mine = next((u for u in own if (u.page_from, u.page_to) == (doc["page_from"], doc["page_to"])), None) or (own[0] if own else None)
+    mine = (None if pages else next((u for u in own if (u.page_from, u.page_to) == (doc["page_from"], doc["page_to"])), None)) \
+        or (own[0] if own else None)
     if mine is None:
         raise IngestError(f"the service returned no document for {file_row['original_name']} read as {types[0]}")
     with transaction(conn):
@@ -531,9 +589,10 @@ def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_i
         status = _store_fields(conn, ctx, case_id, document_id, mine, types)
         conn.execute(
             """UPDATE documents SET status = ?, identity = ?, defects = ?, config_version = ?, page_from = ?, page_to = ?, pages = ?,
-                   instance_key = ?, grade = ? WHERE id = ?""",
+                   instance_key = ?, grade = ?, extra = ? WHERE id = ?""",
             (status, dumps(mine.identity), json.dumps(mine.defects), ctx.version, mine.page_from, mine.page_to,
-             json.dumps([p.model_dump() for p in mine.pages]), mine.instance_key, document_grade(mine.pages), document_id),
+             json.dumps([p.model_dump() for p in mine.pages]), mine.instance_key, document_grade(mine.pages),
+             json.dumps(mine.extra) if mine.extra else None, document_id),
         )
         for extra in units:
             if extra is not mine:
@@ -544,6 +603,51 @@ def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_i
             detail=dumps({"job_id": job_id, "document_id": document_id, "type_id": types[0], "config_version": result.config.version}),
         )
     refresh_case(conn, root, case_id, running_job=job_id, client=client)
+
+
+def document_pages(doc: sqlite3.Row) -> list[int]:
+    """The pages a document was read from (its page list, else its range)."""
+    nos = [int(p.get("n")) for p in json.loads(doc["pages"] or "[]") if p.get("n")]
+    return sorted(set(nos)) or list(range(doc["page_from"], doc["page_to"] + 1))
+
+
+def retype_page(conn: sqlite3.Connection, root: Path, job_id: str, case_id: str, document_id: str, page: int,
+                type_id: str, client) -> None:
+    """Story 7.2: a person gave one page of a document its own type. The page is read as that type into a document of
+    its own; the document it came from is read again, as its own type, without it, or is superseded when that was its
+    only page. A type assigned to a whole document stays the review decision `assign` (F-09.5)."""
+    doc = conn.execute("SELECT * FROM documents WHERE id = ? AND case_id = ?", (document_id, case_id)).fetchone()
+    if doc is None:
+        return
+    file_row = conn.execute("SELECT * FROM files WHERE id = ?", (doc["file_id"],)).fetchone()
+    ctx = Context.load(root)
+    spec = _ingest_file(file_row, assigned_type=type_id).model_copy(update={"pages": [page]})
+    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec])
+    payloads = {file_row["id"]: (case_files_dir(case_id, root) / file_row["stored_name"]).read_bytes()}
+    result = client.process(request, payloads)
+    _check_version(result, ctx)
+    fr = result.files[0]
+    units = [u for u in (units_of(fr) if fr.status == "processed" else []) if type_id in u.classification.types]
+    if not units:
+        raise IngestError(f"the service returned no document for page {page} of {file_row['original_name']} read as {type_id}")
+    rest = [n for n in document_pages(doc) if n != page]
+    own_types = effective_types(doc)
+    with transaction(conn):
+        for unit in units:
+            new_id = _store_document(conn, ctx, case_id, file_row, unit)
+            if new_id:
+                conn.execute("UPDATE documents SET assigned_types = ? WHERE id = ?", (json.dumps([type_id]), new_id))
+        if not rest or not own_types:
+            conn.execute("UPDATE documents SET status = 'superseded' WHERE id = ?", (document_id,))
+        else:
+            conn.execute("UPDATE documents SET assigned_types = ? WHERE id = ?", (json.dumps(own_types), document_id))
+        log_decision(conn, at=now_iso(), actor="system", case_id=case_id, action="processing.page_retyped",
+                     detail=dumps({"job_id": job_id, "document_id": document_id, "page": page, "type_id": type_id,
+                                   "remaining": rest}))
+    if rest and own_types:
+        reextract_document(conn, root, job_id, case_id, document_id, client, pages=rest)
+    else:
+        refresh_case(conn, root, case_id, running_job=job_id, client=client)
 
 
 def recheck_integrity(conn: sqlite3.Connection, root: Path, job_id: str, case_id: str, file_id: str, client) -> None:

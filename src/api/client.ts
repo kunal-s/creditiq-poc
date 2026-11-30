@@ -32,6 +32,10 @@ import type {
   AuditPage,
   PolicyConfig,
   DocumentTypes,
+  CaseDocumentType,
+  CaseDocumentTypeProposal,
+  NewCaseDocumentType,
+  NewCaseTypeMapping,
   FieldValue,
   Recalculation,
   FileRecord,
@@ -49,6 +53,7 @@ import type {
   LapLoanChange,
   LapPropertyChange,
   LapRemoval,
+  IntakeCreated,
   LoginResponse,
   LogicalDocument,
   DisplayUnit,
@@ -263,9 +268,21 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  /** The New appraisal screen's Create: the case and its files in one request, stored together
+   * or not at all (a 422 IntakeRefusal or a 409 duplicate leaves nothing behind). */
+  createCaseWithFiles: (body: CaseCreate, files: File[]) => {
+    const form = new FormData();
+    // A text part (no file name): the engine reads it as the case, not as a document.
+    form.append("case", JSON.stringify(body));
+    for (const file of files) form.append("files", file, file.name);
+    return request<IntakeCreated>("/api/cases/intake", { method: "POST", body: form });
+  },
   /** F-13: create the case, opening cross-verification, policy checks and the outputs. */
-  openAssessment: (id: string) =>
-    request<CaseDetail>(`/api/cases/${q(id)}/assessment`, { method: "POST" }),
+  openAssessment: (id: string, reason?: string) =>
+    request<CaseDetail>(`/api/cases/${q(id)}/assessment`, {
+      method: "POST",
+      ...(reason ? { body: JSON.stringify({ reason }) } : {}),
+    }),
   /** Take the PAN, GSTIN or CIN every document agrees on onto the case (F-10). */
   recordIdentifier: (id: string, field: "pan" | "gstin" | "cin", value: string) =>
     request<CaseDetail>(`/api/cases/${q(id)}/identifiers/${q(field)}`, {
@@ -298,6 +315,18 @@ export const api = {
     });
   },
   caseDocuments: (id: string) => request<LogicalDocument[]>(`/api/cases/${q(id)}/documents`),
+  /** Read one page of a document as another type, in a document of its own (recorded with the reason). */
+  retypePage: (id: string, documentId: string, page: number, typeId: string, reason: string) =>
+    request<{ job_id?: string | null }>(
+      `/api/cases/${q(id)}/documents/${q(documentId)}/pages/${page}/type`,
+      { method: "POST", body: JSON.stringify({ type_id: typeId, reason }) },
+    ),
+  /** Set the period a document covers (recorded with the reason and what was there before). */
+  setDocumentPeriod: (id: string, documentId: string, start: string, end: string, reason: string) =>
+    request<{ job_id?: string | null }>(`/api/cases/${q(id)}/documents/${q(documentId)}/period`, {
+      method: "PUT",
+      body: JSON.stringify({ start, end, reason }),
+    }),
   /** The rendered page image (PNG); `page` is the absolute page in the source file. */
   pageImage: async (id: string, documentId: string, page: number) => {
     const response = await send(`/api/cases/${q(id)}/documents/${q(documentId)}/pages/${page}`);
@@ -459,6 +488,23 @@ export const api = {
   editAttachment: (itemId: string) => download(`/api/review/${q(itemId)}/attachment`),
 
   documentTypes: () => request<DocumentTypes>("/api/config/document-types"),
+  /** The document types made for this appraisal (F-09.8). */
+  caseDocumentTypes: (id: string) =>
+    request<CaseDocumentType[]>(`/api/cases/${q(id)}/document-types`),
+  makeCaseDocumentType: (id: string, body: NewCaseDocumentType) =>
+    request<CaseDocumentType>(`/api/cases/${q(id)}/document-types`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Map a case document type to a checklist item; a mandatory one waits for a checker (F-09.9). */
+  mapCaseDocumentType: (id: string, typeId: string, body: NewCaseTypeMapping) =>
+    request<CaseDocumentType>(`/api/cases/${q(id)}/document-types/${q(typeId)}/mappings`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Types people made on appraisals, for the Administrator to consider publishing (F-09.10). */
+  caseDocumentTypeProposals: () =>
+    request<CaseDocumentTypeProposal[]>("/api/admin/case-document-types"),
   checklistTaxonomy: () => request<ChecklistTaxonomy>("/api/config/checklist-taxonomy"),
   policyConfig: () => request<PolicyConfig>("/api/config/policy"),
   approvalMatrixConfig: () => request<ApprovalMatrixConfig>("/api/config/approval-matrix"),

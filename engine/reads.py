@@ -31,6 +31,7 @@ from .contracts import (
     Readiness,
     ReviewItem,
 )
+from .contracts.documents import DocumentPeriod
 
 #: The files a person has taken off the case: kept for the audit trail, shown nowhere.
 _REMOVED = "(SELECT id FROM files WHERE case_id = ? AND status = 'removed')"
@@ -91,6 +92,11 @@ def documents(conn: sqlite3.Connection, case_id: str) -> list[LogicalDocument]:
             }
         d["classification"] = Classification(**classification) if classification else None
         d["label_mismatch"] = bool(d["label_mismatch"])
+        period = json.loads(d["period"]) if d.get("period") else None
+        d["period"] = DocumentPeriod(
+            start=(period.get("range") or {}).get("start"), end=(period.get("range") or {}).get("end"),
+            status=period["status"], source=period.get("source"), note=period.get("reason") or period.get("note"),
+        ) if period and period.get("status") else None
         out.append(LogicalDocument(**d))
     return out
 
@@ -115,6 +121,36 @@ def field_values(conn: sqlite3.Connection, case_id: str, document_id: str | None
         d["confidence_components"] = json.loads(d["confidence_components"])
         out.append(FieldValue(**d))
     _row_lines(out)
+    gaps = [f for f in out if f.origin == "gap" and f.status != "missing"]
+    if gaps:
+        given = _given_elsewhere(conn, case_id)
+        for f in gaps:
+            f.fills_gap = not (given.get(f.field, set()) - {f.document_id})
+    return out
+
+
+def _given_elsewhere(conn: sqlite3.Connection, case_id: str) -> dict[str, set[str]]:
+    """F-15.9: for each gap field, the documents of the appraisal that give it, read as the identity
+    facts read it (engine/facts.py): the entity's PAN, GSTIN and CIN, and any of the legal-name fields;
+    a person's own documents (KYC) do not give the entity's."""
+    from .facts import CIN_FIELDS, GSTIN_FIELDS, NAME_FIELDS, PAN_FIELDS, PERSON_DOCS
+    from .pipeline import effective_types
+
+    names = {**{n: "pan" for n in PAN_FIELDS}, **{n: "gstin" for n in GSTIN_FIELDS}, **{n: "cin" for n in CIN_FIELDS},
+             **{n: "legal_name" for n in NAME_FIELDS}}
+    rows = conn.execute(
+        f"""SELECT fv.field, fv.document_id, d.assigned_types, d.classification FROM field_values fv
+            JOIN documents d ON d.id = fv.document_id
+            WHERE fv.case_id = ? AND fv.status NOT IN ('missing', 'rejected') AND fv.value IS NOT NULL
+              AND fv.value NOT IN ('null', '""') AND d.status NOT IN ('duplicate', 'superseded')
+              AND d.file_id NOT IN {_REMOVED} AND fv.field IN ({", ".join("?" * len(names))})""",
+        (case_id, case_id, *names),
+    )
+    out: dict[str, set[str]] = {}
+    for r in rows:
+        if set(effective_types(r)) & PERSON_DOCS:
+            continue
+        out.setdefault(names[r["field"]], set()).add(r["document_id"])
     return out
 
 

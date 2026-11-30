@@ -181,6 +181,53 @@
         "title": "AccountMonth",
         "type": "object"
       },
+      "AdditionalInformation": {
+        "properties": {
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_type": {
+            "title": "Document Type",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pair",
+              "table"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "document",
+          "document_type",
+          "page",
+          "kind",
+          "label",
+          "value"
+        ],
+        "title": "AdditionalInformation",
+        "type": "object"
+      },
       "Adjudication": {
         "properties": {
           "decided_at": {
@@ -574,6 +621,17 @@
             "title": "Open Exceptions",
             "type": "integer"
           },
+          "opened_anyway": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened Anyway"
+          },
           "opened_at": {
             "anyOf": [
               {
@@ -595,6 +653,13 @@
               }
             ],
             "title": "Opened By"
+          },
+          "required_fields": {
+            "items": {
+              "$ref": "#/components/schemas/RequiredFieldGap"
+            },
+            "title": "Required Fields",
+            "type": "array"
           },
           "score_pct": {
             "default": 0,
@@ -2269,13 +2334,16 @@
         "description": "Create a case after the RM confirms (F-04.7). The proposal flow\n(F-04) fills `header` with sources; a direct create leaves it empty.",
         "properties": {
           "amount_inr": {
-            "exclusiveMinimum": 0.0,
+            "default": 0,
+            "maximum": 999999999999999.0,
+            "minimum": 0.0,
             "title": "Amount Inr",
             "type": "integer"
           },
           "application_id": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2296,7 +2364,8 @@
             "title": "Bank Stage"
           },
           "borrower": {
-            "minLength": 1,
+            "default": "",
+            "maxLength": 500,
             "title": "Borrower",
             "type": "string"
           },
@@ -2323,6 +2392,7 @@
           "cin": {
             "anyOf": [
               {
+                "maxLength": 50,
                 "type": "string"
               },
               {
@@ -2344,6 +2414,7 @@
           "customer_id": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2352,9 +2423,21 @@
             ],
             "title": "Customer Id"
           },
+          "customer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
           "duplicate_override_reason": {
             "anyOf": [
               {
+                "maxLength": 1000,
                 "type": "string"
               },
               {
@@ -2367,13 +2450,26 @@
             "items": {
               "type": "string"
             },
-            "minItems": 1,
             "title": "Facilities",
             "type": "array"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HeaderField"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "title": "Groups",
+            "type": "object"
           },
           "gstin": {
             "anyOf": [
               {
+                "maxLength": 50,
                 "type": "string"
               },
               {
@@ -2403,6 +2499,7 @@
           "pan": {
             "anyOf": [
               {
+                "maxLength": 50,
                 "type": "string"
               },
               {
@@ -2422,9 +2519,34 @@
             ],
             "title": "Product"
           },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
+          },
+          "tenure_months": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenure Months"
+          },
           "udyam": {
             "anyOf": [
               {
+                "maxLength": 50,
                 "type": "string"
               },
               {
@@ -2435,9 +2557,6 @@
           }
         },
         "required": [
-          "borrower",
-          "facilities",
-          "amount_inr",
           "channel"
         ],
         "title": "CaseCreate",
@@ -2591,6 +2710,17 @@
             ],
             "title": "Customer Id"
           },
+          "customer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
           "facilities": {
             "items": {
               "type": "string"
@@ -2607,6 +2737,19 @@
             "default": 0,
             "title": "Files Attention",
             "type": "integer"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HeaderField"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "title": "Groups",
+            "type": "object"
           },
           "gstin": {
             "anyOf": [
@@ -2656,6 +2799,17 @@
             ],
             "title": "Product"
           },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
+          },
           "rm": {
             "title": "Rm",
             "type": "string"
@@ -2673,6 +2827,17 @@
             ],
             "title": "Stage",
             "type": "string"
+          },
+          "tenure_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenure Months"
           },
           "udyam": {
             "anyOf": [
@@ -2708,6 +2873,171 @@
           "header"
         ],
         "title": "CaseDetail",
+        "type": "object"
+      },
+      "CaseDocumentType": {
+        "description": "A document type a person made for one case (F-09.8): never offered to the classifier, never\nedited in place, satisfies no checklist item unless mapped (F-09.9).",
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/CaseDocumentTypeField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "made_at": {
+            "title": "Made At",
+            "type": "string"
+          },
+          "made_by": {
+            "title": "Made By",
+            "type": "string"
+          },
+          "mappings": {
+            "items": {
+              "$ref": "#/components/schemas/CaseTypeMapping"
+            },
+            "title": "Mappings",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          }
+        },
+        "required": [
+          "id",
+          "case_id",
+          "name",
+          "made_by",
+          "made_at"
+        ],
+        "title": "CaseDocumentType",
+        "type": "object"
+      },
+      "CaseDocumentTypeField": {
+        "properties": {
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CaseDocumentTypeField",
+        "type": "object"
+      },
+      "CaseDocumentTypeProposal": {
+        "description": "F-09.10: case document types of one name across appraisals, for the Administrator to consider\npublishing. Counts only: no appraisal or borrower is named.",
+        "properties": {
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "documents": {
+            "title": "Documents",
+            "type": "integer"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/CaseDocumentTypeField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "first_made": {
+            "title": "First Made",
+            "type": "string"
+          },
+          "last_made": {
+            "title": "Last Made",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "cases",
+          "documents",
+          "first_made",
+          "last_made"
+        ],
+        "title": "CaseDocumentTypeProposal",
+        "type": "object"
+      },
+      "CaseElsewhere": {
+        "description": "A matching case another RM holds, named without its details: the user may not read it (F-03).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "rm": {
+            "title": "Rm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rm"
+        ],
+        "title": "CaseElsewhere",
         "type": "object"
       },
       "CaseFacts": {
@@ -2921,6 +3251,13 @@
             "title": "Duplicates",
             "type": "array"
           },
+          "duplicates_elsewhere": {
+            "items": {
+              "$ref": "#/components/schemas/CaseElsewhere"
+            },
+            "title": "Duplicates Elsewhere",
+            "type": "array"
+          },
           "fields": {
             "additionalProperties": {
               "$ref": "#/components/schemas/ProposedField"
@@ -2943,12 +3280,18 @@
             "type": "array"
           },
           "text_sha256": {
-            "title": "Text Sha256",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Sha256"
           }
         },
         "required": [
-          "text_sha256",
           "fields"
         ],
         "title": "CaseProposal",
@@ -2995,6 +3338,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "customer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
           "facilities": {
             "items": {
               "type": "string"
@@ -3031,6 +3385,17 @@
             ],
             "title": "Product"
           },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
+          },
           "rm": {
             "title": "Rm",
             "type": "string"
@@ -3062,6 +3427,78 @@
           "open_review_items"
         ],
         "title": "CaseSummary",
+        "type": "object"
+      },
+      "CaseTypeMapping": {
+        "description": "F-09.9: a case document type mapped to a checklist item. Recorded at once for an item that is\nnot mandatory; for a mandatory one, proposed by the maker and confirmed or refused by a checker.",
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "proposed_at": {
+            "title": "Proposed At",
+            "type": "string"
+          },
+          "proposed_by": {
+            "title": "Proposed By",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "proposed",
+              "confirmed",
+              "refused"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "status",
+          "proposed_by",
+          "proposed_at"
+        ],
+        "title": "CaseTypeMapping",
         "type": "object"
       },
       "CellEdit": {
@@ -3448,6 +3885,35 @@
         "title": "CellWorking",
         "type": "object"
       },
+      "ChecklistCondition": {
+        "additionalProperties": false,
+        "description": "When an item applies beyond its product, customer type and case type: ANY one part is enough\n(plan 2026-11-27 section 7.3). Each id is checked against config/app.yaml and the product's form in\nconfig/intake.yaml when the configuration is published.",
+        "properties": {
+          "case_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Case Types",
+            "type": "array"
+          },
+          "declared": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Declared",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "title": "ChecklistCondition",
+        "type": "object"
+      },
       "ChecklistItemDef": {
         "properties": {
           "basis": {
@@ -3457,6 +3923,13 @@
           "blocking": {
             "title": "Blocking",
             "type": "boolean"
+          },
+          "case_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Case Types",
+            "type": "array"
           },
           "category": {
             "title": "Category",
@@ -3484,6 +3957,13 @@
               }
             ]
           },
+          "customer_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Customer Types",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -3491,6 +3971,13 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "products": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Products",
+            "type": "array"
           },
           "request": {
             "anyOf": [
@@ -3524,6 +4011,16 @@
           "weight": {
             "title": "Weight",
             "type": "integer"
+          },
+          "when_any": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChecklistCondition"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "why": {
             "title": "Why",
@@ -3748,12 +4245,54 @@
             "title": "Constitution",
             "type": "string"
           },
+          "customer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
           "facilities": {
             "items": {
               "type": "string"
             },
             "title": "Facilities",
             "type": "array"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxProperties": 100,
+            "title": "Fields",
+            "type": "object"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HeaderField"
+                },
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "maxProperties": 20,
+            "title": "Groups",
+            "type": "object"
           },
           "product": {
             "anyOf": [
@@ -4229,6 +4768,23 @@
         "title": "ConfigVersion",
         "type": "object"
       },
+      "CorrectionQueued": {
+        "properties": {
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          }
+        },
+        "title": "CorrectionQueued",
+        "type": "object"
+      },
       "CoverageRule": {
         "description": "What \"complete\" means for an item beyond presence (F-13.2), always\nmeasured from the case's fixed as_of date (principle 8).",
         "properties": {
@@ -4259,6 +4815,13 @@
             "title": "Months",
             "type": "integer"
           },
+          "named_in": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Named In",
+            "type": "array"
+          },
           "offset": {
             "default": 0,
             "title": "Offset",
@@ -4270,12 +4833,39 @@
             },
             "title": "Statements",
             "type": "array"
+          },
+          "what": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What"
           }
         },
         "required": [
           "kind"
         ],
         "title": "CoverageRule",
+        "type": "object"
+      },
+      "CreateCaseRequest": {
+        "description": "Creating the case with its checks not passed (F-04.10): the reason is recorded in the decision log.",
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CreateCaseRequest",
         "type": "object"
       },
       "CrossVerificationView": {
@@ -4550,6 +5140,72 @@
         "title": "DisplayUnitOption",
         "type": "object"
       },
+      "DocumentPeriod": {
+        "description": "The period a document covers (decision 14): as read from its own pages, or as a person set it (Story 7.2).",
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "status": {
+            "enum": [
+              "found",
+              "derived",
+              "conflict",
+              "not_found",
+              "none",
+              "set"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "DocumentPeriod",
+        "type": "object"
+      },
       "DocumentTypeDef": {
         "properties": {
           "description": {
@@ -4662,6 +5318,48 @@
           "types"
         ],
         "title": "DocumentTypesSection",
+        "type": "object"
+      },
+      "DuplicateConflict": {
+        "description": "409 from a create: a matching case exists (F-04.5). Send `duplicate_override_reason` to create\nanyway; the reason covers the matches listed here.",
+        "properties": {
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSummary"
+            },
+            "title": "Duplicates",
+            "type": "array"
+          },
+          "duplicates_elsewhere": {
+            "items": {
+              "$ref": "#/components/schemas/CaseElsewhere"
+            },
+            "title": "Duplicates Elsewhere",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "duplicates"
+        ],
+        "title": "DuplicateConflict",
+        "type": "object"
+      },
+      "DuplicateConflictResponse": {
+        "description": "The body of a 409 from a create.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/DuplicateConflict"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "DuplicateConflictResponse",
         "type": "object"
       },
       "EditTarget": {
@@ -5597,9 +6295,25 @@
             "title": "Field",
             "type": "string"
           },
+          "fills_gap": {
+            "default": false,
+            "title": "Fills Gap",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
           },
           "method": {
             "enum": [
@@ -5621,6 +6335,19 @@
               }
             ],
             "title": "Missing Reason"
+          },
+          "origin": {
+            "default": "configured",
+            "enum": [
+              "configured",
+              "named",
+              "discovered",
+              "gap",
+              "leftover",
+              "sweep"
+            ],
+            "title": "Origin",
+            "type": "string"
           },
           "raw": {
             "anyOf": [
@@ -7199,6 +7926,460 @@
         "title": "IngestIntegrityRevision",
         "type": "object"
       },
+      "IntakeCreated": {
+        "description": "POST /api/cases/intake: the case and its files, created together.",
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/CaseDetail"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/UploadResult"
+          }
+        },
+        "required": [
+          "case",
+          "upload"
+        ],
+        "title": "IntakeCreated",
+        "type": "object"
+      },
+      "IntakeDocuments": {
+        "properties": {
+          "min_files": {
+            "title": "Min Files",
+            "type": "integer"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "suggested": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggested",
+            "type": "array"
+          }
+        },
+        "required": [
+          "required",
+          "min_files"
+        ],
+        "title": "IntakeDocuments",
+        "type": "object"
+      },
+      "IntakeField": {
+        "description": "One field of the form (config/intake.yaml).",
+        "properties": {
+          "alternative": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternative"
+          },
+          "from_section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Section"
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "enum": [
+                  "individual",
+                  "entity"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holder"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Option"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "show_when": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show When"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "amount",
+              "number",
+              "months",
+              "choice",
+              "yes_no",
+              "pan",
+              "gstin",
+              "cin_or_llpin",
+              "udyam",
+              "digits",
+              "pincode",
+              "date",
+              "parties"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "unless": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unless"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "IntakeField",
+        "type": "object"
+      },
+      "IntakeIdentifier": {
+        "description": "An identifier box on the start screen: always optional.",
+        "properties": {
+          "holder": {
+            "anyOf": [
+              {
+                "enum": [
+                  "individual",
+                  "entity"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holder"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "show_when": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show When"
+          },
+          "type": {
+            "enum": [
+              "pan",
+              "gstin",
+              "cin_or_llpin",
+              "udyam",
+              "text"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "unless": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unless"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "IntakeIdentifier",
+        "type": "object"
+      },
+      "IntakePeople": {
+        "description": "A section whose rows are the case's parties.",
+        "properties": {
+          "default_role": {
+            "title": "Default Role",
+            "type": "string"
+          },
+          "primary_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Role"
+          }
+        },
+        "required": [
+          "default_role"
+        ],
+        "title": "IntakePeople",
+        "type": "object"
+      },
+      "IntakeProduct": {
+        "properties": {
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/IntakeSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "start": {
+            "$ref": "#/components/schemas/IntakeStart"
+          }
+        },
+        "required": [
+          "start",
+          "sections"
+        ],
+        "title": "IntakeProduct",
+        "type": "object"
+      },
+      "IntakeRefusal": {
+        "description": "Why POST /api/cases/intake created nothing (422): `code` says which rule, `message` says it in\nwords. No case and no file is left behind.",
+        "properties": {
+          "code": {
+            "enum": [
+              "bad_body",
+              "case_part",
+              "case_invalid",
+              "minimum_missing",
+              "identifier_invalid",
+              "too_few_files"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "min_files": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Files"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "registered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "IntakeRefusal",
+        "type": "object"
+      },
+      "IntakeRefusalResponse": {
+        "description": "The body of a 422 from POST /api/cases/intake.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/IntakeRefusal"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "IntakeRefusalResponse",
+        "type": "object"
+      },
+      "IntakeSection": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/IntakeField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntakePeople"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat"
+          },
+          "show_when": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show When"
+          }
+        },
+        "required": [
+          "id",
+          "fields"
+        ],
+        "title": "IntakeSection",
+        "type": "object"
+      },
+      "IntakeStart": {
+        "properties": {
+          "documents": {
+            "$ref": "#/components/schemas/IntakeDocuments"
+          },
+          "identifiers": {
+            "items": {
+              "$ref": "#/components/schemas/IntakeIdentifier"
+            },
+            "title": "Identifiers",
+            "type": "array"
+          },
+          "message_required": {
+            "default": false,
+            "title": "Message Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documents",
+          "identifiers"
+        ],
+        "title": "IntakeStart",
+        "type": "object"
+      },
       "IntegrityReview": {
         "description": "F-07A: a person's conclusion on a file, after looking at its evidence. Never set by\nthe checks; the latest recorded is shown, every one is kept.",
         "properties": {
@@ -8731,6 +9912,16 @@
             ],
             "title": "Party Id"
           },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "enum": [
               "received",
@@ -8928,6 +10119,13 @@
             "title": "Constitutions",
             "type": "array"
           },
+          "customer_types": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Customer Types",
+            "type": "array"
+          },
           "facilities": {
             "items": {
               "$ref": "#/components/schemas/Option"
@@ -8937,6 +10135,18 @@
           },
           "features": {
             "$ref": "#/components/schemas/Features"
+          },
+          "form_field_max_kb": {
+            "default": 256,
+            "title": "Form Field Max Kb",
+            "type": "integer"
+          },
+          "intake": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IntakeProduct"
+            },
+            "title": "Intake",
+            "type": "object"
           },
           "product_case_types": {
             "additionalProperties": {
@@ -8961,9 +10171,16 @@
           },
           "products": {
             "items": {
-              "$ref": "#/components/schemas/ProductOption"
+              "$ref": "#/components/schemas/ProductMeta"
             },
             "title": "Products",
+            "type": "array"
+          },
+          "programs": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Programs",
             "type": "array"
           }
         },
@@ -9607,6 +10824,72 @@
         "title": "MonthFigure",
         "type": "object"
       },
+      "NewCaseDocumentType": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/CaseDocumentTypeField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NewCaseDocumentType",
+        "type": "object"
+      },
+      "NewCaseTypeMapping": {
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "item_id"
+        ],
+        "title": "NewCaseTypeMapping",
+        "type": "object"
+      },
       "NormComponent": {
         "description": "One line a derived figure was summed from, with the sign it carried (F-20.2).\n\n`net worth = share capital + reserves and surplus` shows as two components, each with the\nfigure read from the statement and the page it was read from.",
         "properties": {
@@ -10225,6 +11508,27 @@
         "title": "PageInfo",
         "type": "object"
       },
+      "PageTypeRequest": {
+        "description": "Read one page of a document as another type, in a document of its own.",
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "type_id": {
+            "title": "Type Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type_id",
+          "reason"
+        ],
+        "title": "PageTypeRequest",
+        "type": "object"
+      },
       "Party": {
         "description": "A person or entity on the case: director, partner, proprietor,\nguarantor or the borrower itself (F-10.2).",
         "properties": {
@@ -10773,6 +12077,34 @@
           "question_ids"
         ],
         "title": "PdTopic",
+        "type": "object"
+      },
+      "PeriodRequest": {
+        "description": "The period a document covers, as a person reads it from the document: an ISO date range.",
+        "properties": {
+          "end": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "End",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "start": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "reason"
+        ],
+        "title": "PeriodRequest",
         "type": "object"
       },
       "PersonEntry": {
@@ -11401,9 +12733,23 @@
         "title": "ProductGroup",
         "type": "object"
       },
-      "ProductOption": {
-        "description": "A product of config/app.yaml. `form` names the form a product is created from, when it is not\ncreated from the business-banking proposal.",
+      "ProductMeta": {
+        "description": "A product a case can be opened under, with the lists a case of it may carry (config/app.yaml).",
         "properties": {
+          "case_types": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Case Types",
+            "type": "array"
+          },
+          "customer_types": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Customer Types",
+            "type": "array"
+          },
           "form": {
             "anyOf": [
               {
@@ -11423,6 +12769,31 @@
             "title": "Label",
             "type": "string"
           },
+          "minimum": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Minimum",
+            "type": "array"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "programs": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Programs",
+            "type": "array"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
           "tabs": {
             "anyOf": [
               {
@@ -11440,26 +12811,81 @@
         },
         "required": [
           "id",
-          "label"
+          "label",
+          "prefix",
+          "case_types",
+          "stages",
+          "customer_types",
+          "programs",
+          "minimum"
         ],
-        "title": "ProductOption",
+        "title": "ProductMeta",
         "type": "object"
       },
       "ProposalRequest": {
+        "description": "What the start screen has so far. Every part is optional: with no text nothing is read, and\nthe answer is only the duplicate check and what the product's minimum still lacks.",
         "properties": {
           "channel": {
             "title": "Channel",
             "type": "string"
           },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxProperties": 100,
+            "title": "Fields",
+            "type": "object"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HeaderField"
+                },
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "maxProperties": 20,
+            "title": "Groups",
+            "type": "object"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product"
+          },
           "text": {
-            "minLength": 1,
-            "title": "Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
           }
         },
         "required": [
-          "channel",
-          "text"
+          "channel"
         ],
         "title": "ProposalRequest",
         "type": "object"
@@ -11501,6 +12927,17 @@
               }
             ],
             "title": "Note"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
           },
           "span": {
             "anyOf": [
@@ -11585,7 +13022,8 @@
               "label",
               "party",
               "finding",
-              "cam"
+              "cam",
+              "required_field"
             ],
             "title": "Source Kind",
             "type": "string"
@@ -12262,6 +13700,32 @@
         "title": "RejectionItem",
         "type": "object"
       },
+      "RequiredFieldGap": {
+        "description": "A required field no document received supplies (F-13.6), and what cannot be worked out without it.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "stops": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "field",
+          "label"
+        ],
+        "title": "RequiredFieldGap",
+        "type": "object"
+      },
       "ReviewDecisionRequest": {
         "properties": {
           "decision": {
@@ -12414,6 +13878,7 @@
           "kind": {
             "enum": [
               "type",
+              "mapping",
               "field",
               "quality",
               "party",
@@ -14622,6 +16087,57 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/case-document-types": {
+      "get": {
+        "description": "F-09.10: the types people made on appraisals, for the Administrator to consider publishing.",
+        "operationId": "admin_case_document_types_api_admin_case_document_types_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CaseDocumentTypeProposal"
+                  },
+                  "title": "Response Admin Case Document Types Api Admin Case Document Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Case Document Types"
+      }
+    },
     "/api/admin/model-usage/calls": {
       "get": {
         "description": "The model calls that match, newest first, paged across the three logs.",
@@ -15513,6 +17029,16 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateConflictResponse"
+                }
+              }
+            },
+            "description": "A matching case exists; give duplicate_override_reason to create anyway."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15529,7 +17055,7 @@
     },
     "/api/cases/checklist-preview": {
       "post": {
-        "description": "F-12 at intake: the documents the proposed application will need, from the\nvalues on the New appraisal screen. Stores nothing; no case is needed.",
+        "description": "F-12 at intake: the documents the proposed application will need, from the\nvalues on the New appraisal screen (its product, customer and case type, and what\nits form declares). Stores nothing; no case is needed.",
         "operationId": "checklist_preview_api_cases_checklist_preview_post",
         "parameters": [
           {
@@ -15584,9 +17110,102 @@
         "summary": "Checklist Preview"
       }
     },
+    "/api/cases/intake": {
+      "post": {
+        "description": "The New appraisal screen's Create: the case (multipart field `case`, a CaseCreate as JSON) and its\nfiles (field `files`, repeatable; single files or ZIP archives) in one request, stored together or not\nat all. Refused (422, an IntakeRefusal) when the body is over the request limits, the case part is\nmissing, too large or invalid, the product's minimum is not met, an identifier is not valid for its\nbox, or fewer files than the product needs are received as new documents; 409 on a duplicate without\nan override reason. Needs document.upload as well as case.create.",
+        "operationId": "create_case_with_files_api_cases_intake_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "encoding": {
+                "case": {
+                  "contentType": "application/json"
+                }
+              },
+              "schema": {
+                "properties": {
+                  "case": {
+                    "description": "The case to create: a CaseCreate as JSON, at most uploads.max_form_field_kb (Meta.form_field_max_kb).",
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "How the files arrived; default upload.",
+                    "type": "string"
+                  },
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "case",
+                  "files"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateConflictResponse"
+                }
+              }
+            },
+            "description": "A matching case exists; give duplicate_override_reason to create anyway."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeRefusalResponse"
+                }
+              }
+            },
+            "description": "Nothing was created."
+          }
+        },
+        "summary": "Create Case With Files"
+      }
+    },
     "/api/cases/proposals": {
       "post": {
-        "description": "F-04: parse a pasted message into a proposed case. Stores nothing.",
+        "description": "F-04: what the start screen has so far, as a proposed case: a pasted message read into fields (when\nthere is one), the values typed so far (they win), the duplicate check and the product's minimum still\nmissing. Stores nothing.",
         "operationId": "propose_case_api_cases_proposals_post",
         "parameters": [
           {
@@ -15753,6 +17372,82 @@
         "summary": "Get Case"
       }
     },
+    "/api/cases/{case_id}/additional-information": {
+      "get": {
+        "description": "What the case's documents print that no field and no table claimed, each item with its page (Story 6.5).\nFor the assistant; no screen shows it.",
+        "operationId": "case_additional_information_api_cases__case_id__additional_information_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Type"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdditionalInformation"
+                  },
+                  "title": "Response Case Additional Information Api Cases  Case Id  Additional Information Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case Additional Information"
+      }
+    },
     "/api/cases/{case_id}/approving-authority": {
       "get": {
         "description": "F-21: the authority the case needs under the published matrix, and the rules that set it.",
@@ -15811,7 +17506,7 @@
     },
     "/api/cases/{case_id}/assessment": {
       "post": {
-        "description": "F-13: create the case, opening cross-verification, policy checks and the outputs.\n\n`review.decide`, because it is the decision that intake is complete: the analyst and the\ncredit manager hold it, the RM does not.\n\nRefused with 409 while completeness is not satisfied; the body names the blockers so the\nscreen can say which one. Pressing it twice is harmless: the case is returned unchanged.",
+        "description": "F-13: create the case, opening cross-verification, policy checks and the outputs.\n\n`review.decide`, because it is the decision that intake is complete: the analyst and the\ncredit manager hold it, the RM does not.\n\nRefused with 409 while completeness is not satisfied; the body names the blockers so the\nscreen can say which one. With a `reason`, the case is created anyway and the reason, the\nperson and what was still open are recorded (F-04.10). Pressing it twice is harmless: the\ncase is returned unchanged.",
         "operationId": "open_assessment_api_cases__case_id__assessment_post",
         "parameters": [
           {
@@ -15840,6 +17535,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateCaseRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -16828,6 +18540,205 @@
         "summary": "Query Cross Verification"
       }
     },
+    "/api/cases/{case_id}/document-types": {
+      "get": {
+        "description": "F-09.8: the document types made for this case, oldest first.",
+        "operationId": "case_document_types_api_cases__case_id__document_types_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CaseDocumentType"
+                  },
+                  "title": "Response Case Document Types Api Cases  Case Id  Document Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case Document Types"
+      },
+      "post": {
+        "description": "F-09.8: make a document type for this case when nothing in the published list fits. It is\nassigned to a document by the review decision `assign`, like a published type.",
+        "operationId": "make_case_document_type_api_cases__case_id__document_types_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCaseDocumentType"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDocumentType"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Make Case Document Type"
+      }
+    },
+    "/api/cases/{case_id}/document-types/{type_id}/mappings": {
+      "post": {
+        "description": "F-09.9: map a case document type to a checklist item; a mandatory item waits for a checker.",
+        "operationId": "map_case_document_type_api_cases__case_id__document_types__type_id__mappings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "type_id",
+            "required": true,
+            "schema": {
+              "title": "Type Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCaseTypeMapping"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDocumentType"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Map Case Document Type"
+      }
+    },
     "/api/cases/{case_id}/documents": {
       "get": {
         "operationId": "case_documents_api_cases__case_id__documents_get",
@@ -16952,6 +18863,165 @@
           }
         },
         "summary": "Document Page"
+      }
+    },
+    "/api/cases/{case_id}/documents/{document_id}/pages/{page}/type": {
+      "post": {
+        "description": "Story 7.2: read one page of a document as another type, in a document of its own; the document it came from\nis read again without it. Recorded with the reason; the reading runs as a job.",
+        "operationId": "retype_document_page_api_cases__case_id__documents__document_id__pages__page__type_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page",
+            "required": true,
+            "schema": {
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageTypeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retype Document Page"
+      }
+    },
+    "/api/cases/{case_id}/documents/{document_id}/period": {
+      "put": {
+        "description": "Story 7.2: the period a document covers, as a person reads it from the document, where none was found or its\ntitle and its columns disagree. Recorded with the reason and what was there before; the checks run again.",
+        "operationId": "set_document_period_api_cases__case_id__documents__document_id__period_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Document Period"
       }
     },
     "/api/cases/{case_id}/facts": {

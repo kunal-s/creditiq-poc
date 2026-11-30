@@ -87,18 +87,6 @@ class LapCaseDetail(BaseModel):
     properties: list[LapProperty]
 
 
-class ProductOption(BaseModel):
-    """A product of config/app.yaml. `form` names the form a product is created from, when it is not
-    created from the business-banking proposal."""
-
-    id: str
-    label: str
-    form: str | None = None
-    tabs: list[str] | None = None
-    """The case tabs a case of this product shows (the keys of src/components/shell/nav.ts CASE_TABS),
-    in the order the tab strip gives them. None: every tab."""
-
-
 REASON_MAX_CHARS = 500
 
 

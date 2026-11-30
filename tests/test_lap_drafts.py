@@ -62,7 +62,7 @@ def test_a_draft_has_no_case_id_and_no_checklist_and_uses_no_case_number(client:
     headers = sign_in(client, RM)
     client.post("/api/lap/drafts", json=draft_body(), headers=headers)
     assert client.get("/api/cases", headers=headers).json() == []
-    for table in ("cases", "lap_cases", "lap_applicants", "lap_properties", "case_seq_product", "files"):
+    for table in ("cases", "lap_cases", "lap_applicants", "lap_properties", "files"):
         assert rows(published_data_root, f'SELECT COUNT(*) FROM "{table}"')[0][0] == 0, table
     stored = json.loads(rows(published_data_root, "SELECT form FROM lap_drafts")[0]["form"])
     assert set(stored) == {"loan", "applicants", "properties", "message_fields"}  # no files, no case

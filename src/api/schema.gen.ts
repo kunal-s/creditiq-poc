@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+  "/api/admin/case-document-types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Admin Case Document Types
+     * @description F-09.10: the types people made on appraisals, for the Administrator to consider publishing.
+     */
+    get: operations["admin_case_document_types_api_admin_case_document_types_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/admin/model-usage/calls": {
     parameters: {
       query?: never;
@@ -234,9 +254,35 @@ export interface paths {
     /**
      * Checklist Preview
      * @description F-12 at intake: the documents the proposed application will need, from the
-     *     values on the New appraisal screen. Stores nothing; no case is needed.
+     *     values on the New appraisal screen (its product, customer and case type, and what
+     *     its form declares). Stores nothing; no case is needed.
      */
     post: operations["checklist_preview_api_cases_checklist_preview_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/intake": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Case With Files
+     * @description The New appraisal screen's Create: the case (multipart field `case`, a CaseCreate as JSON) and its
+     *     files (field `files`, repeatable; single files or ZIP archives) in one request, stored together or not
+     *     at all. Refused (422, an IntakeRefusal) when the body is over the request limits, the case part is
+     *     missing, too large or invalid, the product's minimum is not met, an identifier is not valid for its
+     *     box, or fewer files than the product needs are received as new documents; 409 on a duplicate without
+     *     an override reason. Needs document.upload as well as case.create.
+     */
+    post: operations["create_case_with_files_api_cases_intake_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -254,7 +300,9 @@ export interface paths {
     put?: never;
     /**
      * Propose Case
-     * @description F-04: parse a pasted message into a proposed case. Stores nothing.
+     * @description F-04: what the start screen has so far, as a proposed case: a pasted message read into fields (when
+     *     there is one), the values typed so far (they win), the duplicate check and the product's minimum still
+     *     missing. Stores nothing.
      */
     post: operations["propose_case_api_cases_proposals_post"];
     delete?: never;
@@ -281,6 +329,27 @@ export interface paths {
      *     record of the deletion; the case ID is not reused.
      */
     delete: operations["delete_case_api_cases__case_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/{case_id}/additional-information": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Case Additional Information
+     * @description What the case's documents print that no field and no table claimed, each item with its page (Story 6.5).
+     *     For the assistant; no screen shows it.
+     */
+    get: operations["case_additional_information_api_cases__case_id__additional_information_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -323,7 +392,9 @@ export interface paths {
      *     credit manager hold it, the RM does not.
      *
      *     Refused with 409 while completeness is not satisfied; the body names the blockers so the
-     *     screen can say which one. Pressing it twice is harmless: the case is returned unchanged.
+     *     screen can say which one. With a `reason`, the case is created anyway and the reason, the
+     *     person and what was still open are recorded (F-04.10). Pressing it twice is harmless: the
+     *     case is returned unchanged.
      */
     post: operations["open_assessment_api_cases__case_id__assessment_post"];
     delete?: never;
@@ -596,6 +667,51 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/cases/{case_id}/document-types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Case Document Types
+     * @description F-09.8: the document types made for this case, oldest first.
+     */
+    get: operations["case_document_types_api_cases__case_id__document_types_get"];
+    put?: never;
+    /**
+     * Make Case Document Type
+     * @description F-09.8: make a document type for this case when nothing in the published list fits. It is
+     *     assigned to a document by the review decision `assign`, like a published type.
+     */
+    post: operations["make_case_document_type_api_cases__case_id__document_types_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/{case_id}/document-types/{type_id}/mappings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Map Case Document Type
+     * @description F-09.9: map a case document type to a checklist item; a mandatory item waits for a checker.
+     */
+    post: operations["map_case_document_type_api_cases__case_id__document_types__type_id__mappings_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/cases/{case_id}/documents": {
     parameters: {
       query?: never;
@@ -627,6 +743,48 @@ export interface paths {
      */
     get: operations["document_page_api_cases__case_id__documents__document_id__pages__page__get"];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/{case_id}/documents/{document_id}/pages/{page}/type": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Retype Document Page
+     * @description Story 7.2: read one page of a document as another type, in a document of its own; the document it came from
+     *     is read again without it. Recorded with the reason; the reading runs as a job.
+     */
+    post: operations["retype_document_page_api_cases__case_id__documents__document_id__pages__page__type_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/{case_id}/documents/{document_id}/period": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Document Period
+     * @description Story 7.2: the period a document covers, as a person reads it from the document, where none was found or its
+     *     title and its columns disagree. Recorded with the reason and what was there before; the checks run again.
+     */
+    put: operations["set_document_period_api_cases__case_id__documents__document_id__period_put"];
     post?: never;
     delete?: never;
     options?: never;
@@ -1829,6 +1987,26 @@ export interface components {
       /** Net */
       net: number;
     };
+    /** AdditionalInformation */
+    AdditionalInformation: {
+      /** Document */
+      document: string;
+      /** Document Id */
+      document_id: string;
+      /** Document Type */
+      document_type: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "pair" | "table";
+      /** Label */
+      label: string;
+      /** Page */
+      page: number;
+      /** Value */
+      value: string;
+    };
     /** Adjudication */
     Adjudication: {
       /** Decided At */
@@ -2002,10 +2180,14 @@ export interface components {
        * @default 0
        */
       open_exceptions: number;
+      /** Opened Anyway */
+      opened_anyway?: string | null;
       /** Opened At */
       opened_at?: string | null;
       /** Opened By */
       opened_by?: string | null;
+      /** Required Fields */
+      required_fields?: components["schemas"]["RequiredFieldGap"][];
       /**
        * Score Pct
        * @default 0
@@ -2596,13 +2778,19 @@ export interface components {
      *     (F-04) fills `header` with sources; a direct create leaves it empty.
      */
     CaseCreate: {
-      /** Amount Inr */
+      /**
+       * Amount Inr
+       * @default 0
+       */
       amount_inr: number;
       /** Application Id */
       application_id?: string | null;
       /** Bank Stage */
       bank_stage?: string | null;
-      /** Borrower */
+      /**
+       * Borrower
+       * @default
+       */
       borrower: string;
       /** Branch */
       branch?: string | null;
@@ -2627,10 +2815,18 @@ export interface components {
       constitution: string;
       /** Customer Id */
       customer_id?: string | null;
+      /** Customer Type */
+      customer_type?: string | null;
       /** Duplicate Override Reason */
       duplicate_override_reason?: string | null;
       /** Facilities */
-      facilities: string[];
+      facilities?: string[];
+      /** Groups */
+      groups?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["HeaderField"];
+        }[];
+      };
       /** Gstin */
       gstin?: string | null;
       /** Header */
@@ -2643,6 +2839,10 @@ export interface components {
       pan?: string | null;
       /** Product */
       product?: string | null;
+      /** Program */
+      program?: string | null;
+      /** Tenure Months */
+      tenure_months?: number | null;
       /** Udyam */
       udyam?: string | null;
     };
@@ -2690,6 +2890,8 @@ export interface components {
       created_by: string;
       /** Customer Id */
       customer_id?: string | null;
+      /** Customer Type */
+      customer_type?: string | null;
       /** Facilities */
       facilities: string[];
       /**
@@ -2702,6 +2904,12 @@ export interface components {
        * @default 0
        */
       files_attention: number;
+      /** Groups */
+      groups?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["HeaderField"];
+        }[];
+      };
       /** Gstin */
       gstin: string | null;
       /** Header */
@@ -2716,6 +2924,8 @@ export interface components {
       pan: string | null;
       /** Product */
       product?: string | null;
+      /** Program */
+      program?: string | null;
       /** Rm */
       rm: string;
       /**
@@ -2731,8 +2941,73 @@ export interface components {
         | "Policy"
         | "Outputs"
         | "Completed";
+      /** Tenure Months */
+      tenure_months?: number | null;
       /** Udyam */
       udyam: string | null;
+    };
+    /**
+     * CaseDocumentType
+     * @description A document type a person made for one case (F-09.8): never offered to the classifier, never
+     *     edited in place, satisfies no checklist item unless mapped (F-09.9).
+     */
+    CaseDocumentType: {
+      /** Case Id */
+      case_id: string;
+      /** Description */
+      description?: string | null;
+      /** Fields */
+      fields?: components["schemas"]["CaseDocumentTypeField"][];
+      /** Id */
+      id: string;
+      /** Made At */
+      made_at: string;
+      /** Made By */
+      made_by: string;
+      /** Mappings */
+      mappings?: components["schemas"]["CaseTypeMapping"][];
+      /** Name */
+      name: string;
+      /** Replaces */
+      replaces?: string | null;
+    };
+    /** CaseDocumentTypeField */
+    CaseDocumentTypeField: {
+      /** Hint */
+      hint?: string | null;
+      /** Name */
+      name: string;
+    };
+    /**
+     * CaseDocumentTypeProposal
+     * @description F-09.10: case document types of one name across appraisals, for the Administrator to consider
+     *     publishing. Counts only: no appraisal or borrower is named.
+     */
+    CaseDocumentTypeProposal: {
+      /** Cases */
+      cases: number;
+      /** Description */
+      description?: string | null;
+      /** Documents */
+      documents: number;
+      /** Fields */
+      fields?: components["schemas"]["CaseDocumentTypeField"][];
+      /** First Made */
+      first_made: string;
+      /** Last Made */
+      last_made: string;
+      /** Name */
+      name: string;
+    };
+    /**
+     * CaseElsewhere
+     * @description A matching case another RM holds, named without its details: the user may not read it (F-03).
+     */
+    CaseElsewhere: {
+      /** Id */
+      id: string;
+      /** Rm */
+      rm: string;
     };
     /** CaseFacts */
     CaseFacts: {
@@ -2800,6 +3075,8 @@ export interface components {
     CaseProposal: {
       /** Duplicates */
       duplicates?: components["schemas"]["CaseSummary"][];
+      /** Duplicates Elsewhere */
+      duplicates_elsewhere?: components["schemas"]["CaseElsewhere"][];
       /** Fields */
       fields: {
         [key: string]: components["schemas"]["ProposedField"];
@@ -2809,7 +3086,7 @@ export interface components {
       /** Stripped */
       stripped?: components["schemas"]["StrippedSpan"][];
       /** Text Sha256 */
-      text_sha256: string;
+      text_sha256?: string | null;
     };
     /**
      * CaseSummary
@@ -2828,6 +3105,8 @@ export interface components {
       constitution: string;
       /** Created At */
       created_at: string;
+      /** Customer Type */
+      customer_type?: string | null;
       /** Facilities */
       facilities: string[];
       /**
@@ -2846,6 +3125,8 @@ export interface components {
       open_review_items: number;
       /** Product */
       product?: string | null;
+      /** Program */
+      program?: string | null;
       /** Rm */
       rm: string;
       /**
@@ -2861,6 +3142,32 @@ export interface components {
         | "Policy"
         | "Outputs"
         | "Completed";
+    };
+    /**
+     * CaseTypeMapping
+     * @description F-09.9: a case document type mapped to a checklist item. Recorded at once for an item that is
+     *     not mandatory; for a mandatory one, proposed by the maker and confirmed or refused by a checker.
+     */
+    CaseTypeMapping: {
+      /** Decided At */
+      decided_at?: string | null;
+      /** Decided By */
+      decided_by?: string | null;
+      /** Id */
+      id: string;
+      /** Item Id */
+      item_id: string;
+      /** Proposed At */
+      proposed_at: string;
+      /** Proposed By */
+      proposed_by: string;
+      /** Reason */
+      reason?: string | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "proposed" | "confirmed" | "refused";
     };
     /**
      * CellEdit
@@ -2976,21 +3283,41 @@ export interface components {
       substituted?: string | null;
       target?: components["schemas"]["EditTarget"] | null;
     };
+    /**
+     * ChecklistCondition
+     * @description When an item applies beyond its product, customer type and case type: ANY one part is enough
+     *     (plan 2026-11-27 section 7.3). Each id is checked against config/app.yaml and the product's form in
+     *     config/intake.yaml when the configuration is published.
+     */
+    ChecklistCondition: {
+      /** Case Types */
+      case_types?: string[];
+      /** Declared */
+      declared?: string[];
+      /** Rows */
+      rows?: string[];
+    };
     /** ChecklistItemDef */
     ChecklistItemDef: {
       /** Basis */
       basis: string;
       /** Blocking */
       blocking: boolean;
+      /** Case Types */
+      case_types?: string[];
       /** Category */
       category: string;
       /** Constitutions */
       constitutions: ("private_limited" | "proprietorship" | "partnership")[];
       coverage?: components["schemas"]["CoverageRule"] | null;
+      /** Customer Types */
+      customer_types?: string[];
       /** Id */
       id: string;
       /** Name */
       name: string;
+      /** Products */
+      products?: string[];
       /** Request */
       request?: string | null;
       /** Requires Attributes */
@@ -3003,6 +3330,7 @@ export interface components {
         "published_policy" | "regulatory" | "industry_standard" | "provisional" | "rbl_supplied";
       /** Weight */
       weight: number;
+      when_any?: components["schemas"]["ChecklistCondition"] | null;
       /** Why */
       why: string;
     };
@@ -3085,8 +3413,20 @@ export interface components {
        * @default unknown
        */
       constitution: string;
+      /** Customer Type */
+      customer_type?: string | null;
       /** Facilities */
       facilities?: string[];
+      /** Fields */
+      fields?: {
+        [key: string]: string | null;
+      };
+      /** Groups */
+      groups?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["HeaderField"];
+        }[];
+      };
       /** Product */
       product?: string | null;
     };
@@ -3259,6 +3599,11 @@ export interface components {
       /** Version */
       version: string;
     };
+    /** CorrectionQueued */
+    CorrectionQueued: {
+      /** Job Id */
+      job_id?: string | null;
+    };
     /**
      * CoverageRule
      * @description What "complete" means for an item beyond presence (F-13.2), always
@@ -3291,6 +3636,8 @@ export interface components {
        * @default 0
        */
       months: number;
+      /** Named In */
+      named_in?: string[];
       /**
        * Offset
        * @default 0
@@ -3298,6 +3645,16 @@ export interface components {
       offset: number;
       /** Statements */
       statements?: string[];
+      /** What */
+      what?: string | null;
+    };
+    /**
+     * CreateCaseRequest
+     * @description Creating the case with its checks not passed (F-04.10): the reason is recorded in the decision log.
+     */
+    CreateCaseRequest: {
+      /** Reason */
+      reason: string;
     };
     /**
      * CrossVerificationView
@@ -3399,6 +3756,25 @@ export interface components {
       /** Label */
       label: string;
     };
+    /**
+     * DocumentPeriod
+     * @description The period a document covers (decision 14): as read from its own pages, or as a person set it (Story 7.2).
+     */
+    DocumentPeriod: {
+      /** End */
+      end?: string | null;
+      /** Note */
+      note?: string | null;
+      /** Source */
+      source?: string | null;
+      /** Start */
+      start?: string | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "found" | "derived" | "conflict" | "not_found" | "none" | "set";
+    };
     /** DocumentTypeDef */
     DocumentTypeDef: {
       /** Description */
@@ -3452,6 +3828,26 @@ export interface components {
     DocumentTypesSection: {
       /** Types */
       types: components["schemas"]["DocumentTypeDef"][];
+    };
+    /**
+     * DuplicateConflict
+     * @description 409 from a create: a matching case exists (F-04.5). Send `duplicate_override_reason` to create
+     *     anyway; the reason covers the matches listed here.
+     */
+    DuplicateConflict: {
+      /** Duplicates */
+      duplicates: components["schemas"]["CaseSummary"][];
+      /** Duplicates Elsewhere */
+      duplicates_elsewhere?: components["schemas"]["CaseElsewhere"][];
+      /** Message */
+      message: string;
+    };
+    /**
+     * DuplicateConflictResponse
+     * @description The body of a 409 from a create.
+     */
+    DuplicateConflictResponse: {
+      detail: components["schemas"]["DuplicateConflict"];
     };
     /**
      * EditTarget
@@ -3803,8 +4199,15 @@ export interface components {
       evidence?: components["schemas"]["Evidence"] | null;
       /** Field */
       field: string;
+      /**
+       * Fills Gap
+       * @default false
+       */
+      fills_gap: boolean;
       /** Id */
       id: string;
+      /** Label */
+      label?: string | null;
       /**
        * Method
        * @enum {string}
@@ -3812,6 +4215,12 @@ export interface components {
       method: "deterministic" | "model" | "manual" | "person";
       /** Missing Reason */
       missing_reason?: string | null;
+      /**
+       * Origin
+       * @default configured
+       * @enum {string}
+       */
+      origin: "configured" | "named" | "discovered" | "gap" | "leftover" | "sweep";
       /** Raw */
       raw?: string | null;
       /**
@@ -4371,6 +4780,172 @@ export interface components {
       start: number;
     };
     /**
+     * IntakeCreated
+     * @description POST /api/cases/intake: the case and its files, created together.
+     */
+    IntakeCreated: {
+      case: components["schemas"]["CaseDetail"];
+      upload: components["schemas"]["UploadResult"];
+    };
+    /** IntakeDocuments */
+    IntakeDocuments: {
+      /** Min Files */
+      min_files: number;
+      /** Required */
+      required: boolean;
+      /** Suggested */
+      suggested?: string[];
+    };
+    /**
+     * IntakeField
+     * @description One field of the form (config/intake.yaml).
+     */
+    IntakeField: {
+      /** Alternative */
+      alternative?: string | null;
+      /** From Section */
+      from_section?: string | null;
+      /** Holder */
+      holder?: ("individual" | "entity") | null;
+      /** Id */
+      id: string;
+      /** Length */
+      length?: number | null;
+      /** Options */
+      options?: components["schemas"]["Option"][] | null;
+      /**
+       * Required
+       * @default false
+       */
+      required: boolean;
+      /** Show When */
+      show_when?: {
+        [key: string]: string[];
+      } | null;
+      /**
+       * Type
+       * @enum {string}
+       */
+      type:
+        | "text"
+        | "amount"
+        | "number"
+        | "months"
+        | "choice"
+        | "yes_no"
+        | "pan"
+        | "gstin"
+        | "cin_or_llpin"
+        | "udyam"
+        | "digits"
+        | "pincode"
+        | "date"
+        | "parties";
+      /** Unless */
+      unless?: {
+        [key: string]: string[];
+      } | null;
+    };
+    /**
+     * IntakeIdentifier
+     * @description An identifier box on the start screen: always optional.
+     */
+    IntakeIdentifier: {
+      /** Holder */
+      holder?: ("individual" | "entity") | null;
+      /** Id */
+      id: string;
+      /** Show When */
+      show_when?: {
+        [key: string]: string[];
+      } | null;
+      /**
+       * Type
+       * @enum {string}
+       */
+      type: "pan" | "gstin" | "cin_or_llpin" | "udyam" | "text";
+      /** Unless */
+      unless?: {
+        [key: string]: string[];
+      } | null;
+    };
+    /**
+     * IntakePeople
+     * @description A section whose rows are the case's parties.
+     */
+    IntakePeople: {
+      /** Default Role */
+      default_role: string;
+      /** Primary Role */
+      primary_role?: string | null;
+    };
+    /** IntakeProduct */
+    IntakeProduct: {
+      /** Sections */
+      sections: components["schemas"]["IntakeSection"][];
+      start: components["schemas"]["IntakeStart"];
+    };
+    /**
+     * IntakeRefusal
+     * @description Why POST /api/cases/intake created nothing (422): `code` says which rule, `message` says it in
+     *     words. No case and no file is left behind.
+     */
+    IntakeRefusal: {
+      /**
+       * Code
+       * @enum {string}
+       */
+      code:
+        | "bad_body"
+        | "case_part"
+        | "case_invalid"
+        | "minimum_missing"
+        | "identifier_invalid"
+        | "too_few_files";
+      /** Message */
+      message: string;
+      /** Min Files */
+      min_files?: number | null;
+      /** Missing */
+      missing?: string[];
+      /** Registered */
+      registered?: number | null;
+    };
+    /**
+     * IntakeRefusalResponse
+     * @description The body of a 422 from POST /api/cases/intake.
+     */
+    IntakeRefusalResponse: {
+      detail: components["schemas"]["IntakeRefusal"];
+    };
+    /** IntakeSection */
+    IntakeSection: {
+      /** Fields */
+      fields: components["schemas"]["IntakeField"][];
+      /** Id */
+      id: string;
+      people?: components["schemas"]["IntakePeople"] | null;
+      /** Repeat */
+      repeat?: {
+        [key: string]: number;
+      } | null;
+      /** Show When */
+      show_when?: {
+        [key: string]: string[];
+      } | null;
+    };
+    /** IntakeStart */
+    IntakeStart: {
+      documents: components["schemas"]["IntakeDocuments"];
+      /** Identifiers */
+      identifiers: components["schemas"]["IntakeIdentifier"][];
+      /**
+       * Message Required
+       * @default false
+       */
+      message_required: boolean;
+    };
+    /**
      * IntegrityReview
      * @description F-07A: a person's conclusion on a file, after looking at its evidence. Never set by
      *     the checks; the latest recorded is shown, every one is kept.
@@ -4880,6 +5455,7 @@ export interface components {
       pages: components["schemas"]["PageInfo"][];
       /** Party Id */
       party_id?: string | null;
+      period?: components["schemas"]["DocumentPeriod"] | null;
       /**
        * Status
        * @enum {string}
@@ -4962,9 +5538,20 @@ export interface components {
       channels: components["schemas"]["Option"][];
       /** Constitutions */
       constitutions: components["schemas"]["Option"][];
+      /** Customer Types */
+      customer_types?: components["schemas"]["Option"][];
       /** Facilities */
       facilities: components["schemas"]["Option"][];
       features?: components["schemas"]["Features"];
+      /**
+       * Form Field Max Kb
+       * @default 256
+       */
+      form_field_max_kb: number;
+      /** Intake */
+      intake?: {
+        [key: string]: components["schemas"]["IntakeProduct"];
+      };
       /** Product Case Types */
       product_case_types?: {
         [key: string]: components["schemas"]["Option"][];
@@ -4972,7 +5559,9 @@ export interface components {
       /** Product Default */
       product_default?: string | null;
       /** Products */
-      products: components["schemas"]["ProductOption"][];
+      products: components["schemas"]["ProductMeta"][];
+      /** Programs */
+      programs?: components["schemas"]["Option"][];
     };
     /**
      * ModelCall
@@ -5183,6 +5772,24 @@ export interface components {
       label: string;
       /** Month */
       month: string;
+    };
+    /** NewCaseDocumentType */
+    NewCaseDocumentType: {
+      /** Description */
+      description?: string | null;
+      /** Fields */
+      fields?: components["schemas"]["CaseDocumentTypeField"][];
+      /** Name */
+      name: string;
+      /** Replaces */
+      replaces?: string | null;
+    };
+    /** NewCaseTypeMapping */
+    NewCaseTypeMapping: {
+      /** Item Id */
+      item_id: string;
+      /** Reason */
+      reason?: string | null;
     };
     /**
      * NormComponent
@@ -5412,6 +6019,16 @@ export interface components {
       route: "text" | "ocr" | "sheet";
     };
     /**
+     * PageTypeRequest
+     * @description Read one page of a document as another type, in a document of its own.
+     */
+    PageTypeRequest: {
+      /** Reason */
+      reason: string;
+      /** Type Id */
+      type_id: string;
+    };
+    /**
      * Party
      * @description A person or entity on the case: director, partner, proprietor,
      *     guarantor or the borrower itself (F-10.2).
@@ -5618,6 +6235,18 @@ export interface components {
       question_ids: string[];
       /** Title */
       title: string;
+    };
+    /**
+     * PeriodRequest
+     * @description The period a document covers, as a person reads it from the document: an ISO date range.
+     */
+    PeriodRequest: {
+      /** End */
+      end: string;
+      /** Reason */
+      reason: string;
+      /** Start */
+      start: string;
     };
     /**
      * PersonEntry
@@ -5857,26 +6486,53 @@ export interface components {
       label: string;
     };
     /**
-     * ProductOption
-     * @description A product of config/app.yaml. `form` names the form a product is created from, when it is not
-     *     created from the business-banking proposal.
+     * ProductMeta
+     * @description A product a case can be opened under, with the lists a case of it may carry (config/app.yaml).
      */
-    ProductOption: {
+    ProductMeta: {
+      /** Case Types */
+      case_types: components["schemas"]["Option"][];
+      /** Customer Types */
+      customer_types: components["schemas"]["Option"][];
       /** Form */
       form?: string | null;
       /** Id */
       id: string;
       /** Label */
       label: string;
+      /** Minimum */
+      minimum: string[];
+      /** Prefix */
+      prefix: string;
+      /** Programs */
+      programs: components["schemas"]["Option"][];
+      /** Stages */
+      stages: components["schemas"]["Option"][];
       /** Tabs */
       tabs?: string[] | null;
     };
-    /** ProposalRequest */
+    /**
+     * ProposalRequest
+     * @description What the start screen has so far. Every part is optional: with no text nothing is read, and
+     *     the answer is only the duplicate check and what the product's minimum still lacks.
+     */
     ProposalRequest: {
       /** Channel */
       channel: string;
+      /** Fields */
+      fields?: {
+        [key: string]: string | null;
+      };
+      /** Groups */
+      groups?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["HeaderField"];
+        }[];
+      };
+      /** Product */
+      product?: string | null;
       /** Text */
-      text: string;
+      text?: string | null;
     };
     /** ProposedCandidate */
     ProposedCandidate: {
@@ -5893,6 +6549,8 @@ export interface components {
       candidates?: components["schemas"]["ProposedCandidate"][];
       /** Note */
       note?: string | null;
+      /** Source */
+      source?: string | null;
       span?: components["schemas"]["Span"] | null;
       /**
        * Status
@@ -5932,7 +6590,8 @@ export interface components {
        * Source Kind
        * @enum {string}
        */
-      source_kind: "checklist" | "quality" | "label" | "party" | "finding" | "cam";
+      source_kind:
+        "checklist" | "quality" | "label" | "party" | "finding" | "cam" | "required_field";
       /** Source Ref */
       source_ref: string;
       /** Text */
@@ -6142,6 +6801,18 @@ export interface components {
       /** Status */
       status: string;
     };
+    /**
+     * RequiredFieldGap
+     * @description A required field no document received supplies (F-13.6), and what cannot be worked out without it.
+     */
+    RequiredFieldGap: {
+      /** Field */
+      field: string;
+      /** Label */
+      label: string;
+      /** Stops */
+      stops?: string[];
+    };
     /** ReviewDecisionRequest */
     ReviewDecisionRequest: {
       /**
@@ -6187,6 +6858,7 @@ export interface components {
        */
       kind:
         | "type"
+        | "mapping"
         | "field"
         | "quality"
         | "party"
@@ -7071,6 +7743,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  admin_case_document_types_api_admin_case_document_types_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CaseDocumentTypeProposal"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   model_usage_calls_api_admin_model_usage_calls_get: {
     parameters: {
       query?: {
@@ -7500,6 +8203,15 @@ export interface operations {
           "application/json": components["schemas"]["CaseDetail"];
         };
       };
+      /** @description A matching case exists; give duplicate_override_reason to create anyway. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DuplicateConflictResponse"];
+        };
+      };
       /** @description Validation Error */
       422: {
         headers: {
@@ -7542,6 +8254,56 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_case_with_files_api_cases_intake_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": {
+          /** @description The case to create: a CaseCreate as JSON, at most uploads.max_form_field_kb (Meta.form_field_max_kb). */
+          case: string;
+          /** @description How the files arrived; default upload. */
+          channel?: string;
+          files: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntakeCreated"];
+        };
+      };
+      /** @description A matching case exists; give duplicate_override_reason to create anyway. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DuplicateConflictResponse"];
+        };
+      };
+      /** @description Nothing was created. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntakeRefusalResponse"];
         };
       };
     };
@@ -7649,6 +8411,41 @@ export interface operations {
       };
     };
   };
+  case_additional_information_api_cases__case_id__additional_information_get: {
+    parameters: {
+      query?: {
+        document_type?: string | null;
+      };
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdditionalInformation"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   case_approving_authority_api_cases__case_id__approving_authority_get: {
     parameters: {
       query?: never;
@@ -7693,7 +8490,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["CreateCaseRequest"] | null;
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {
@@ -8218,6 +9019,114 @@ export interface operations {
       };
     };
   };
+  case_document_types_api_cases__case_id__document_types_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CaseDocumentType"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  make_case_document_type_api_cases__case_id__document_types_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewCaseDocumentType"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CaseDocumentType"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  map_case_document_type_api_cases__case_id__document_types__type_id__mappings_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        type_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewCaseTypeMapping"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CaseDocumentType"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   case_documents_api_cases__case_id__documents_get: {
     parameters: {
       query?: never;
@@ -8272,6 +9181,83 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  retype_document_page_api_cases__case_id__documents__document_id__pages__page__type_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        document_id: string;
+        page: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PageTypeRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CorrectionQueued"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  set_document_period_api_cases__case_id__documents__document_id__period_put: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PeriodRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CorrectionQueued"];
+        };
       };
       /** @description Validation Error */
       422: {

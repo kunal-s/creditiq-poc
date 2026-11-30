@@ -85,7 +85,8 @@ def test_the_lap_only_types_are_offered_to_assign_and_none_of_them_is_published(
     ids = [t["id"] for t in offered.json()]
     taxonomy = reader.load_checklist_taxonomy(published_data_root).lap
     assert ids == [p.id for p in taxonomy.pending_document_types]
-    assert {"sale_deed", "salary_slip"} <= set(ids)
+    # A salary slip is a published type (config/document_types.yaml): read like any other, not assigned here.
+    assert "sale_deed" in ids and "salary_slip" not in ids
     published = {t.id for t in reader.load_document_types(published_data_root).types}
     assert not published & set(ids)
     assert client.get("/api/lap/document-types").status_code == 401

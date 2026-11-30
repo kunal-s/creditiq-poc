@@ -89,20 +89,14 @@ def create_lap_case(conn: sqlite3.Connection, body: LapCaseCreate, *, created_by
 
 
 def _next_case_id(conn: sqlite3.Connection, config: LapConfig, year: int) -> str:
-    """The next number of the product's own sequence, skipping any already on a case (never reused)."""
-    def case_id(n: int) -> str:
-        return config.case_id_format.format(year=year, seq=n)
+    """The next number of the product's prefix (config/app.yaml `products`, `prefix`): the one sequence per
+    prefix and year every way of making a case of that prefix shares (case_seq_prefix, migration 28), so a
+    number is never issued twice; one a case holds, or whose folder is in the data root, is skipped."""
+    from ..case_create import _next_case_id as next_for_prefix
+    from ..config import product as product_config
+    from ..store import data_root
 
-    row = conn.execute("SELECT last FROM case_seq_product WHERE product = ? AND year = ?", (PRODUCT, year)).fetchone()
-    seq = (row["last"] if row else 0) + 1
-    while conn.execute("SELECT 1 FROM cases WHERE id = ?", (case_id(seq),)).fetchone():
-        seq += 1
-    conn.execute(
-        """INSERT INTO case_seq_product (product, year, last) VALUES (?, ?, ?)
-           ON CONFLICT(product, year) DO UPDATE SET last = excluded.last""",
-        (PRODUCT, year, seq),
-    )
-    return case_id(seq)
+    return next_for_prefix(conn, data_root(), year, product_config(PRODUCT).prefix)
 
 
 def _text(value: FormValue) -> str | None:

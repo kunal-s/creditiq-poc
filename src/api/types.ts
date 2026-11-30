@@ -65,11 +65,36 @@ export type Span = S["Span"];
 export type StrippedSpan = S["StrippedSpan"];
 export type CoverageRule = S["CoverageRule"];
 export type UploadResult = S["UploadResult"];
+/** A product a case is opened under, with the lists a case of it carries (config/app.yaml). */
+export type ProductMeta = S["ProductMeta"];
+/** The New appraisal form of one product (config/intake.yaml): its start rules and sections. */
+export type IntakeProduct = S["IntakeProduct"];
+export type IntakeSection = S["IntakeSection"];
+export type IntakeField = S["IntakeField"];
+export type IntakeFieldType = IntakeField["type"];
+export type IntakeIdentifier = S["IntakeIdentifier"];
+/** POST /api/cases/intake: the case and its files, created together. */
+export type IntakeCreated = S["IntakeCreated"];
+/** Why POST /api/cases/intake created nothing (its 422 detail). */
+export type IntakeRefusal = S["IntakeRefusal"];
+/** One row of a repeating section: each field with its own provenance (F-01.2). */
+export type GroupRow = NonNullable<CaseCreate["groups"]>[string][number];
 export type Party = S["Party"];
 export type PartyRole = Party["role"];
 export type DocumentTypeDef = S["DocumentTypeDef"];
 export type DocumentTypeGroup = DocumentTypeDef["group"];
 export type DocumentTypes = S["DocumentTypesSection"];
+/** A document type a person made for one appraisal (F-09.8); never offered to the classifier. */
+export type CaseDocumentType = S["CaseDocumentType"];
+export type CaseDocumentTypeField = S["CaseDocumentTypeField"];
+export type NewCaseDocumentType = S["NewCaseDocumentType"];
+/** A case document type mapped to a checklist item (F-09.9). */
+export type CaseTypeMapping = S["CaseTypeMapping"];
+export type NewCaseTypeMapping = S["NewCaseTypeMapping"];
+/** Case document types of one name across appraisals, for the Administrator (F-09.10). */
+export type CaseDocumentTypeProposal = S["CaseDocumentTypeProposal"];
+/** Where a field came from: the published schema, named by a person, or proposed by the model. */
+export type FieldOrigin = NonNullable<FieldValue["origin"]>;
 export type CaseProgress = S["CaseProgress"];
 export type AssessmentGate = S["AssessmentGate"];
 export type StageProgress = S["StageProgress"];
@@ -208,7 +233,7 @@ export type SettingsPreview = S["SettingsPreview"];
 export type SettingsPublished = S["SettingsPublished"];
 
 /** A product of config/app.yaml; one with `form` set is created from its own form. */
-export type ProductOption = S["ProductOption"];
+export type ProductOption = S["ProductMeta"];
 /** Loan against property: the form a case is created from (config/lap_intake.yaml). */
 export type LapForm = S["LapForm"];
 export type LapSection = S["LapSection"];

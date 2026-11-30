@@ -58,9 +58,11 @@ from .contracts import (
     TurnoverFigure,
     TurnoverYear,
 )
+from .intake import declared_label, declared_side, source_kind
 from .names import normalise_name, similarity
 from . import statements
 from .parties import party_list_spec
+from . import case_types
 from .pipeline import effective_types
 from .store import MESSAGE_FILE_NAME
 from .txn_intel import Context, Txn as IntelTxn
@@ -85,6 +87,9 @@ KYC_TYPES = {"director_kyc"}
 YEAR_LINES = ("revenue_from_operations", "profit_before_tax", "profit_after_tax", "net_worth", "total_borrowings",
               "long_term_borrowings", "finance_costs", "cash_and_bank_balances")
 MESSAGE = "application_message"
+# F-19.10: a document of a type a person made for the appraisal (F-09.8) is one source under this name,
+# for the rules that list it; each value is labelled with the type's own name.
+CASE_DOCUMENTS = "case_documents"
 # What the sourcing message may say an account or a facility is, as in "cash credit with Lotuscrest
 # Bank a/c 90100005678"; a short form stands for its full name.
 BANKING_KINDS = {"current account": None, "savings account": None, "escrow account": None, "cash credit": None,
@@ -143,8 +148,12 @@ class Doc:
     party_id: str | None = None
     edits: dict[tuple[str, str], StatementEdit] = field(default_factory=dict)
     """The live edits of this document's statement lines, by line and column."""
+    case_type: bool = False
+    """Of a type made for this appraisal (F-09.8): its values count once a person confirmed them (F-19.10)."""
     file_name: str | None = None
     """The name of the file the document was read from."""
+    period_key: str | None = None
+    """The period a person set for the document (Story 7.2), as an instance key: it wins over the period read."""
 
     @property
     def label(self) -> str:
@@ -188,6 +197,7 @@ def _effective(row: sqlite3.Row) -> object:
 
 def load_documents(conn: sqlite3.Connection, root: Path, case_id: str) -> list[Doc]:
     types = {t.id: t.name for t in reader.load_document_types(root).types}
+    types.update(case_types.names(conn, case_id))
     docs: list[Doc] = []
     for row in conn.execute(
         """SELECT d.*, f.original_name AS file_name FROM documents d LEFT JOIN files f ON f.id = d.file_id
@@ -198,12 +208,16 @@ def load_documents(conn: sqlite3.Connection, root: Path, case_id: str) -> list[D
         doc_types = effective_types(row)
         if not doc_types:
             continue
+        own = case_types.is_case_type(doc_types[0])
         fields: dict[str, Value] = {}
         for fv in conn.execute(
             "SELECT id, field, value, corrected_value, status, evidence, method, raw FROM field_values WHERE document_id = ?",
             (row["id"],),
         ):
             if fv["status"] in ("missing", "rejected"):
+                continue
+            # A value from a document of a case document type waits for a person before any check uses it.
+            if own and fv["status"] == "in_review":
                 continue
             fields[fv["field"]] = Value(
                 field_id=fv["id"],
@@ -229,7 +243,9 @@ def load_documents(conn: sqlite3.Connection, root: Path, case_id: str) -> list[D
                 fields=fields,
                 party_id=row["party_id"] if "party_id" in row.keys() else None,
                 edits=edits,
+                case_type=own,
                 file_name=row["file_name"],
+                period_key=row["instance_key"] if row["period"] and json.loads(row["period"]).get("source") == "person" else None,
             )
         )
     return docs
@@ -385,27 +401,42 @@ class Build:
     def primary(self, d: Doc) -> str:
         return d.types[0]
 
+    @property
+    def declared_label(self) -> str:
+        """What the case's own declaration is called where it is cited: the sourcing message when the case
+        has one, else what was declared at intake (config/app.yaml declared_sources)."""
+        return declared_label(self.message_doc is not None)
+
+    @property
+    def declared_side(self) -> str:
+        return declared_side(self.message_doc is not None)
+
     def message_value(self, name: str) -> FactValue | None:
+        """A value of the case header, as the case declares it (the sourcing message, or the intake form
+        when the case has no message)."""
         h = self.header.get(name) or {}
         if not h.get("value"):
             return None
         return FactValue(
-            source="application_message",
-            label="Sourcing message",
+            source=MESSAGE,
+            label=self.declared_label,
             value=h["value"],
             evidence=self.header_evidence(h.get("source")),
-            relies_on_manual=h.get("source") == "person" or (h.get("proposed") not in (None, h["value"])),
+            # Typed by a person, on the form or in an identifier box, or changed from what was proposed.
+            relies_on_manual=source_kind(h.get("source")) in ("person", "identifier")
+            or (h.get("proposed") not in (None, h["value"])),
         )
 
     def header_evidence(self, source: str | None) -> list[Evidence]:
-        """Where a header value came from (HeaderField.source): a span in the sourcing message, a
-        document page, or a person, who has no page to cite."""
+        """Where a header value came from (HeaderField.source): a document page, or a span of the sourcing
+        message (cited as its page). A value a person typed, a default or an identifier typed at the
+        start has no page to cite."""
         found = re.fullmatch(r"document:(.+):p(\d+)", source or "")
         if found:
             return [Evidence(document_id=found[1], page=int(found[2]))]
-        if source == "person" or not self.message_doc:
-            return []
-        return [Evidence(document_id=self.message_doc, page=1)]
+        if (source or "").startswith("message:") and self.message_doc:
+            return [Evidence(document_id=self.message_doc, page=1)]
+        return []
 
 
 def _ident(value: object) -> str:
@@ -444,7 +475,7 @@ def _identities(b: Build) -> IdentityFacts:
 
 def _fv(d: Doc, v: Value, value: str | float | None) -> FactValue:
     return FactValue(
-        source=d.types[0],
+        source=CASE_DOCUMENTS if d.case_type else d.types[0],
         label=d.label,
         value=value,
         evidence=d.evidence(v),
@@ -512,8 +543,8 @@ def _persons(b: Build) -> list[PersonSet]:
     if promoters:
         sets.append(
             PersonSet(
-                source="application_message",
-                label="Sourcing message",
+                source=MESSAGE,
+                label=b.declared_label,
                 names=[n.strip() for n in str(promoters.value).split(";") if n.strip()],
                 evidence=promoters.evidence,
                 relies_on_manual=promoters.relies_on_manual,
@@ -792,7 +823,7 @@ def _accounts(b: Build, txns: list[Txn]) -> tuple[list[AccountFact], bool]:
         named = {last4: (kind, bank) for kind, bank, last4 in banking_named(v.value) if last4}
         for m in MESSAGE_ACCOUNT.finditer(v.value):
             kind, bank = named.get(_last4(m[1]) or "", ("", ""))
-            add("", _last4(m[1]), "Sourcing message", v.evidence, declared=True, named=bank, kind=kind)
+            add("", _last4(m[1]), v.label, v.evidence, declared=True, named=bank, kind=kind)
     own = {k[1] for k in found if k[1]}
     for t in txns:
         for m in NARRATION_ACCOUNT.finditer(t.narration):
@@ -985,7 +1016,8 @@ def _turnover(b: Build, credits_by_month: dict, coverage: dict[str, set[tuple[in
             value = float(str(declared.value).replace(",", ""))
         except ValueError:
             value = None
-        years[latest].append(TurnoverFigure(source="declared", label="Turnover declared in the sourcing message",
+        side = b.declared_side
+        years[latest].append(TurnoverFigure(source="declared", label=f"Turnover {side[:1].lower()}{side[1:]}",
                                             value=value, evidence=declared.evidence,
                                             relies_on_manual=declared.relies_on_manual))
 

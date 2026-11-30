@@ -6,7 +6,7 @@ from ingestion.llm.openai import FixtureProvider
 from ingestion.llm.recorder import ModelClient
 from ingestion.pipeline import Ingestor
 from ingestion.store import Store
-from ingestion.stages.extract.run import scoped_pages
+from ingestion.stages.extract.run import cue_pages
 from ingestion.stages.validate import validate_instance
 
 from .conftest import fixture_doc, spec
@@ -61,15 +61,17 @@ def test_a_value_that_is_not_on_the_cited_line_is_rejected(cfg):
     assert f.status == "missing" and f.reason == "not_found_on_page"
 
 
-def test_the_model_reads_only_the_first_page_and_the_configured_sections(cfg):
-    from ingestion.config.models import PageScope
+def test_the_model_reads_the_first_page_and_the_pages_that_score_highest_for_its_fields(cfg):
+    """Story 6.7 (scenario 31): no page pattern per type; the pages on which the fields still to read have a cue."""
     from ingestion.stages.read import read_document
     pages = read_document(fixture_doc(ITR), "pdf", cfg.quality, cfg.routing, None)
-    section = scoped_pages([PageScope(match="COMPUTATION OF (?:TOTAL )?INCOME", span=1)], pages)
+    rules = cfg.fields.types["income_tax_return"].fields
     hit = next(p.no for p in pages if re.search("COMPUTATION OF (?:TOTAL )?INCOME", p.text(), re.I))
-    assert [p.no for p in section] == sorted({pages[0].no, hit})
-    assert [p.no for p in scoped_pages([], pages)] == [pages[0].no]
-    assert cfg.fields.types["income_tax_return"].extraction == "model"
+    chosen = [p.no for p in cue_pages(rules, ["total_income", "gross_total_income"], pages, 1)]
+    assert chosen[0] == pages[0].no and len(chosen) <= 2
+    assert all(re.search("Total Income", next(p for p in pages if p.no == n).text(), re.I) for n in chosen[1:])
+    assert [p.no for p in cue_pages(rules, ["total_income"], pages, len(pages))] == [p.no for p in pages]
+    assert hit and cfg.fields.types["income_tax_return"].extraction == "model"
 
 
 def test_itr_figures_are_checked_against_each_other(cfg):
@@ -84,23 +86,6 @@ def test_itr_figures_are_checked_against_each_other(cfg):
     assert {"itr_assessment_year_form", "itr_amounts_not_negative", "itr_gross_not_below_total", "itr_tax_reconciles"} <= failed
     wrong_years = validate_instance(cfg, "income_tax_return", [], {**good, "financial_year": F("2021-22")}, {})
     assert get(wrong_years, "itr_years_consecutive")["outcome"] == "fail"
-
-
-def test_a_header_identifier_keeps_one_return_whole_when_schedules_mention_other_years(cfg):
-    """A schedule that mentions "assessment year 2025-26" inside a 2024-25 return must not open a second instance."""
-    from types import SimpleNamespace
-
-    from ingestion.stages.instances import split_instances
-
-    def pg(no, body):
-        return SimpleNamespace(no=no, blank=False, text=lambda b=body: b)
-
-    head = "Acknowledgement Number : 633495911241125   Date of Filing : 13-Dec-2025\n"
-    pages = [pg(1, head + "INDIAN INCOME TAX RETURN Assessment Year 2025-26"),
-             pg(2, head + "Tax under section 115JB in assessment year 2024-25"),
-             pg(3, head + "Schedule MATC assessment year 2025-26")]
-    front, groups = split_instances(cfg, "income_tax_return", pages)
-    assert front == [] and [[p.no for p in g] for g in groups] == [[1, 2, 3]]
 
 
 def test_every_type_is_read_by_the_model_first_and_every_model_field_has_a_hint(cfg):

@@ -30,6 +30,9 @@ import type {
   DirectoryUser,
   EditableSettings,
   AuditPage,
+  CaseTrail,
+  MessageRequest,
+  OutboxMessage,
   PolicyConfig,
   DocumentTypes,
   CaseDocumentType,
@@ -447,6 +450,17 @@ export const api = {
       body: JSON.stringify(body),
     }),
   users: () => request<DirectoryUser[]>("/api/users"),
+  /** What happened on one appraisal, newest first (anyone who may open it). */
+  /** The customer messages recorded on an appraisal, newest first. */
+  caseMessages: (caseId: string) => request<OutboxMessage[]>(`/api/cases/${q(caseId)}/messages`),
+  /** Record a customer message for sending; the same idempotency key never records it twice. */
+  sendCaseMessage: (caseId: string, body: MessageRequest) =>
+    request<OutboxMessage>(`/api/cases/${q(caseId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  caseTrail: (caseId: string, limit: number) =>
+    request<CaseTrail>(`/api/cases/${encodeURIComponent(caseId)}/trail?limit=${limit}`),
   audit: (params: { caseId?: string; actor?: string; action?: string; before?: number }) => {
     const q = new URLSearchParams();
     if (params.caseId) q.set("case_id", params.caseId);

@@ -4,7 +4,7 @@
 // document under its section, then what waits for a decision.
 // The requirement list itself lives on the Files and Document readiness steps.
 import { expect, test, type Page } from "@playwright/test";
-import { KESTREL, SAFFRON } from "./fixtures/data";
+import { KESTREL, MANAGER, SAFFRON } from "./fixtures/data";
 import { MockApi, signedIn } from "./support/api";
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -265,4 +265,132 @@ test("when the checklist cannot be read the Overview says so and offers a retry"
   const notice = page.getByTestId("journey-verdict");
   await expect(notice).toHaveAttribute("data-state", "error", { timeout: 15_000 });
   await expect(notice.getByRole("button")).toBeVisible();
+});
+
+test("the case trail reads as milestones by day: who emailed whom, and one line per upload sitting", async ({
+  page,
+}) => {
+  await overview(page);
+  const trail = page.getByTestId("case-trail");
+  await expect(trail).toContainText("Case trail");
+  await expect(trail.getByTestId("trail-day")).toHaveCount(2);
+  const items = trail.getByTestId("trail-item");
+  await expect(items).toHaveCount(5);
+  await expect(items.first()).toHaveAttribute("data-kind", "message.send");
+  await expect(items.first()).toContainText("Ananya Krishnan emailed accounts@kestrel.example");
+  await expect(items.first()).toContainText("“Documents needed for your application”");
+  await expect(items.nth(1)).toContainText("Ananya Krishnan decided Uncertain split: Confirm");
+  // The upload and the processing that read it are one line that names the files, even with the stage change
+  // logged between them.
+  await expect(items.nth(2)).toHaveAttribute("data-kind", "upload");
+  await expect(items.nth(2)).toContainText("Arjun Deshpande uploaded 4 files, all read");
+  await expect(items.nth(2)).toContainText("pan.pdf, gst.pdf, itr.pdf +1 more");
+  await expect(items.nth(3)).toContainText("Moved from Intake to Documents");
+  await expect(items.last()).toContainText("Arjun Deshpande created the appraisal");
+  await expect(trail).not.toContainText("system");
+});
+
+test("the case trail says so when nothing has been recorded", async ({ page }) => {
+  const api = new MockApi().on("GET", new RegExp(`^/api/cases/${KESTREL}/trail$`), () => ({
+    json: { entries: [], next_before: null },
+  }));
+  await overview(page, api);
+  await expect(page.getByTestId("case-trail")).toContainText(
+    "Nothing has been recorded on this appraisal yet.",
+  );
+  await expect(page.getByTestId("trail-more")).toHaveCount(0);
+});
+
+test("the info button opens a milestone's details: the email's full text, every file of an upload", async ({
+  page,
+}) => {
+  await overview(page);
+  const items = page.getByTestId("case-trail").getByTestId("trail-item");
+  const email = items.first();
+  await expect(email.getByTestId("trail-details")).toHaveCount(0);
+  await email.getByTestId("trail-info").click();
+  await expect(email.getByTestId("trail-info")).toHaveAttribute("aria-expanded", "true");
+  const details = email.getByTestId("trail-details");
+  await expect(details).toContainText("accounts@kestrel.example");
+  await expect(details).toContainText("Please send the audited financials for FY 2024-25.");
+  await expect(details).toContainText("Ananya Krishnan");
+
+  const upload = items.nth(2);
+  await upload.getByTestId("trail-info").click();
+  await expect(upload.getByTestId("trail-detail-file")).toHaveCount(4);
+  await expect(upload.getByTestId("trail-details")).toContainText("bank.pdf");
+  await expect(upload.getByRole("link", { name: "Open Files" })).toBeVisible();
+  // Closing it again hides it.
+  await upload.getByTestId("trail-info").click();
+  await expect(upload.getByTestId("trail-details")).toHaveCount(0);
+});
+
+test("an unanswered email offers a reminder, drafted from it; once sent it heads the trail", async ({
+  page,
+}) => {
+  const api = await overview(page);
+  const trail = page.getByTestId("case-trail");
+  const email = trail.getByTestId("trail-item").first();
+  await expect(email.getByTestId("trail-follow-up")).toHaveAttribute("data-state", "awaiting");
+  await expect(email.getByTestId("trail-follow-up")).toContainText("Awaiting the customer's reply");
+  await email.getByTestId("trail-remind").click();
+
+  const dialog = page.getByTestId("trail-reminder");
+  await expect(dialog.getByTestId("reminder-to")).toHaveValue("accounts@kestrel.example");
+  await expect(dialog.getByTestId("reminder-subject")).toHaveValue(
+    "Reminder: Documents needed for your application",
+  );
+  await expect(dialog.getByTestId("reminder-body")).toHaveValue(
+    /This is a reminder of our email of/,
+  );
+  await expect(dialog.getByTestId("reminder-body")).toHaveValue(
+    /Please send the audited financials for FY 2024-25\./,
+  );
+  await dialog.getByTestId("reminder-send").click();
+  await expect(dialog).toBeHidden();
+
+  const sent = api.calls.filter((c) => c.key === `POST /api/cases/${KESTREL}/messages`);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.body).toMatchObject({
+    to: "accounts@kestrel.example",
+    subject: "Reminder: Documents needed for your application",
+  });
+  const items = trail.getByTestId("trail-item");
+  await expect(items.first()).toContainText("Ananya Krishnan emailed accounts@kestrel.example");
+  await expect(items.first()).toContainText("Reminder: Documents needed for your application");
+  // The first email is now followed up, so it offers no second reminder.
+  await expect(items.nth(1).getByTestId("trail-follow-up")).toHaveAttribute(
+    "data-state",
+    "followed",
+  );
+  await expect(items.nth(1).getByTestId("trail-remind")).toHaveCount(0);
+});
+
+test("an email followed by files from the customer says so, and a role that cannot send offers no reminder", async ({
+  page,
+}) => {
+  const api = new MockApi();
+  api.user = MANAGER;
+  api.trail.entries.unshift({
+    seq: 20,
+    at: "2026-10-04T09:00:00+00:00",
+    actor: "arjun-deshpande",
+    actor_name: "Arjun Deshpande",
+    case_id: KESTREL,
+    action: "files.uploaded",
+    detail: { files: ["F-9", "F-10"], file_names: ["fs-2025.pdf", "fs-2024.pdf"] },
+  } as (typeof api.trail.entries)[number]);
+  await overview(page, api);
+  const email = page
+    .getByTestId("case-trail")
+    .locator('[data-testid="trail-item"][data-kind="message.send"]');
+  await expect(email.getByTestId("trail-follow-up")).toHaveAttribute("data-state", "answered");
+  await expect(email.getByTestId("trail-follow-up")).toContainText(
+    "Customer sent 2 file(s) after this",
+  );
+
+  api.trail.entries.shift();
+  await page.reload();
+  await expect(email.getByTestId("trail-follow-up")).toHaveAttribute("data-state", "awaiting");
+  await expect(email.getByTestId("trail-remind")).toHaveCount(0);
 });

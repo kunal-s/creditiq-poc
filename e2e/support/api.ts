@@ -63,6 +63,8 @@ import {
   NO_COMPARISON,
   SAFFRON_POLICY,
   AUDIT,
+  TRAIL,
+  MESSAGES,
   CONFIG_VERSIONS,
   POLICY_CONFIG,
   USERS,
@@ -173,6 +175,9 @@ export class MockApi {
   recalculations = new Map<string, Recalculation[]>();
   parties = new Map<string, Party[]>([[KESTREL, PARTIES]]);
   review: ReviewItem[] = structuredClone(REVIEW);
+  /** The case trail and the messages recorded; a message sent is added to both, as the engine does. */
+  trail = structuredClone(TRAIL);
+  messages = structuredClone(MESSAGES);
   /** Figures changed for a check, as sent (engine/figure_edits.py): value, reason, file name. */
   figureEdits: {
     caseId: string;
@@ -518,6 +523,42 @@ export class MockApi {
       ],
       ["GET", /^\/api\/users$/, () => ({ json: USERS })],
       ["GET", /^\/api\/audit$/, () => ({ json: AUDIT })],
+      ["GET", new RegExp(`^/api/cases/${id}/trail$`), () => ({ json: this.trail })],
+      [
+        "GET",
+        new RegExp(`^/api/cases/${id}/messages$`),
+        (_req, m) => ({
+          json: this.messages.filter((x) => x.case_id === decodeURIComponent(m[1]!)),
+        }),
+      ],
+      [
+        "POST",
+        new RegExp(`^/api/cases/${id}/messages$`),
+        (req, m) => {
+          const body = req.postDataJSON() as { to: string; subject: string; body: string };
+          const caseId = decodeURIComponent(m[1]!);
+          const at = new Date().toISOString();
+          const sent = {
+            id: this.messages.length + 1,
+            case_id: caseId,
+            ...body,
+            status: "recorded" as const,
+            created_at: at,
+            created_by: this.user.id,
+          };
+          this.messages.unshift(sent);
+          this.trail.entries.unshift({
+            seq: Math.max(...this.trail.entries.map((e) => e.seq)) + 1,
+            at,
+            actor: this.user.id,
+            actor_name: this.user.name,
+            case_id: caseId,
+            action: "message.send",
+            detail: { outbox_id: sent.id, to: sent.to, subject: sent.subject },
+          });
+          return { json: sent };
+        },
+      ],
       ["GET", /^\/api\/cases$/, () => ({ json: this.cases })],
       ["POST", /^\/api\/cases\/proposals$/, () => ({ json: this.proposal })],
       [

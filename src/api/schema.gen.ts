@@ -1294,6 +1294,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/cases/{case_id}/trail": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Case Trail
+     * @description What happened on this appraisal, newest first: files received, processing, decisions, edits and messages
+     *     sent, each with who and when. Anyone who may open the case may read it; it is the decision log scoped to the
+     *     case, with the same rule on what a reference or comparison entry shows. An entry that lists files also carries
+     *     their names (`detail.file_names`).
+     */
+    get: operations["case_trail_api_cases__case_id__trail_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/cases/{case_id}/transactions": {
     parameters: {
       query?: never;
@@ -2798,6 +2821,16 @@ export interface components {
         | "Policy"
         | "Outputs"
         | "Completed";
+    };
+    /**
+     * CaseTrail
+     * @description What happened on one appraisal, newest first: the audit entries that name it, without sign-ins.
+     */
+    CaseTrail: {
+      /** Entries */
+      entries: components["schemas"]["AuditEntry"][];
+      /** Next Before */
+      next_before: number | null;
     };
     /**
      * CaseTypeMapping
@@ -4927,6 +4960,8 @@ export interface components {
      * @description A customer message recorded for sending. Nothing leaves the bank until a delivery step is configured.
      */
     OutboxMessage: {
+      /** Body */
+      body: string;
       /** Case Id */
       case_id: string;
       /** Created At */
@@ -9086,6 +9121,42 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  case_trail_api_cases__case_id__trail_get: {
+    parameters: {
+      query?: {
+        before?: number | null;
+        limit?: number;
+      };
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CaseTrail"];
+        };
       };
       /** @description Validation Error */
       422: {

@@ -104,6 +104,7 @@ from .contracts import (
     ComparisonItem,
     ReferenceRecord,
     AuditPage,
+    CaseTrail,
     ConfigVersion,
     DirectoryUser,
     EditableSettings,
@@ -1488,6 +1489,69 @@ def user_directory(_: dict = Depends(require("config.read"))):
     ]
 
 
+def _audit_entry(r: sqlite3.Row, reviewer: bool) -> dict:
+    """One decision-log row as it is shown. RBL's reference record and the reviewer's decisions on it are for
+    the reviewer only (F-25): anyone else sees that the import, confirmation or decision happened, never what it said."""
+    actor = find_user_by_id(r["actor"])
+    detail: dict = {}
+    if reviewer or not r["action"].startswith(("reference.", "comparison.")):
+        try:
+            value = json.loads(r["detail"])
+        except ValueError:
+            value = {}
+        detail = value if isinstance(value, dict) else {}
+    return {
+        "seq": r["seq"],
+        "at": r["at"],
+        "actor": r["actor"],
+        "actor_name": actor["name"] if actor else r["actor"],
+        "case_id": r["case_id"],
+        "action": r["action"],
+        "detail": detail,
+    }
+
+
+@app.get("/api/cases/{case_id}/trail", response_model=CaseTrail)
+def case_trail(
+    case_id: str,
+    before: int | None = None,
+    limit: int = 60,
+    user: dict = Depends(require("case.read")),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """What happened on this appraisal, newest first: files received, processing, decisions, edits and messages
+    sent, each with who and when. Anyone who may open the case may read it; it is the decision log scoped to the
+    case, with the same rule on what a reference or comparison entry shows. An entry that lists files also carries
+    their names (`detail.file_names`)."""
+    _case_for(conn, case_id, user)
+    limit = max(1, min(limit, 500))
+    args: list = [case_id]
+    clause = "case_id = ? AND action != 'session.signed_in'"
+    if before is not None:
+        clause += " AND seq < ?"
+        args.append(before)
+    rows = conn.execute(
+        f"SELECT seq, at, actor, case_id, action, detail FROM decision_log WHERE {clause} ORDER BY seq DESC LIMIT ?",
+        (*args, limit + 1),
+    ).fetchall()
+    page = rows[:limit]
+    reviewer = "comparison.adjudicate" in user["permissions"]
+    entries = [_audit_entry(r, reviewer) for r in page]
+    # The files an entry lists are named as the person uploaded them, so the trail can say which files they were.
+    ids = {f for e in entries for f in (e["detail"].get("files") or []) if isinstance(f, str)}
+    if ids:
+        marks = ",".join("?" * len(ids))
+        names = dict(conn.execute(
+            f"SELECT id, COALESCE(archive_path, original_name) FROM files WHERE case_id = ? AND id IN ({marks})",
+            (case_id, *ids),
+        ).fetchall())
+        for e in entries:
+            files = e["detail"].get("files")
+            if isinstance(files, list):
+                e["detail"]["file_names"] = [names.get(f, f) for f in files]
+    return {"entries": entries, "next_before": page[-1]["seq"] if len(rows) > limit and page else None}
+
+
 @app.get("/api/audit", response_model=AuditPage)
 def audit_trail(
     case_id: str | None = None,
@@ -1517,34 +1581,9 @@ def audit_trail(
     ).fetchall()
     page = rows[:limit]
 
-    def name(actor_id: str) -> str:
-        user = find_user_by_id(actor_id)
-        return user["name"] if user else actor_id
-
     reviewer = "comparison.adjudicate" in user["permissions"]
-
-    def detail(raw: str, action: str) -> dict:
-        if not reviewer and action.startswith(("reference.", "comparison.")):
-            return {}
-        try:
-            value = json.loads(raw)
-        except ValueError:
-            return {}
-        return value if isinstance(value, dict) else {}
-
     return {
-        "entries": [
-            {
-                "seq": r["seq"],
-                "at": r["at"],
-                "actor": r["actor"],
-                "actor_name": name(r["actor"]),
-                "case_id": r["case_id"],
-                "action": r["action"],
-                "detail": detail(r["detail"], r["action"]),
-            }
-            for r in page
-        ],
+        "entries": [_audit_entry(r, reviewer) for r in page],
         "next_before": page[-1]["seq"] if len(rows) > limit and page else None,
         "actors": [r[0] for r in conn.execute("SELECT DISTINCT actor FROM decision_log ORDER BY actor")],
         "actions": [r[0] for r in conn.execute("SELECT DISTINCT action FROM decision_log ORDER BY action")],

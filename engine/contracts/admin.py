@@ -49,6 +49,14 @@ class AuditPage(BaseModel):
     actions: list[str]
 
 
+class CaseTrail(BaseModel):
+    """What happened on one appraisal, newest first: the audit entries that name it, without sign-ins."""
+
+    entries: list[AuditEntry]
+    next_before: int | None
+    """Pass as `before` to read the next, older page; null at the end."""
+
+
 # --- Settings an Administrator edits on the screen (F-00.6) ---
 
 SettingsSection = Literal["tolerances", "policy", "crosschecks", "approval_matrix", "statements"]

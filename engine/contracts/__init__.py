@@ -12,6 +12,7 @@ Change a model here, regenerate, and both sides see the change.
 from .admin import (
     AuditEntry,
     AuditPage,
+    CaseTrail,
     ConfigVersion,
     DirectoryUser,
     EditableSettings,

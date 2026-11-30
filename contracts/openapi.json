@@ -3275,6 +3275,35 @@
         "title": "CaseSummary",
         "type": "object"
       },
+      "CaseTrail": {
+        "description": "What happened on one appraisal, newest first: the audit entries that name it, without sign-ins.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          }
+        },
+        "required": [
+          "entries",
+          "next_before"
+        ],
+        "title": "CaseTrail",
+        "type": "object"
+      },
       "CaseTypeMapping": {
         "description": "F-09.9: a case document type mapped to a checklist item. Recorded at once for an item that is\nnot mandatory; for a mandatory one, proposed by the maker and confirmed or refused by a checker.",
         "properties": {
@@ -9123,6 +9152,10 @@
       "OutboxMessage": {
         "description": "A customer message recorded for sending. Nothing leaves the bank until a delivery step is configured.",
         "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
           "case_id": {
             "title": "Case Id",
             "type": "string"
@@ -9158,6 +9191,7 @@
           "case_id",
           "to",
           "subject",
+          "body",
           "status",
           "created_at",
           "created_by"
@@ -18364,6 +18398,88 @@
           }
         },
         "summary": "Revert Statement Edit"
+      }
+    },
+    "/api/cases/{case_id}/trail": {
+      "get": {
+        "description": "What happened on this appraisal, newest first: files received, processing, decisions, edits and messages\nsent, each with who and when. Anyone who may open the case may read it; it is the decision log scoped to the\ncase, with the same rule on what a reference or comparison entry shows. An entry that lists files also carries\ntheir names (`detail.file_names`).",
+        "operationId": "case_trail_api_cases__case_id__trail_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseTrail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case Trail"
       }
     },
     "/api/cases/{case_id}/transactions": {

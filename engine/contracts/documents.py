@@ -263,6 +263,7 @@ class OutboxMessage(BaseModel):
     case_id: str
     to: str
     subject: str
+    body: str
     status: Literal["recorded"]
     created_at: str
     created_by: str

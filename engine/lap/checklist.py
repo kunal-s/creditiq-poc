@@ -47,6 +47,7 @@ from ..contracts import (
 )
 from ..names import similarity
 from ..parties import name_tolerance
+from ..util import stable_id
 from .config import MAIN_ROLE, LapConfig, load_lap_config
 from .labels import in_sentence, place, property_label, property_name, role_label, text, with_article
 from .read import lap_case
@@ -285,9 +286,25 @@ def _last4(value: object) -> str | None:
     return digits[-AADHAAR_LAST4:] if len(digits) >= AADHAAR_LAST4 else None
 
 
+# A document that names a person (a PAN, Aadhaar digits or a name) who is not an applicant: it never
+# counts for an applicant; it waits for a person, as its party flag asks whose it is.
+NAMES_SOMEONE_ELSE = "~names-someone-else"
+# A document a person has said belongs to no one on the case: it is left out.
+NOT_AN_APPLICANTS = "~not-an-applicants"
+
+
 def _owner(d: Doc, applicants: list[LapApplicant], tolerance: float) -> str | None:
-    """The key of the applicant the document belongs to: by PAN, then Aadhaar last four digits, then
-    name; None when it matches no one."""
+    """The key of the applicant the document belongs to: a person's decision on its party first, then by
+    PAN, then Aadhaar last four digits, then name. SOMEONE_ELSE when it names a person who matches no
+    applicant (NAMES_SOMEONE_ELSE, or NOT_AN_APPLICANTS once a person says so); None only when it names
+    no one (it may then count for the one applicant it can be)."""
+    override = d.row["party_override"] if "party_override" in d.row.keys() else None
+    if override:
+        if override == "none":
+            return NOT_AN_APPLICANTS
+        by_party = {stable_id("PTY", d.row["case_id"], a.key): a.key for a in applicants}
+        if override in by_party:
+            return by_party[override]
     identity = json.loads(d.row["identity"] or "{}")
     pan = str(identity.get("pan") or d.value("pan") or "").strip().upper()
     if pan:
@@ -305,7 +322,7 @@ def _owner(d: Doc, applicants: list[LapApplicant], tolerance: float) -> str | No
                         key=lambda s: (-s[0], s[1]))
         if scored and scored[0][0] >= tolerance:
             return scored[0][2]
-    return None
+    return NAMES_SOMEONE_ELSE if (pan or last4 or name) else None
 
 
 class LapEvaluator(Evaluator):
@@ -341,12 +358,14 @@ class LapEvaluator(Evaluator):
                 or (self.owners.get(d.id) is None and self._only_claimant(d, inst))]
 
     def unattributed(self, item: ChecklistItemDef) -> list[Doc]:
-        """Usable documents of the item's types that match no applicant and could be another applicant's."""
+        """Usable documents of the item's types that wait for a person: one naming someone who is not an
+        applicant, or one naming no one that could be another applicant's."""
         inst = self.instances[item.id]
         if inst.applicant is None:
             return []
-        return [d for d in self._of_type(inst)
-                if self.owners.get(d.id) is None and d.status in USABLE and not self._only_claimant(d, inst)]
+        return [d for d in self._of_type(inst) if d.status in USABLE and (
+            self.owners.get(d.id) == NAMES_SOMEONE_ELSE
+            or (self.owners.get(d.id) is None and not self._only_claimant(d, inst)))]
 
     def evaluate(self, item: ChecklistItemDef) -> ItemResult:
         result = super().evaluate(item)

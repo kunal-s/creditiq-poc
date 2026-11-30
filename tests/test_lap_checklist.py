@@ -549,3 +549,15 @@ def test_every_value_an_item_tests_is_a_choice_of_the_lap_form():
         for key, options in lists.items():
             assert set(getattr(item.applies_to, key) or []) <= config.option_ids(options), (item.id, key)
         assert set(item.applies_to.has or []) <= set(config.checklist.fields), item.id
+
+
+def test_a_document_naming_someone_who_is_not_an_applicant_never_counts_for_one(client: TestClient,
+                                                                                published_data_root: Path):
+    # The only applicant could own any KYC document, but this one names another person: it never
+    # counts for the applicant, and waits for a person (its party flag asks whose it is).
+    headers, case_id = create(client, body([applicant("Test Person", "non_earning")]), published_data_root)
+    add_doc(published_data_root, case_id, "director_kyc", {"pan": "ZZZPZ9999Z", "person_name": "Someone Else"})
+    found = items(checklist(client, headers, case_id))
+    for item in ("lap_pan_individual:a1", "lap_identity_proof:a1"):
+        assert found[item]["status"] == "in_review", "waits for a person; never satisfied by another's document"
+        assert found[item]["deficiency"].startswith("1 document not yet attributed to an applicant: ")

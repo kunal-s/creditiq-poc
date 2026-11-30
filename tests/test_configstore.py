@@ -135,7 +135,7 @@ def test_publishing_refuses_an_item_of_an_unknown_product(tmp_path: Path, monkey
     config = tmp_path / "config"
     shutil.copytree(writer.CONFIG_DIR, config)
     path = config / "checklist_taxonomy.yaml"
-    path.write_text(path.read_text(encoding="utf-8").replace("products: [lap]", "products: [car_loan]", 1),
+    path.write_text(path.read_text(encoding="utf-8").replace("products: [bbg]", "products: [car_loan]", 1),
                     encoding="utf-8")
     monkeypatch.setattr(writer, "CONFIG_DIR", config)
     with pytest.raises(ValueError, match="unknown product 'car_loan'"):

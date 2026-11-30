@@ -1,7 +1,11 @@
+import pytest
 import itertools
 from pathlib import Path
 
 from engine.checklist import CaseAttributes, derive_checklist
+
+LAP_V2_REASON = ("A loan against property case is created from its own form (engine/lap, POST /api/lap/cases) "
+                 "and takes its own checklist since the LAP v2 merge; tests/test_lap_*.py cover it.")
 
 CONSTITUTIONS = ["private_limited", "proprietorship", "partnership"]
 FACILITY_COMBOS = [["cash_credit"], ["term_loan"], ["cash_credit", "term_loan"]]
@@ -108,6 +112,7 @@ def _lap_ids(root: Path) -> set[str]:
     return {i.id for i in load_checklist_taxonomy(root).items if "lap" in i.products}
 
 
+@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_each_product_gets_only_its_own_items(published_data_root: Path):
     """Products are a filter on the checklist, not an attribute: a business never gets a loan against
     property item, and a loan against property, keyed by its customer type, gets its items whatever the
@@ -122,6 +127,7 @@ def test_each_product_gets_only_its_own_items(published_data_root: Path):
             assert not bbg & lap_items, (constitution, product)
 
 
+@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_the_lap_items_are_drafts_awaiting_rbl(published_data_root: Path):
     from engine.configstore.reader import load_checklist_taxonomy
 
@@ -132,6 +138,7 @@ def test_the_lap_items_are_drafts_awaiting_rbl(published_data_root: Path):
     assert all(i.products == ["bbg"] for i in items.values() if i.id not in lap_items)
 
 
+@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_items_for_a_lap_case_are_provisional_until_its_customer_type(published_data_root: Path):
     from engine.completeness import items_for
 

@@ -450,7 +450,6 @@ export const api = {
       body: JSON.stringify(body),
     }),
   users: () => request<DirectoryUser[]>("/api/users"),
-  /** What happened on one appraisal, newest first (anyone who may open it). */
   /** The customer messages recorded on an appraisal, newest first. */
   caseMessages: (caseId: string) => request<OutboxMessage[]>(`/api/cases/${q(caseId)}/messages`),
   /** Record a customer message for sending; the same idempotency key never records it twice. */
@@ -459,6 +458,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  /** What happened on one appraisal, newest first (anyone who may open it). */
   caseTrail: (caseId: string, limit: number) =>
     request<CaseTrail>(`/api/cases/${encodeURIComponent(caseId)}/trail?limit=${limit}`),
   audit: (params: { caseId?: string; actor?: string; action?: string; before?: number }) => {

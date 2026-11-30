@@ -11,6 +11,7 @@ end. Every turn ends in exactly one of:
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timedelta
 from collections.abc import Callable
@@ -57,9 +58,10 @@ class TurnResult:
 
 
 def _instructions(cfg: CopilotConfig, uc: UseCase, slots: dict) -> str:
-    text = cfg.prompts[uc.prompt].strip()
+    role = cfg.prompts[cfg.runtime.role].strip() + "\n\n" if cfg.runtime.role else ""
+    text = role + cfg.prompts[uc.prompt].strip()
     if uc.output.format == "table":
-        text += f"\n\nPut the findings in rows with exactly these columns: {', '.join(uc.output.columns)}. Keep the text to one short sentence."
+        text += f"\n\nPut the findings in rows with exactly these columns: {', '.join(uc.output.columns)}."
     # Slots the open screen supplies (the case) are filled into the tool calls; the model does not need them, and a
     # prompt that names them could never be replayed on another case.
     stated = {k: v for k, v in slots.items() if k not in uc.context_slots}
@@ -80,6 +82,29 @@ def _ungrounded_cells(rows: list[dict], columns: list[str], evidence: str) -> bo
             v = _plain(v)
             if v and v not in ("-", "none", "n/a") and v not in evidence:
                 return True
+    return False
+
+
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers(text: str) -> set[str]:
+    return {n.replace(",", "").rstrip(".") for n in _NUMBER.findall(text)}
+
+
+def _ungrounded_numbers(text: str, evidence: str) -> bool:
+    """A figure in the reply that the tools did not return: the model worked it out or made it up."""
+    return bool(_numbers(text) - _numbers(evidence))
+
+
+def _misnamed(text: str, results: list) -> bool:
+    """A result that says what it is (`summary.names`) must be called by one of those names: a reply that calls the
+    figures by another name is presenting one measure as a different one."""
+    said = _plain(text)
+    for r in results:
+        names = r.get("summary", {}).get("names") if isinstance(r, dict) and isinstance(r.get("summary"), dict) else None
+        if names and not any(_plain(n) in said for n in names):
+            return True
     return False
 
 
@@ -147,18 +172,47 @@ async def _run(cfg, uc, model, caller, principal, session, message, res, trace) 
         res.text = _cannot(cfg, found, "no_data")
     elif g.ground_table_cells and uc.output.format == "table" and _ungrounded_cells(out.rows, uc.output.columns, _evidence(deps)):
         res.text = _cannot(cfg, found, "ungrounded")
+    elif g.ground_text_numbers and uc.kind == "read" and _ungrounded_numbers(out.text, _evidence(deps)):
+        res.text = _cannot(cfg, found, "ungrounded")
+    elif _misnamed(out.text, deps.results):
+        res.text = _cannot(cfg, found, "ungrounded")
     elif uc.empty_message and all(not data for data in deps.results):
         # Nothing came back: say so in the configured words. A model asked to draft from nothing will invent.
         res.terminal, res.text = "answer", uc.empty_message
         res.sources = [{"tool": c["tool"], "fetched_at": c["at"]} for c in ok]
     else:
         res.terminal, res.text = "answer", out.text
+        if lines := _metric_lines(uc, deps.results):
+            res.text = out.text.rstrip() + "\n\n" + "\n".join(lines)
         res.format = uc.output.format
         res.follow_ups = list(uc.follow_ups) if any(deps.results) else []
         res.columns = uc.output.columns if uc.output.format == "table" else []
         res.rows = out.rows if uc.output.format == "table" else []
         res.sources = [{"tool": c["tool"], "fetched_at": c["at"]} for c in ok]
         session.last_results = [{"tool": c["tool"], "ref": f"r_{i}", "fetched_at": c["at"]} for i, c in enumerate(ok, 1)]
+
+
+def _figure(v) -> str | None:
+    if isinstance(v, dict):
+        return ", ".join(f"**{n}** {k}" for k, n in v.items()) or None
+    if isinstance(v, list):
+        return ", ".join(f"**{x}**" for x in v) or None
+    return None if v in (None, "") else f"**{v}**"
+
+
+def _metric_lines(uc: UseCase, results: list) -> list[str]:
+    """The use case's key figures, from the last tool result that carries a summary: written here, so they are exact."""
+    summary = next((r["summary"] for r in reversed(results) if isinstance(r, dict) and isinstance(r.get("summary"), dict)), None)
+    if not summary:
+        return []
+    lines = []
+    for m in uc.metrics:
+        main = _figure(summary.get(m.field))
+        if main is None:
+            continue
+        extra = _figure(summary.get(m.detail)) if m.detail else None
+        lines.append(f"- {m.label}: {main}" + (f" ({extra})" if extra else ""))
+    return lines
 
 
 def _later(at: str, seconds: int) -> str:

@@ -105,6 +105,8 @@ class FormulaSpec(_M):
     formula: str  # the same in words, for the answer
     decimals: int = Field(2, ge=0, le=6)
     suffix: str = ""  # after the number: "x", "%", " days"
+    names: list[str] = Field(min_length=1)  # what a reply may call it; a reply must use one (it names the ratio worked out)
+    change_suffix: str | None = None  # after a change between years; the suffix when not set (a % ratio changes in " pts")
 
     @model_validator(mode="after")
     def _parses(self):
@@ -154,6 +156,9 @@ class ToolSpec(_M):
     row_limit: int = Field(200, gt=0)
     result_fields: list[str] = []  # keep only these keys of each result row (none listed: keep all); drops ids and noise
     compute: ComputeSpec | None = None  # work out a formula over the answer instead of passing it on
+    # Add the total and counts of the rows by these fields beside the rows: the metrics the model reports. Each field maps
+    # the host's values to the words to count them under (several values may share one); a value not listed is counted as it is.
+    count_by: dict[str, dict[str, str]] = {}
 
     @model_validator(mode="after")
     def _placeholders(self):
@@ -207,6 +212,14 @@ class ActSpec(_M):
         return self
 
 
+class MetricSpec(_M):
+    """One line of key figures under an answer, written by the runtime from the tool's `summary` (never by the model)."""
+
+    label: str
+    field: str  # a key of the summary: a number or text, a list (joined), or counts by value ("2 held for review")
+    detail: str | None = None  # a second key shown in brackets after it, when present
+
+
 class UseCase(_M):
     id: str
     title: str
@@ -223,6 +236,7 @@ class UseCase(_M):
     output: OutputSpec = OutputSpec()
     confirmation: Literal["none", "user"] = "none"
     follow_ups: list[str] = []  # next steps offered under a real answer, each worded as the user would type it
+    metrics: list[MetricSpec] = []  # key-figure lines added under the answer from the tool's summary; a line without its figure is left out
     empty_message: str | None = None  # the reply when every lookup succeeds but returns nothing; the model's text is not used
     slot_questions: dict[str, str] = {}  # slot -> question to ask when it is missing
 
@@ -246,6 +260,7 @@ class SessionConfig(_M):
 class GuardsConfig(_M):
     block_repeat_calls: bool = True
     ground_table_cells: bool = True  # every table cell must appear in the tool results
+    ground_text_numbers: bool = True  # every number in a read answer's text must appear in the tool results
     default_max_steps: int = Field(4, gt=0)
 
 
@@ -272,6 +287,7 @@ class MessagesConfig(_M):
 
 
 class RuntimeConfig(_M):
+    role: str | None = None  # a file in prompts/ put before every use case's prompt: who the assistant is and how it writes
     router: RouterConfig
     session: SessionConfig
     guards: GuardsConfig = GuardsConfig()
@@ -313,6 +329,8 @@ def _cross_check(host: HostConfig, tools: ToolsConfig, reg: RegistryConfig, rt: 
         errs.append("duplicate use case ids")
     if rt.router.prompt not in prompts:
         errs.append(f"router prompt {rt.router.prompt!r} not found in prompts/")
+    if rt.role and rt.role not in prompts:
+        errs.append(f"role prompt {rt.role!r} not found in prompts/")
     for u in reg.use_cases:
         slots = set(u.required_slots) | set(u.optional_slots)
         if u.kind != "act" and u.prompt not in prompts:

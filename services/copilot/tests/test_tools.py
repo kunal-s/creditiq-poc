@@ -31,7 +31,7 @@ async def test_ok_call_uses_user_token_and_slot_in_path():
         return httpx.Response(200, json=[{"document": "bank statement"}])
 
     r = await call(h, slots={"case_id": "1042", "document_type": "bank_statement"})
-    assert r.ok and r.data == [{"document": "bank statement"}] and r.fetched_at == "T"
+    assert r.ok and r.data["rows"] == [{"document": "bank statement"}] and r.fetched_at == "T"
     assert seen == {"auth": "Bearer tok-123", "path": "/api/cases/1042/rejections", "q": {"document_type": "bank_statement"}}
 
 
@@ -71,7 +71,8 @@ async def test_model_cannot_set_slot_params_or_unknown_args():
 async def test_rows_are_limited():
     spec_rows = CFG.tool("get_rejection_reasons").row_limit
     r = await call(lambda req: httpx.Response(200, json=[{"i": i} for i in range(spec_rows + 5)]), name="get_rejection_reasons")
-    assert len(r.data) == spec_rows and r.truncated and r.for_model()["truncated"]
+    assert len(r.data["rows"]) == spec_rows and r.truncated and r.for_model()["truncated"]
+    assert r.data["summary"]["total"] == spec_rows + 5  # the counts are of every row, not only those shown
 
 
 async def test_model_sees_no_slot_params_and_agent_runs_tool():
@@ -95,4 +96,16 @@ async def test_model_sees_no_slot_params_and_agent_runs_tool():
 async def test_result_fields_drop_everything_else_including_ids():
     rows = [{"id": "f_7b2", "kind": "file", "document": "a.pdf", "status": "rejected", "reason": "x", "rule": None, "extra": 1}]
     r = await call(lambda req: httpx.Response(200, json=rows))
-    assert r.data == [{"kind": "file", "document": "a.pdf", "status": "rejected", "reason": "x", "rule": None}]
+    assert r.data["rows"] == [{"kind": "file", "document": "a.pdf", "status": "rejected", "reason": "x", "rule": None}]
+
+
+async def test_rows_come_with_counts_by_the_configured_fields():
+    rows = [{"document": "a.pdf", "status": "rejected", "rule": "corrupt"}, {"document": "b.pdf", "status": "exception", "rule": "corrupt"},
+            {"document": "c.xls", "status": "rejected", "rule": None}]
+    r = await call(lambda req: httpx.Response(200, json=rows))
+    assert r.data["summary"] == {"total": 3, "by_status": {"rejected": 2, "held for review": 1}}
+
+
+async def test_nothing_returned_stays_empty_so_the_empty_message_applies():
+    r = await call(lambda req: httpx.Response(200, json=[]))
+    assert r.ok and r.data == []

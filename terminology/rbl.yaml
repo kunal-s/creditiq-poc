@@ -107,7 +107,7 @@ assistant:
   sources: Sources
   suggestionRejected: Why was a document rejected?
   suggestionProblems: Which documents have a problem?
-  suggestionDraft: Draft an email to the customer about them
+  suggestionDraft: Draft an email to the customer about the rejected documents
   suggestionRatio: What is the quick ratio?
   suggestionDebtEbitda: Work out debt to EBITDA
   suggestionRoe: What is the return on equity?

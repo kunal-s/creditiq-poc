@@ -1195,7 +1195,7 @@ page:
   newApplication:
     eyebrow: Appraisals
     title: New appraisal
-    purpose: Choose the product, then add at least one document; the message and the identifiers are optional. Nothing is created until you confirm it.
+    purpose: "Paste the sourcing email or notes. CreditIQ proposes the application; nothing is created until you confirm it."
   overview:
     title: Overview
     purpose: "Where the appraisal stands: the next step, each stage, what is still needed and what waits for a decision."
@@ -1391,11 +1391,12 @@ newApplication:
     message: Paste a message
     documents: Drop documents
     identifiers: Enter identifiers
-    identifiersHelp: Each is optional; a value typed here fills its field on the form.
-    provenance: Provenance and hints
-    provenanceHelp: Where the request came from, and the choices that bring up the right identifier boxes. Kept with the application.
+    identifiersHelp: PAN, GSTIN, CIN or Udyam; optional, read with the message.
+    identifiersPlaceholder: e.g. AAACK1234K
+    provenance: Provenance
+    provenanceHelp: Where the request came from; it is kept with the application.
     howTitle: How reading works
-    how: "CreditIQ proposes the values it finds in the message, each marked where it came from; a person confirms or corrects every value before anything is created. The documents dropped here are stored with the application, in the same step, when it is created."
+    how: "CreditIQ proposes the borrower, the facilities, the amount and the identifiers it finds, each marked where it came from; a person confirms or corrects every value before anything is created. Documents dropped here are uploaded once the application is created."
     recent: Recent borrowers
     recentHelp: Appraisals already on the desk.
     recentNone: No appraisal yet.
@@ -1412,28 +1413,35 @@ newApplication:
   proposedEmpty: The proposed application appears here once the message has been read.
   candidates: "Could be:"
   confirmValue: Confirm this value
+  group:
+    application: Application
+    borrower: Borrower
+    request: Request
+    identifiers: Identifiers
   documents:
     title: Documents
-    help: The documents the application is created with; more can be added once it exists.
+    help: Attach what the RM has now; more can be added after the application is created.
     attached: "Attached ({n})"
+    noneAttached: Nothing attached yet.
     needed: "Will need {n} documents"
     neededSome: "Will need {n} documents ({blocking} blocking)"
     acceptedAs: "Accepted as: {types}"
     neededLoading: Working out what this application will need…
-    provisionalHelp: Confirm the constitution, or the customer type of a loan against property, to see the full list.
+    provisionalHelp: Confirm the constitution to see the full list.
     notBlocking: Not blocking
     after: Files are read once the application is created; the Documents tab then shows what is still missing.
   prefilled:
     "default:config": Default
     "default:rm": Your branch
-    identifier: Identifier
   confirmedByYou: Confirmed by you
   needConfirmation: "To confirm before creating: {n}"
   duplicate: "An application for this borrower already exists: {id} · {borrower}"
   openIt: Open it
   createAnyway: Create anyway
   overrideReason: Reason for creating another application (required)
-  attachmentsHelp: Required. Files, several files or a ZIP archive; they are stored with the application when it is created.
+  attachments: Attachments
+  attachmentsHelp: Optional. Files added here are uploaded to the application's documents once it is created.
+  attachmentsLater: The application was created; add the attachments from its Documents screen.
   stillNeeded: "Still needed: {fields}"
   stillToConfirm: "Still to confirm: {fields}"
   duplicateBlocker: An application for this borrower already exists. Choose Create anyway above and give a reason, or open the existing one.

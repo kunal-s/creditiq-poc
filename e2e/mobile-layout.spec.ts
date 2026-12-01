@@ -102,10 +102,9 @@ export const SCREENS: Screen[] = [
     path: "/appraisals/new",
     user: RM,
     open: async (page) => {
+      // The loan against property form (LAP v2): a co-applicant and a second property added.
       await page.getByTestId("product-lap").click();
-      await page.getByTestId("start-choice-customer_type").selectOption("self_employed");
-      await page.getByTestId("upload-input").setInputFiles([START_FILE]);
-      await page.getByTestId("start-continue").click();
+      await page.getByTestId("lap-form").waitFor();
       await page.getByTestId("add-applicants").click();
       await page.getByTestId("add-properties").click();
     },

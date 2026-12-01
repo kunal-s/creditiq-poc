@@ -3175,6 +3175,15 @@ assessment:
     gateTitleBlocked: Not ready for credit review yet
     gateIntro: The case goes to credit review once its login requirements are met.
     conditionsHelp: "The case can go to credit review once all three are met: the weighted score of the login requirements reaches the review gate, no blocking login requirement is open, and every file has been read."
+    anyway:
+      open: Send to credit review anyway
+      title: Send to credit review with conditions not met
+      help: What is still open stays on the query list. The reason is recorded with your name and the time.
+      reason: Reason
+      placeholder: Why the case should go to credit review now
+      submit: Send to credit review
+      cancel: Cancel
+      recorded: "Sent to credit review with conditions not met. Reason: {reason}"
   lockedTitle: Opens once the case is created
   lockedBody: This step runs after intake. Finish the checklist on the Document readiness step, then create the case.
   lockedAction: Go to Document readiness

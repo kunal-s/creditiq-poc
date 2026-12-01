@@ -20,6 +20,7 @@ from .config import feature_enabled, product_tabs
 from .configstore import reader
 from .contracts import AssessmentGate, CaseDetail, CaseProgress, Readiness, Stage, StageKey, StageProgress
 from .contracts.case import RequiredFieldGap
+from .lap import PRODUCT as LAP_PRODUCT
 from .store import MESSAGE_FILE_NAME
 
 _IN_FLIGHT = {"received", "graded", "split"}
@@ -72,7 +73,10 @@ def _gate(conn: sqlite3.Connection, root: Path, case: CaseDetail, readiness: Rea
     from . import pending
 
     exceptions = open_exceptions(conn, case.id)
-    gaps = pending.required_gaps(conn, root, case.id, date.fromisoformat(case.as_of[:10])) if case.as_of else []
+    # The required fields (config/ingestion/fields.yaml, F-13.6) are business banking's: a loan against
+    # property case has no such list yet, so its gate does not ask for them.
+    gaps = (pending.required_gaps(conn, root, case.id, date.fromisoformat(case.as_of[:10]))
+            if case.as_of and case.product != LAP_PRODUCT else [])
     blockers: list[str] = []
     if not readiness.gate_met:
         blockers.append("review_gate")

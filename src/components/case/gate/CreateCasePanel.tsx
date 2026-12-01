@@ -64,7 +64,10 @@ export function ReadinessPanel({
   const blocking = r.items.filter((i) => i.blocking);
   const blockingDone = blocking.filter((i) => DONE.has(i.status)).length;
   const pending = gate && !gate.open;
-  const conditions = pending ? gateConditions(gate) : [];
+  // A loan against property case has no required-field list (F-13.6 is business banking's).
+  const conditions = pending
+    ? gateConditions(gate).filter((c) => !(lap && c.key === "required_fields"))
+    : [];
   const met = conditions.filter((c) => c.met).length;
   // What stands in the way, named on the action and on the count of conditions.
   const unmet = conditions
@@ -192,7 +195,7 @@ export function ReadinessPanel({
             )}
             {gate?.open && gate.opened_anyway && (
               <p className="mt-0.5 text-[12px] text-muted-foreground" data-testid="created-anyway">
-                {t("assessment.anyway.recorded", { reason: gate.opened_anyway })}
+                {gateWord("anyway.recorded", { reason: gate.opened_anyway })}
               </p>
             )}
             {blockingFindings > 0 && (
@@ -372,7 +375,7 @@ export function ReadinessPanel({
                 className="text-[12px] font-medium text-primary hover:underline"
                 data-testid="create-anyway-open"
               >
-                {t("assessment.anyway.open")}
+                {gateWord("anyway.open")}
               </button>
             ) : (
               <form
@@ -383,17 +386,17 @@ export function ReadinessPanel({
                 }}
               >
                 <p className="text-[12.5px] font-semibold text-foreground">
-                  {t("assessment.anyway.title")}
+                  {gateWord("anyway.title")}
                 </p>
-                <p className="text-[12px] text-muted-foreground">{t("assessment.anyway.help")}</p>
+                <p className="text-[12px] text-muted-foreground">{gateWord("anyway.help")}</p>
                 <label className="grid gap-1">
-                  <span className="field-label">{t("assessment.anyway.reason")}</span>
+                  <span className="field-label">{gateWord("anyway.reason")}</span>
                   <textarea
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     rows={3}
                     maxLength={2000}
-                    placeholder={t("assessment.anyway.placeholder")}
+                    placeholder={gateWord("anyway.placeholder")}
                     className="w-full rounded border border-border bg-surface px-2 py-1.5 text-[12.5px] focus:outline-none focus:ring-2 focus:ring-primary/40"
                     data-testid="create-anyway-reason"
                   />
@@ -413,7 +416,7 @@ export function ReadinessPanel({
                     {mutation.isPending && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                     )}
-                    {t("assessment.anyway.submit")}
+                    {gateWord("anyway.submit")}
                   </button>
                   <button
                     type="button"
@@ -423,7 +426,7 @@ export function ReadinessPanel({
                     }}
                     className="rounded border border-border px-3 py-1.5 text-[12.5px] text-muted-foreground hover:bg-surface-muted"
                   >
-                    {t("assessment.anyway.cancel")}
+                    {gateWord("anyway.cancel")}
                   </button>
                 </div>
               </form>

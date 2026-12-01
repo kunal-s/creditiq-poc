@@ -765,6 +765,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/cases/{case_id}/extra-data": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Case Extra Data
+     * @description Each document's extra data as it was read: the label-and-value lines and the tables no field claimed, with
+     *     their pages. Shown folded under the document on Extracted data.
+     */
+    get: operations["case_extra_data_api_cases__case_id__extra_data_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/cases/{case_id}/facts": {
     parameters: {
       query?: never;
@@ -3404,6 +3425,18 @@ export interface components {
       label: string;
     };
     /**
+     * DocumentExtra
+     * @description One document's extra data as it was read: shown, folded, under the document on Extracted data.
+     */
+    DocumentExtra: {
+      /** Document Id */
+      document_id: string;
+      /** Pairs */
+      pairs: components["schemas"]["ExtraPair"][];
+      /** Tables */
+      tables: components["schemas"]["ExtraTable"][];
+    };
+    /**
      * DocumentPeriod
      * @description The period a document covers (decision 14): as read from its own pages, or as a person set it (Story 7.2).
      */
@@ -3722,6 +3755,26 @@ export interface components {
       narration: string;
       /** Rule */
       rule: string;
+    };
+    /** ExtraPair */
+    ExtraPair: {
+      /** Label */
+      label: string;
+      /** Page */
+      page: number;
+      /** Values */
+      values: string[];
+    };
+    /** ExtraTable */
+    ExtraTable: {
+      /** Columns */
+      columns: string[];
+      /** Description */
+      description: string | null;
+      /** Page */
+      page: number;
+      /** Rows */
+      rows: string[][];
     };
     /**
      * FacilityFact
@@ -8139,6 +8192,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CorrectionQueued"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  case_extra_data_api_cases__case_id__extra_data_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentExtra"][];
         };
       };
       /** @description Validation Error */

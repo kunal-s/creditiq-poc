@@ -3,6 +3,7 @@
 // contract (src/api/types.ts). Every name here is fictional and was checked
 // against the excluded-terms list.
 import type {
+  DocumentExtra,
   ApprovalMatrixConfig,
   ChecklistPreview,
   ChecklistPreviewItem,
@@ -654,6 +655,36 @@ function fv(
     ...extra,
   };
 }
+
+/** What the balance sheet prints that no field or table claimed (GET /api/cases/{id}/extra-data). */
+export const EXTRA_DATA: DocumentExtra[] = [
+  {
+    document_id: "doc-bs",
+    pairs: [{ label: "Goodwill", values: ["12,34,567", "10,20,000"], page: 4 }],
+    tables: [
+      {
+        page: 5,
+        description: "Earnings per equity share",
+        columns: ["Particulars", "31 March 2025", "31 March 2024"],
+        rows: [
+          ["Basic EPS", "8.00", "6.50"],
+          ["Diluted EPS", "7.90", "6.40"],
+          ["Face value per share", "10.00", "10.00"],
+        ],
+      },
+      {
+        page: 6,
+        description: null,
+        columns: [],
+        rows: [
+          ["Contingent liabilities", "4,00,000"],
+          ["Capital commitments", "2,50,000"],
+          ["Bank guarantees", "1,00,000"],
+        ],
+      },
+    ],
+  },
+];
 
 export const FIELDS: FieldValue[] = [
   fv("fv-name", "doc-pan", "name", "Kabir Rao", 1),

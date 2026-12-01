@@ -40,6 +40,7 @@ import type {
   NewCaseDocumentType,
   NewCaseTypeMapping,
   FieldValue,
+  DocumentExtra,
   Recalculation,
   FileRecord,
   Finding,
@@ -287,6 +288,8 @@ export const api = {
     request<FieldValue[]>(
       `/api/cases/${q(id)}/fields${documentId ? `?document_id=${q(documentId)}` : ""}`,
     ),
+  /** Each document's extra data as read: lines and tables no field claimed, with their pages. */
+  caseExtraData: (id: string) => request<DocumentExtra[]>(`/api/cases/${q(id)}/extra-data`),
   /** What each approved change on the Extractions tab moved when the case was recalculated, the latest first. */
   caseRecalculations: (id: string) =>
     request<Recalculation[]>(`/api/cases/${q(id)}/recalculations`),

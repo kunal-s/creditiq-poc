@@ -34,6 +34,7 @@ from .contracts.ingest import IngestDocument, IngestField
 from . import case_types
 from .db import log_decision, transaction
 from .ingest_client import IngestError
+from .pages import sheet_range_box
 from .review_items import close_item, raise_item
 from .store import case_files_dir
 from .util import dumps, now_iso, stable_id
@@ -146,6 +147,12 @@ def _norm_bbox(bbox: list[float] | None, dims: tuple[float, float] | None) -> li
     return [round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4)]
 
 
+def _source_box(bbox: list[float] | None, cell_range: str | None) -> list[float] | None:
+    """The evidence box in the page's own units: as read, or, for a spreadsheet value
+    (evidence is a cell, not a box), the cell's place on the sheet as drawn."""
+    return bbox or sheet_range_box(cell_range)
+
+
 def _flatten(doc: IngestDocument, dims: dict[int, tuple[float, float]]) -> list[Flat]:
     out: list[Flat] = []
     # A value named by a check that failed (a malformed DIN, a total above its gross) is held for review, whatever its confidence.
@@ -157,7 +164,7 @@ def _flatten(doc: IngestDocument, dims: dict[int, tuple[float, float]]) -> list[
 
     def field_row(name: str, f: IngestField) -> None:
         page = f.source.page if f.source else None
-        bbox = _norm_bbox(f.source.bbox, dims.get(page)) if f.source and page else None
+        bbox = _norm_bbox(_source_box(f.source.bbox, f.source.range), dims.get(page)) if f.source and page else None
         if f.status == "missing" or f.value is None:
             out.append(Flat(name, None, f.raw_text, page, None, METHOD.get(f.method or "pattern", "deterministic"), None, {}, "missing",
                             f.reason or "not_found", origin=f.origin, label=f.label))
@@ -191,7 +198,7 @@ def _flatten(doc: IngestDocument, dims: dict[int, tuple[float, float]]) -> list[
             continue
         for i, row in enumerate(t.rows):
             page = row.source.get("page")
-            bbox = _norm_bbox(row.source.get("bbox"), dims.get(page))
+            bbox = _norm_bbox(_source_box(row.source.get("bbox"), row.source.get("range")), dims.get(page))
             line = row.source.get("line")
             # A table the model mapped (no layout found it) keeps that: its figures were still read from the page.
             method = "model" if t.method == "model" else "deterministic"

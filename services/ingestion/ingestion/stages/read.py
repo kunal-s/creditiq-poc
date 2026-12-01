@@ -136,5 +136,6 @@ def _read_sheets(data, kind, q, r, bp) -> list[Page]:
     for i, (name, rows) in enumerate(sheets, start=1):
         words = [w for row in rows for w in row]
         blank = not words
-        pages.append(Page(i, "sheet", 0.0, 0.0, words, _lines(i, words, r, bp), "U" if blank else "A", ["blank"] if blank else [], 1.0, sheet=name, blank=blank))
+        width, height = sheet_reader.sheet_size(words)
+        pages.append(Page(i, "sheet", width, height, words, _lines(i, words, r, bp), "U" if blank else "A", ["blank"] if blank else [], 1.0, sheet=name, blank=blank))
     return pages

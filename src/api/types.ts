@@ -25,6 +25,7 @@ export type Classification = S["Classification"];
 export type ExitTier = Classification["exit_tier"];
 export type Candidate = S["Candidate"];
 export type FieldValue = S["FieldValue"];
+export type DocumentExtra = S["DocumentExtra"];
 export type FieldStatus = FieldValue["status"];
 export type FieldMethod = FieldValue["method"];
 export type Recalculation = S["Recalculation"];

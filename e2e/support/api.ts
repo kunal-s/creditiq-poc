@@ -78,6 +78,7 @@ import {
   FINDINGS,
   DOCUMENT_TYPES,
   FIELDS,
+  EXTRA_DATA,
   KESTREL,
   KESTREL_CHECKLIST,
   KESTREL_QUERIES,
@@ -173,6 +174,7 @@ export class MockApi {
   fields = new Map<string, FieldValue[]>([[KESTREL, FIELDS]]);
   /** Each case's recalculations after approved changes on the Extractions tab (none unless a test sets them). */
   recalculations = new Map<string, Recalculation[]>();
+  extraData = new Map([[KESTREL, EXTRA_DATA]]);
   parties = new Map<string, Party[]>([[KESTREL, PARTIES]]);
   review: ReviewItem[] = structuredClone(REVIEW);
   /** The case trail and the messages recorded; a message sent is added to both, as the engine does. */
@@ -660,6 +662,7 @@ export class MockApi {
       ],
       ["GET", new RegExp(`^/api/cases/${id}/fields$`), one(this.fields, [])],
       ["GET", new RegExp(`^/api/cases/${id}/recalculations$`), one(this.recalculations, [])],
+      ["GET", new RegExp(`^/api/cases/${id}/extra-data$`), one(this.extraData, [])],
       ["GET", new RegExp(`^/api/cases/${id}/parties$`), one(this.parties, [])],
       ["GET", new RegExp(`^/api/cases/${id}/findings$`), one(this.findings, [])],
       [

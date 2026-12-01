@@ -4,7 +4,11 @@ PDF pages are rendered with pypdfium2 (Apache-2.0 / BSD-3-Clause) to PNG
 with Pillow (MIT-CMU); the rendered page keeps the page's own aspect, so
 normalised evidence boxes ([0, 1] from the top-left) map straight onto it.
 PNG and JPEG pass through unchanged; TIFF frames are converted to PNG;
-the pasted message is drawn as text. Rendered images are cached under
+the pasted message is drawn as text. A workbook's sheets (and a CSV, one
+sheet) are drawn as grids on the document-processing service's sheet layout
+(services/ingestion/ingestion/readers/sheet.py: a column is SHEET_COL_W
+units wide, a row SHEET_ROW_H tall, and the page ends at the last column and
+row holding text), so the evidence box of a cell lands on that cell. Rendered images are cached under
 `cases/<id>/pages/`.
 """
 
@@ -68,6 +72,8 @@ def file_page_image(conn: sqlite3.Connection, root: Path, case_id: str, file_id:
         data = _render_pdf(source.read_bytes(), page)
     elif content_type == filetypes.TIFF:
         data = _render_tiff(source.read_bytes(), page)
+    elif content_type in (filetypes.XLSX, filetypes.CSV):
+        data = _render_sheet(_sheet_rows(source.read_bytes(), content_type, page))
     elif content_type == "text/plain":
         if page != 1:
             raise PageError(f"the message has one page, not {page}")
@@ -124,4 +130,106 @@ def _render_text(text: str) -> bytes:
         draw.text((40, 30 + i * line_height), line, fill="black", font=font)
     out = io.BytesIO()
     img.save(out, format="PNG")
+    return out.getvalue()
+
+
+# The document-processing service's sheet layout, in its units (readers/sheet.py).
+SHEET_COL_W, SHEET_ROW_H = 100.0, 20.0
+SHEET_PX = 2.0  # pixels per unit when drawn
+
+
+def sheet_range_box(cell_range: str | None) -> list[float] | None:
+    """The box of a cell or cell range ("D3", "A9:F9") in the sheet layout's units,
+    the whole cells, as the page index measures a sheet; None if it is not a range."""
+    from openpyxl.utils.cell import range_boundaries
+
+    if not cell_range:
+        return None
+    try:
+        c0, r0, c1, r1 = range_boundaries(cell_range.replace("$", ""))
+    except (ValueError, TypeError):
+        return None
+    if None in (c0, r0, c1, r1):
+        return None
+    return [(c0 - 1) * SHEET_COL_W, (r0 - 1) * SHEET_ROW_H, c1 * SHEET_COL_W, r1 * SHEET_ROW_H]
+
+
+def _cell_text(v) -> str:
+    """A cell's text as the reader takes it (readers/sheet.py `_fmt`)."""
+    import datetime as dt
+
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "TRUE" if v else "FALSE"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    if isinstance(v, (dt.datetime, dt.date)):
+        return (v.date() if isinstance(v, dt.datetime) else v).isoformat()
+    return str(v).strip()
+
+
+def _sheet_rows(data: bytes, content_type: str, page: int) -> list[list[str]]:
+    """The cells' text of sheet `page` (1-based, in workbook order), as the reader reads them."""
+    if content_type == filetypes.CSV:
+        import csv
+
+        if page != 1:
+            raise PageError(f"a CSV file has one sheet, not {page}")
+        text = None
+        for enc in ("utf-8-sig", "cp1252"):
+            try:
+                text = data.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        if text is None:
+            raise PageError("the CSV file is not readable text")
+        try:
+            dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t|")
+        except csv.Error:
+            dialect = csv.excel
+        return [[_cell_text(v) for v in r] for r in csv.reader(io.StringIO(text), dialect)]
+
+    from openpyxl import load_workbook
+
+    try:
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception as e:  # a workbook openpyxl cannot open has no page to show
+        raise PageError(f"the workbook cannot be opened: {e}") from e
+    try:
+        sheets = wb.worksheets
+        if not 1 <= page <= len(sheets):
+            raise PageError(f"sheet {page} is outside 1-{len(sheets)}")
+        return [[_cell_text(v) for v in r] for r in sheets[page - 1].iter_rows(values_only=True)]
+    finally:
+        wb.close()
+
+
+def _render_sheet(rows: list[list[str]]) -> bytes:
+    """The sheet as a grid, to the last column and row holding text (the page's extent in the reader)."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    filled = [(r, c) for r, row in enumerate(rows) for c, t in enumerate(row) if t.split()]
+    n_rows = max((r for r, _ in filled), default=0) + 1
+    n_cols = max((c for _, c in filled), default=0) + 1
+    col_w, row_h = round(SHEET_COL_W * SHEET_PX), round(SHEET_ROW_H * SHEET_PX)
+    img = Image.new("L", (n_cols * col_w + 1, n_rows * row_h + 1), 255)
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.load_default(size=max(9, round(row_h * 0.42)))
+    for c in range(n_cols + 1):
+        draw.line([(c * col_w, 0), (c * col_w, n_rows * row_h)], fill=215)
+    for r in range(n_rows + 1):
+        draw.line([(0, r * row_h), (n_cols * col_w, r * row_h)], fill=215)
+    room = col_w - 6
+    for r, c in filled:
+        text = " ".join(rows[r][c].split())
+        if font.getlength(text) > room:
+            while text and font.getlength(text + "…") > room:
+                text = text[:-1]
+            text += "…"
+        # The reader places a cell's text in the top half of its row.
+        draw.text((c * col_w + 3, r * row_h + 2), text, fill=0, font=font)
+    out = io.BytesIO()
+    img.save(out, format="PNG", optimize=True)
     return out.getvalue()

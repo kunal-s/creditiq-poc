@@ -79,7 +79,7 @@ from .configstore import reader as configstore_reader
 from .configstore.schema import ApprovalMatrixSection, ChecklistTaxonomySection, DocumentTypesSection, PolicySection
 from .contracts.case import CreateCaseRequest
 from .contracts.corrections import CorrectionQueued, DocumentTypesRequest, PeriodRequest
-from .contracts.extra import AdditionalInformation
+from .contracts.extra import AdditionalInformation, DocumentExtra
 from .contracts.ingest import IngestIntegrityFigure
 from .contracts import (
     CaseDocumentType,
@@ -441,6 +441,16 @@ def case_additional_information(
         return extra_data.build(conn, data_root(), case_id, document_type)
     except configstore_reader.NoPublishedConfig as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+
+
+@app.get("/api/cases/{case_id}/extra-data", response_model=list[DocumentExtra])
+def case_extra_data(
+    case_id: str, user: dict = Depends(require("case.read")), conn: sqlite3.Connection = Depends(get_conn)
+):
+    """Each document's extra data as it was read: the label-and-value lines and the tables no field claimed, with
+    their pages. Shown folded under the document on Extracted data."""
+    _case_for(conn, case_id, user)
+    return extra_data.by_document(conn, case_id)
 
 
 @app.post("/api/cases/{case_id}/messages", response_model=OutboxMessage)

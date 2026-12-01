@@ -2890,6 +2890,14 @@ data:
   tableToggle: "{title} ({n} rows)"
   # A statement no configured layout found, whose rows the model mapped; its figures are still read from the page.
   tableByModel: Rows mapped by the model · figures read from the page
+  # What the document prints that no field and no table claimed, folded under it.
+  extra:
+    toggle: "Extra data ({n})"
+    lines: "Other printed lines ({n})"
+    untitled: Table without a heading
+    label: Label
+    value: Value
+    page: Page
   fields: Fields
   col:
     field: Field

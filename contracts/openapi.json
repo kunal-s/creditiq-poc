@@ -4863,6 +4863,36 @@
         "title": "DisplayUnitOption",
         "type": "object"
       },
+      "DocumentExtra": {
+        "description": "One document's extra data as it was read: shown, folded, under the document on Extracted data.",
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_id",
+          "pairs",
+          "tables"
+        ],
+        "title": "DocumentExtra",
+        "type": "object"
+      },
       "DocumentPeriod": {
         "description": "The period a document covers (decision 14): as read from its own pages, or as a person set it (Story 7.2).",
         "properties": {
@@ -5705,6 +5735,76 @@
           "amount"
         ],
         "title": "Exclusion",
+        "type": "object"
+      },
+      "ExtraPair": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "values",
+          "page"
+        ],
+        "title": "ExtraPair",
+        "type": "object"
+      },
+      "ExtraTable": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "page",
+          "description",
+          "columns",
+          "rows"
+        ],
+        "title": "ExtraTable",
         "type": "object"
       },
       "FacilityFact": {
@@ -16536,6 +16636,66 @@
           }
         },
         "summary": "Set Document Types"
+      }
+    },
+    "/api/cases/{case_id}/extra-data": {
+      "get": {
+        "description": "Each document's extra data as it was read: the label-and-value lines and the tables no field claimed, with\ntheir pages. Shown folded under the document on Extracted data.",
+        "operationId": "case_extra_data_api_cases__case_id__extra_data_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentExtra"
+                  },
+                  "title": "Response Case Extra Data Api Cases  Case Id  Extra Data Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case Extra Data"
       }
     },
     "/api/cases/{case_id}/facts": {

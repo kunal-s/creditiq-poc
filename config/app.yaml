@@ -88,7 +88,7 @@ products:
       label: Loan against property
       prefix: LAP
       form: lap
-      tabs: [overview, identity, documents, extraction, completeness, crossVerification]
+      tabs: [overview, identity, documents, extraction, completeness, crossVerification, policy, outputs, rating, submission, comparison]
       case_types: [new, balance_transfer, balance_transfer_top_up, top_up]    # RBL to confirm
       stages: [login, pd, sanction, post_sanction]                            # RBL to confirm
       customer_types: [salaried, self_employed_professional, self_employed, non_individual]   # RBL to confirm

@@ -265,7 +265,8 @@ def test_meta_lists_lap_with_its_form_and_its_case_types(client: TestClient):
     assert [(p["id"], p["label"], p["form"], p["tabs"]) for p in meta["products"]] == [
         ("bbg", "Business banking", None, None),
         ("lap", "Loan against property", "lap",
-         ["overview", "identity", "documents", "extraction", "completeness", "crossVerification"]),
+         ["overview", "identity", "documents", "extraction", "completeness", "crossVerification", "policy",
+          "outputs", "rating", "submission", "comparison"]),
     ]
     assert meta["product_default"] == "bbg"
     assert [o["id"] for o in meta["product_case_types"]["lap"]] == ["fresh", "balance_transfer", "top_up",

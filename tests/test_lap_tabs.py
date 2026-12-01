@@ -12,9 +12,11 @@ from engine.config import product_tabs
 from tests.conftest import RM, new_case, sign_in
 from tests.test_lap_checklist import applicant, body, create
 
-LAP_TABS = ["overview", "identity", "documents", "extraction", "completeness", "crossVerification"]
-HIDDEN_STAGES = {"policy", "outputs"}
-SHOWN_STAGES = ["documents", "extraction", "completeness", "cross_verification"]
+# A loan against property case has every tab business banking has (config/app.yaml), so all six stages.
+LAP_TABS = ["overview", "identity", "documents", "extraction", "completeness", "crossVerification", "policy",
+            "outputs", "rating", "submission", "comparison"]
+HIDDEN_STAGES: set[str] = set()
+SHOWN_STAGES = ["documents", "extraction", "completeness", "cross_verification", "policy", "outputs"]
 
 
 def test_the_meta_lists_the_tabs_of_a_product_that_has_a_list(client: TestClient):
@@ -47,5 +49,5 @@ def test_when_every_shown_stage_is_done_the_case_stays_at_the_last_one_it_shows(
     assert [s.key for s in progress._shown_stages(case, done)] == SHOWN_STAGES
     every = [progress.StageProgress(key=k, status="done") for k in
              ("documents", "extraction", "completeness", "cross_verification", "policy", "outputs")]
-    assert len(progress._shown_stages(case, every)) == 4
+    assert len(progress._shown_stages(case, every)) == 6
     assert len(progress._shown_stages(type("C", (), {"product": "bbg"})(), every)) == 6

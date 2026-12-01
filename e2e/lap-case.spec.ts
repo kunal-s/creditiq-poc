@@ -22,7 +22,7 @@ const property = (page: Page, key: string) =>
 
 // --- TC-L12: the tabs of a product ---
 
-test("TC-L12: a LAP case shows only its own tabs", async ({ page }) => {
+test("TC-L12: a LAP case shows the same tabs as business banking", async ({ page }) => {
   await open(page);
   const strip = page.getByTestId("stage-progress");
   await expect(strip).toBeVisible();
@@ -34,48 +34,27 @@ test("TC-L12: a LAP case shows only its own tabs", async ({ page }) => {
     "Identity",
     "Document readiness",
     "Cross-verification",
+    "Financials and Policy",
+    "Outputs",
+    "Rating and recommendation",
+    "Submission",
   ]);
-  for (const hidden of ["policy", "outputs"]) {
-    await expect(page.getByTestId(`stage-${hidden}`)).toHaveCount(0);
+  for (const stage of ["cross_verification", "policy", "outputs"]) {
+    await expect(page.getByTestId(`stage-${stage}`)).toBeVisible();
   }
-  await expect(page.getByTestId("step-group-memo")).toHaveCount(0);
 });
 
-test("TC-L12: the progress lists no step of a hidden tab", async ({ page }) => {
+test("TC-L12: the progress lists every step, as business banking's does", async ({ page }) => {
   await open(page);
-  const rows = page.getByTestId("case-progress-row");
-  const keys = await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-row")));
-  expect(
-    keys.every((k) =>
-      [
-        "completeness",
-        "documents",
-        "extraction",
-        "crossVerification",
-        "cross_verification",
-      ].includes(k ?? ""),
-    ),
-  ).toBe(true);
-  await expect(page.getByTestId("case-progress")).not.toContainText("Outputs");
+  await expect(page.getByTestId("case-progress")).toContainText("Outputs");
 });
 
 for (const path of ["policy", "outputs", "rating", "submission"]) {
-  test(`TC-L12: opening ${path} on a LAP case says the step is not used`, async ({ page }) => {
+  test(`TC-L12: opening ${path} on a LAP case shows the step`, async ({ page }) => {
     await open(page, `/${path}`);
-    const notUsed = page.getByTestId("tab-not-used");
-    await expect(notUsed).toBeVisible();
-    await expect(notUsed).toContainText("This step is not used for this product");
-    await page.getByTestId("tab-not-used-open").click();
-    await expect(page).toHaveURL(new RegExp(`/appraisals/${LAP_CASE}$`));
-    await expect(page.getByTestId("lap-case-block")).toBeVisible();
+    await expect(page.getByTestId("tab-not-used")).toHaveCount(0);
   });
 }
-
-test("TC-L12: a LAP case's last step has no next step to send the person to", async ({ page }) => {
-  await open(page, "/cross-verification");
-  await expect(page.getByTestId("next-step")).toBeVisible();
-  await expect(page.getByTestId("next-step-link")).toHaveCount(0);
-});
 
 test("TC-L12: the next step after the files stays inside the product's tabs", async ({ page }) => {
   await open(page, "/extraction");

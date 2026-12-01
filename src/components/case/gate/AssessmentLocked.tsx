@@ -2,6 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
 import { gateConditions } from "@/components/case/gate/conditions";
 import { t } from "@/config/terminology";
+import { useCase } from "@/domain/cases";
+import { LAP_PRODUCT } from "@/domain/lap";
 import { useCaseProgress } from "@/domain/progress";
 import { cn } from "@/lib/utils";
 import { ConditionList } from "./ConditionList";
@@ -12,6 +14,13 @@ import { ConditionList } from "./ConditionList";
 export function AssessmentLocked({ caseId, className }: { caseId: string; className?: string }) {
   const progress = useCaseProgress(caseId);
   const gate = progress.data?.gate ?? null;
+  // A loan against property case opens these steps once it is sent to credit review, and has no
+  // required-field list (F-13.6 is business banking's).
+  const lap = useCase(caseId).data?.product === LAP_PRODUCT;
+  const word = (key: string) => t(lap ? `assessment.lap.${key}` : `assessment.${key}`);
+  const conditions = gate
+    ? gateConditions(gate).filter((c) => !(lap && c.key === "required_fields"))
+    : [];
   return (
     <section
       className={cn("rounded border border-border bg-surface p-6", className)}
@@ -26,21 +35,19 @@ export function AssessmentLocked({ caseId, className }: { caseId: string; classN
         </span>
         <div className="min-w-0 space-y-3">
           <div>
-            <h2 className="text-[14px] font-medium text-foreground">
-              {t("assessment.lockedTitle")}
-            </h2>
+            <h2 className="text-[14px] font-medium text-foreground">{word("lockedTitle")}</h2>
             <p className="mt-1 max-w-prose text-[12.5px] text-muted-foreground">
-              {t("assessment.lockedBody")}
+              {word("lockedBody")}
             </p>
           </div>
-          {gate && <ConditionList conditions={gateConditions(gate)} />}
+          {gate && <ConditionList conditions={conditions} />}
           <Link
             to="/appraisals/$caseId/completeness"
             params={{ caseId }}
             className="inline-flex items-center rounded border border-border px-3 py-1.5 text-[12.5px] font-medium text-foreground hover:bg-surface-muted"
             data-testid="assessment-locked-action"
           >
-            {t("assessment.lockedAction")}
+            {word("lockedAction")}
           </Link>
         </div>
       </div>

@@ -4344,7 +4344,15 @@ export interface components {
        * @enum {string}
        */
       area:
-        "identity" | "authority" | "turnover" | "tax" | "financials" | "accounts" | "obligations";
+        | "identity"
+        | "authority"
+        | "turnover"
+        | "tax"
+        | "financials"
+        | "accounts"
+        | "obligations"
+        | "income"
+        | "property";
       /** Blocking */
       blocking: boolean;
       /** Case Id */
@@ -7582,7 +7590,15 @@ export interface components {
        * @enum {string}
        */
       area:
-        "identity" | "authority" | "turnover" | "tax" | "financials" | "accounts" | "obligations";
+        | "identity"
+        | "authority"
+        | "turnover"
+        | "tax"
+        | "financials"
+        | "accounts"
+        | "obligations"
+        | "income"
+        | "property";
       /** Blocking Open */
       blocking_open: number;
       /** Discrepancies */

@@ -33,11 +33,11 @@ test("TC-L12: a LAP case shows only its own tabs", async ({ page }) => {
     "Extracted data",
     "Identity",
     "Document readiness",
+    "Cross-verification",
   ]);
-  for (const hidden of ["cross_verification", "policy", "outputs"]) {
+  for (const hidden of ["policy", "outputs"]) {
     await expect(page.getByTestId(`stage-${hidden}`)).toHaveCount(0);
   }
-  await expect(page.getByTestId("step-group-assessment")).toHaveCount(0);
   await expect(page.getByTestId("step-group-memo")).toHaveCount(0);
 });
 
@@ -45,14 +45,21 @@ test("TC-L12: the progress lists no step of a hidden tab", async ({ page }) => {
   await open(page);
   const rows = page.getByTestId("case-progress-row");
   const keys = await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-row")));
-  expect(keys.every((k) => ["completeness", "documents", "extraction"].includes(k ?? ""))).toBe(
-    true,
-  );
-  await expect(page.getByTestId("case-progress")).not.toContainText("Cross-verification");
+  expect(
+    keys.every((k) =>
+      [
+        "completeness",
+        "documents",
+        "extraction",
+        "crossVerification",
+        "cross_verification",
+      ].includes(k ?? ""),
+    ),
+  ).toBe(true);
   await expect(page.getByTestId("case-progress")).not.toContainText("Outputs");
 });
 
-for (const path of ["cross-verification", "policy", "outputs", "rating", "submission"]) {
+for (const path of ["policy", "outputs", "rating", "submission"]) {
   test(`TC-L12: opening ${path} on a LAP case says the step is not used`, async ({ page }) => {
     await open(page, `/${path}`);
     const notUsed = page.getByTestId("tab-not-used");
@@ -65,7 +72,7 @@ for (const path of ["cross-verification", "policy", "outputs", "rating", "submis
 }
 
 test("TC-L12: a LAP case's last step has no next step to send the person to", async ({ page }) => {
-  await open(page, "/completeness");
+  await open(page, "/cross-verification");
   await expect(page.getByTestId("next-step")).toBeVisible();
   await expect(page.getByTestId("next-step-link")).toHaveCount(0);
 });

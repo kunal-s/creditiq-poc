@@ -18,7 +18,8 @@ from tests.conftest import RM, make_case, sign_in
 from tests.test_lap_checklist import PAN_A, PAN_B, applicant, body, create
 from tests.triangulation import add_doc
 
-LAP_RULES: set[str] = set()  # every cross-check compares one borrowing entity: none runs on LAP
+# A loan against property case runs its own checks (engine/lap/crosschecks.py), none of business banking's.
+LAP_RULES = {f"LX-{n:02d}" for n in range(1, 11)}
 IDENTIFIER_RULES = {"ID-01", "ID-02", "ID-05"}
 BBG_ONLY = {"BA-01", "BA-02", "TO-03"}
 LOGIN_ONLY = {"lap_title_deed", "lap_property_tax", "lap_application_form"}
@@ -88,7 +89,7 @@ def test_a_lap_case_runs_none_of_the_business_banking_rules(client: TestClient, 
         ran = {r["rule_id"] for r in conn.execute("SELECT rule_id FROM findings WHERE case_id = ?", (case_id,))}
     finally:
         conn.close()
-    assert ran == LAP_RULES
+    assert ran <= LAP_RULES and not ran & (BBG_ONLY | IDENTIFIER_RULES)
 
 
 def test_no_business_banking_clarification_is_asked_of_a_lap_case(client: TestClient, published_data_root: Path):

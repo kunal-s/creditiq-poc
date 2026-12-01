@@ -5,6 +5,7 @@ import {
   areaHeadingId,
   areaSectionId,
   comparedItems,
+  useAreaPurpose,
   withOutcome,
 } from "@/domain/crossVerification";
 import { cn } from "@/lib/utils";
@@ -70,6 +71,7 @@ export function AreaSection({
 }) {
   const status = AREA_STATUS[area.status];
   const Icon = status.icon;
+  const purposeOf = useAreaPurpose(caseId);
   const figures = FIGURE_AREAS.includes(area.area);
   const compared = figures ? comparedItems(items) : [];
   const chosen =
@@ -102,7 +104,7 @@ export function AreaSection({
             </span>
           </h2>
           <p className="mt-0.5 break-words text-[12px] text-muted-foreground">
-            {t(`crossVerification.area.${area.area}.purpose`)}
+            {purposeOf(area.area)}
           </p>
         </div>
         <p

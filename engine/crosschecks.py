@@ -98,6 +98,7 @@ class Context:
     def __init__(self, root: Path, case: CaseDetail, facts: CaseFacts) -> None:
         from .completeness import applicable_items
 
+        self.root = root
         self.case = case
         self.facts = facts
         self.tolerances = {t.key: t for t in reader.load_tolerances(root).tolerances}
@@ -1331,13 +1332,20 @@ def evaluate(root: Path, case: CaseDetail, facts: CaseFacts) -> list[Finding]:
     ctx = Context(root, case, facts)
     out: list[Finding] = []
     for rule in ctx.rules:
-        evaluator = EVALUATORS.get(rule.variable)
+        evaluator = EVALUATORS.get(rule.variable) or _lap_evaluator(rule.variable)
         if evaluator is not None:
             found = evaluator(ctx, rule)
             for f in found:
                 xv_cards.enrich(ctx, rule, f)
             out.extend(found)
     return out
+
+
+def _lap_evaluator(variable: str) -> Callable[[Context, CrossCheckRule], list[Finding]] | None:
+    """A loan against property check (engine/lap/crosschecks.py), read when a rule names one."""
+    from .lap import crosschecks as lap_crosschecks
+
+    return lap_crosschecks.EVALUATORS.get(variable)
 
 
 CARD_FIELDS = {"ref", "finding_title", "compares", "policy_ref", "columns", "gaps", "gap_tolerance", "mismatch",

@@ -509,3 +509,152 @@ rules:
     explanation: "{items}"
     query: "Please confirm how the company's term borrowings are repaid, and from which account."
     pd_question: "{explanation} How are the company's term borrowings repaid, and from which account?"
+
+# Loan against property's own checks, kept apart from business banking's `rules`: each runs for each
+# applicant or property it concerns (rules_for('lap')).
+lap_rules:
+  # --- (docs/lap-functional-requirements.md L-17 to L-22; engine/lap/crosschecks.py).
+  # Each check runs for each applicant or property it concerns, on the documents matched to that applicant
+  # (by PAN, then Aadhaar last four digits, then name). A check whose documents are not read for values
+  # reports that it could not run. Provisional until RBL supplies its own LAP checks.
+  - id: LX-01
+    title: Applicant's PAN agrees across their documents
+    finding_title: Applicant's PAN differs between documents
+    area: identity
+    products: [lap]
+    variable: lap_applicant_pan
+    sources: [pan_card, identity_proof, income_tax_return, itr_acknowledgement, consumer_bureau_report]
+    comparison: exact
+    severity: serious
+    blocking: false
+    explanation: "{files} show the PAN {found} for {name}; the application form gives {declared}."
+    query: "Please confirm {name}'s PAN: {files} show {found}, the application gives {declared}."
+    pd_question: "{explanation} Which is {name}'s PAN, and why does another document show a different one?"
+
+  - id: LX-02
+    title: Applicant's name agrees across their documents
+    finding_title: Applicant's name differs between documents
+    area: identity
+    products: [lap]
+    variable: lap_applicant_name
+    sources: [pan_card, identity_proof, income_tax_return, itr_acknowledgement, bank_statement, consumer_bureau_report]
+    comparison: exact
+    tolerance: name_match
+    severity: moderate
+    blocking: false
+    explanation: "{files} name {name} as {found}."
+    query: "Please confirm {name}'s name as on their KYC; {files} show {found}."
+    pd_question: "{explanation} Is this the same person, and which spelling is on the KYC?"
+
+  - id: LX-03
+    title: Aadhaar digits agree with the application
+    finding_title: Aadhaar digits differ from the application
+    area: identity
+    products: [lap]
+    variable: lap_applicant_aadhaar
+    sources: [identity_proof]
+    comparison: exact
+    severity: serious
+    blocking: false
+    explanation: "{files} show Aadhaar ending {found} for {name}; the application form gives {declared}."
+    query: "Please provide {name}'s masked Aadhaar again: {files} show digits ending {found}, the application gives {declared}."
+    pd_question: "{explanation} Which Aadhaar is {name}'s?"
+
+  - id: LX-04
+    title: Every document belongs to someone on the application
+    finding_title: Documents of someone not on the application
+    area: identity
+    products: [lap]
+    variable: lap_files_named_others
+    sources: [pan_card, identity_proof, director_kyc]
+    comparison: presence
+    severity: moderate
+    blocking: false
+    explanation: "Documents that name someone who is not on this application: {files}."
+    query: "Please confirm whose documents these are and how they relate to the application: {files}."
+    pd_question: "{explanation} Whose documents are these, and should that person join the application?"
+
+  - id: LX-05
+    title: Declared income against the income tax return
+    finding_title: Declared income not supported by the income tax return
+    area: income
+    products: [lap]
+    variable: lap_itr_income
+    sources: [income_tax_return, itr_acknowledgement]
+    comparison: tolerance
+    tolerance: lap_declared_income_variance
+    severity: serious
+    blocking: false
+    explanation: "{name} declared {declared} a year; the return for {year} shows {found} ({variance} apart, above {tolerance})."
+    query: "Please explain the difference between {name}'s declared income ({declared} a year) and the income in the return for {year} ({found})."
+    pd_question: "{explanation} What explains the difference, and what other income is there?"
+
+  - id: LX-06
+    title: Salary credits against salary slips
+    finding_title: Salary credits do not match the salary slips
+    area: income
+    products: [lap]
+    variable: lap_salary_vs_bank
+    sources: [salary_slip, bank_statement]
+    comparison: tolerance
+    tolerance: emi_amount_match
+    severity: serious
+    blocking: false
+    explanation: "The net salary on the slips does not match the salary credited in the bank."
+    query: "Please explain the difference between the net salary on the slips and the salary credited in the bank."
+
+  - id: LX-07
+    title: Bank statements are in an applicant's name
+    finding_title: Bank statement of someone not on the application
+    area: accounts
+    products: [lap]
+    variable: lap_bank_holders
+    sources: [bank_statement]
+    comparison: presence
+    tolerance: name_match
+    severity: moderate
+    blocking: false
+    explanation: "{files} are in the name of {holders}, who is not on this application."
+    query: "Please confirm whose account this is: {files} are in the name of {holders}."
+    pd_question: "{explanation} Whose account is this, and how is it connected to the applicants?"
+
+  - id: LX-08
+    title: Declared instalments against the credit bureau
+    finding_title: Declared instalments differ from the bureau
+    area: obligations
+    products: [lap]
+    variable: lap_bureau_obligations
+    sources: [consumer_bureau_report]
+    comparison: tolerance
+    tolerance: emi_amount_match
+    severity: serious
+    blocking: false
+    explanation: "The instalments on the bureau report differ from the instalments declared."
+    query: "Please confirm every running loan and its instalment."
+
+  - id: LX-09
+    title: Owners on the sale deed are on the application
+    finding_title: Property owner on the sale deed not on the application
+    area: property
+    products: [lap]
+    variable: lap_deed_owners
+    sources: [property_title]
+    comparison: set_contains
+    tolerance: name_match
+    severity: serious
+    blocking: false
+    explanation: "The sale deed names an owner who is not on this application."
+    query: "Please add every owner on the sale deed to the application, or explain why not."
+
+  - id: LX-10
+    title: Property address agrees across the sale deed, tax receipt and application
+    finding_title: Property address differs between documents
+    area: property
+    products: [lap]
+    variable: lap_property_address
+    sources: [property_title, property_completion]
+    comparison: exact
+    severity: moderate
+    blocking: false
+    explanation: "The property's address differs between the sale deed, the tax receipt and the application."
+    query: "Please confirm the property's full address as registered."

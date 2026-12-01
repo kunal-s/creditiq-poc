@@ -237,7 +237,7 @@ export const LAP_PRODUCT: ProductMeta = {
   minimum: ["applicants", "customer_type", "amount_inr", "tenure_months", "properties"],
   // Created from its own form (config/app.yaml `form: lap`), with its own case tabs.
   form: "lap",
-  tabs: ["overview", "identity", "documents", "extraction", "completeness"],
+  tabs: ["overview", "identity", "documents", "extraction", "completeness", "crossVerification"],
 };
 
 /** config/intake.yaml option_lists. */

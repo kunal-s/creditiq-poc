@@ -522,15 +522,18 @@ crossVerification:
     identity:
       title: Identity consistency
       purpose: Whether PAN, GSTIN, CIN, name and directors agree across every document.
+      purposeLap: Whether each applicant's PAN, name and Aadhaar agree across their documents and the application.
     turnover:
       title: Turnover
       purpose: Whether audited, GST, banked and declared turnover agree within tolerance.
     accounts:
       title: Bank accounts
       purpose: Whether every declared account has a statement, and every account on file was declared.
+      purposeLap: Whether every bank statement on file belongs to an applicant.
     obligations:
       title: Existing obligations
       purpose: Whether declared facilities agree with sanction letters, the bureau and the bank.
+      purposeLap: Whether each applicant's declared instalments agree with the credit bureau.
     authority:
       title: Borrowing authority
       purpose: Whether the board resolution covers the borrowing, from this bank, by its directors.
@@ -540,6 +543,13 @@ crossVerification:
     financials:
       title: Financial statements
       purpose: Whether each year's statements agree with the previous audit and the bank balances.
+    # A loan against property case's own areas, and its wording of the shared ones (purposeLap).
+    income:
+      title: Income
+      purpose: Whether each applicant's declared income is supported by their returns and salary credits.
+    property:
+      title: Property
+      purpose: Whether the owners and the address of each property agree across its documents and the application.
   overview:
     label: The areas checked
   status:
@@ -3004,7 +3014,7 @@ checklist:
   emptyDescription: The checklist is derived once the application's constitution and facilities are known.
   # Loan against property: the line under the title, each requirement's bank stage (a small chip
   # beside its name) and the folded list of requirements that do not apply, each with its reason.
-  derivedFromLap: "{n} requirements derived from each applicant's profile, the case type and the properties. Blocking requirements at login stop credit review; later stages are listed for tracking."
+  derivedFromLap: "{n} documents required for the applicants, the properties and the case. Blocking documents must be received before credit review."
   stage:
     login: Login
     pre_sanction: Pre-sanction
@@ -3175,6 +3185,9 @@ assessment:
     gateTitleBlocked: Not ready for credit review yet
     gateIntro: The case goes to credit review once its login requirements are met.
     conditionsHelp: "The case can go to credit review once all three are met: the weighted score of the login requirements reaches the review gate, no blocking login requirement is open, and every file has been read."
+    lockedTitle: Opens once the case is sent to credit review
+    lockedBody: Finish the documents on the Document readiness step, then send the case to credit review.
+    lockedAction: Go to Document readiness
     anyway:
       open: Send to credit review anyway
       title: Send to credit review with conditions not met

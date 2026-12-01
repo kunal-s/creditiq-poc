@@ -28,8 +28,8 @@ test("TC-L15: the checklist is grouped by applicant, then property, then the cas
   // In the engine's order, with no section weight: the groups are people and properties.
   expect(headings).toEqual(LAP_GROUPS);
   await expect(page.getByTestId("checklist")).toContainText(
-    "11 requirements derived from each applicant's profile, the case type and the properties. " +
-      "Blocking requirements at login stop credit review; later stages are listed for tracking.",
+    "11 documents required for the applicants, the properties and the case. " +
+      "Blocking documents must be received before credit review.",
   );
   await expect(
     page.getByText(
@@ -41,19 +41,20 @@ test("TC-L15: the checklist is grouped by applicant, then property, then the cas
   await expect(nisha.getByTestId("checklist-item").first()).toContainText("PAN card or Form 60");
 });
 
-test("TC-L16: each requirement shows the stage it is needed by", async ({ page }) => {
+test("TC-L16: a requirement needed after login shows its stage; a login one needs no label", async ({
+  page,
+}) => {
   await openReadiness(page);
-  await expect(item(page, "lap_itr:a1").getByTestId("item-stage")).toHaveText("Login");
+  await expect(item(page, "lap_itr:a1").getByTestId("item-stage")).toHaveCount(0);
   await expect(item(page, "lap_provisional_financials:a1").getByTestId("item-stage")).toHaveText(
     "Pre-sanction",
   );
   await expect(item(page, "lap_society_noc:p1").getByTestId("item-stage")).toHaveText(
     "Pre-disbursal",
   );
-  await expect(item(page, "lap_itr:a1").getByTestId("item-stage")).toHaveAttribute(
-    "data-stage",
-    "login",
-  );
+  await expect(
+    item(page, "lap_provisional_financials:a1").getByTestId("item-stage"),
+  ).toHaveAttribute("data-stage", "pre_sanction");
 });
 
 test("TC-L17: an applicant's requirement names them and says what to ask for", async ({ page }) => {
@@ -131,6 +132,8 @@ test.describe("at phone width", () => {
     await openReadiness(page);
     await page.getByTestId("not-applicable").locator("summary").click();
     expect(await scrollsSideways(page)).toBe(false);
-    await expect(item(page, "lap_itr:a1").getByTestId("item-stage")).toBeVisible();
+    await expect(
+      item(page, "lap_provisional_financials:a1").getByTestId("item-stage"),
+    ).toBeVisible();
   });
 });

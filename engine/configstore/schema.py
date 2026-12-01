@@ -695,10 +695,22 @@ CrossCheckVariable = Literal[
     "facilities_reconcile",
     "emis_to_declared_lenders",
     "borrowings_serviced",
+    # Loan against property (engine/lap/crosschecks.py): each applicant's and each property's own checks.
+    "lap_applicant_pan",
+    "lap_applicant_name",
+    "lap_applicant_aadhaar",
+    "lap_files_named_others",
+    "lap_itr_income",
+    "lap_bank_holders",
+    "lap_salary_vs_bank",
+    "lap_bureau_obligations",
+    "lap_deed_owners",
+    "lap_property_address",
 ]
 
 # Where a rule's outcome is shown and reported (the Cross-verification tab, the CAM).
-CheckArea = Literal["identity", "authority", "turnover", "tax", "financials", "accounts", "obligations"]
+CheckArea = Literal["identity", "authority", "turnover", "tax", "financials", "accounts", "obligations", "income",
+                    "property"]
 
 
 class CrossCheckRule(BaseModel):
@@ -741,6 +753,9 @@ class CrossChecksSection(BaseModel):
     """config/crosschecks.yaml (F-19)."""
 
     rules: list[CrossCheckRule]
+    lap_rules: list[CrossCheckRule] = Field(default_factory=list)
+    """Loan against property's own checks (engine/lap/crosschecks.py), apart from business banking's `rules`
+    so that list reads as it always did; rules_for('lap') returns them."""
     pd_incomplete: str = "{title}: {explanation}"
     """The personal-discussion question for a check left incomplete (F-24.1); may use {title},
     {explanation} and {request} (what would complete the check)."""
@@ -756,8 +771,11 @@ class CrossChecksSection(BaseModel):
 
     def rules_for(self, product: str | None) -> list[CrossCheckRule]:
         """The enabled rules that run for a case of this product, in their configured order. A case
-        with no product is one made before products existed: business banking's, so every rule runs."""
-        return [r for r in self.enabled_rules if r.products is None or product is None or product in r.products]
+        with no product is one made before products existed: business banking's, so it runs business
+        banking's rules (those for every product and those naming bbg), never another product's."""
+        product = product or "bbg"
+        every = [*self.enabled_rules, *(r for r in self.lap_rules if r.enabled)]
+        return [r for r in every if r.products is None or product in r.products]
 
 
 CamKind = Literal[
@@ -1276,10 +1294,10 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
     checks = sections["crosschecks"]
     assert isinstance(tolerances, TolerancesSection) and isinstance(checks, CrossChecksSection)
     tolerance_keys = {tol.key for tol in tolerances.tolerances}
-    rule_ids = [rule.id for rule in checks.rules]
+    rule_ids = [rule.id for rule in [*checks.rules, *checks.lap_rules]]
     if len(rule_ids) != len(set(rule_ids)):
         problems.append("crosschecks: duplicate rule ids")
-    for rule in checks.rules:
+    for rule in [*checks.rules, *checks.lap_rules]:
         if not (rule.finding_title or "").strip():
             problems.append(f"crosschecks.{rule.id}: needs a finding_title")
         if rule.tolerance and rule.tolerance not in tolerance_keys:

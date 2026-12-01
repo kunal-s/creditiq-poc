@@ -82,7 +82,9 @@ Outcome = Literal["pass", "fail", "incomplete", "not_applicable"]
 Severity = Literal["serious", "moderate", "mild"]
 
 
-CheckArea = Literal["identity", "authority", "turnover", "tax", "financials", "accounts", "obligations"]
+CheckArea = Literal["identity", "authority", "turnover", "tax", "financials", "accounts", "obligations", "income",
+                    "property"]
+"""`income` and `property`: a loan against property case's areas (engine/lap/crosschecks.py)."""
 Provenance = Literal["declared", "borrower_supplied", "independent"]
 """Where a document comes from (config/document_types.yaml): declared by the RM or the
 borrower, supplied by the borrower, or obtained independently (bureau, partner reports)."""

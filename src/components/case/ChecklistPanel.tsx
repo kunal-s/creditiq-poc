@@ -17,9 +17,13 @@ import { t, tOr } from "@/config/terminology";
 import { useCase, useLabels } from "@/domain/cases";
 import { bySection, passes, sectionOrder, useTaxonomy, type Filter } from "@/domain/checklist";
 import { LAP_PRODUCT } from "@/domain/lap";
+
 import { StatusMark } from "./checklist/Readiness";
 import { cn } from "@/lib/utils";
 import { pageRange, useCaseDocuments, useDocumentTypes } from "@/domain/documents";
+
+// The first bank stage: a loan against property row names its stage only when it is later than this.
+const LOGIN_STAGE = "login";
 
 /** The list's own filters, in the words the readiness counts use. */
 const ITEM_FILTERS: Filter[] = ["all", "not_satisfied", "blocking", "satisfied"];
@@ -120,6 +124,7 @@ export function ChecklistPanel({
                       {...asConfigured(item, taxonomy.data)}
                       expanded={open === item.item_id}
                       onToggle={() => setOpen(open === item.item_id ? null : item.item_id)}
+                      lap={c?.product === LAP_PRODUCT}
                     />
                   ))}
                 </ul>
@@ -211,6 +216,7 @@ function Item({
   coverage,
   expanded,
   onToggle,
+  lap = false,
 }: {
   caseId: string;
   item: ChecklistItemState;
@@ -219,6 +225,9 @@ function Item({
   coverage: CoverageRule | null;
   expanded: boolean;
   onToggle: () => void;
+  /** A loan against property row: the status chip alone carries the status, a stage is shown only
+   * when it is later than login, and the basis is read in the details. */
+  lap?: boolean;
 }) {
   const viewer = useDocViewer();
   const types = useDocumentTypes();
@@ -239,11 +248,11 @@ function Item({
         ) : (
           <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         )}
-        <StatusMark status={item.status} className="mt-px" />
+        {!lap && <StatusMark status={item.status} className="mt-px" />}
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-[13px] font-medium text-foreground">{item.name}</span>
-            {item.stage && <StageChip stage={item.stage} />}
+            {item.stage && !(lap && item.stage === LOGIN_STAGE) && <StageChip stage={item.stage} />}
           </span>
           {item.deficiency && (
             <span
@@ -253,10 +262,12 @@ function Item({
               {item.deficiency}
             </span>
           )}
-          <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
-            {item.basis}
-            {linked.length > 0 && ` · ${t("checklist.documentsLinked", { n: linked.length })}`}
-          </span>
+          {!lap && (
+            <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
+              {item.basis}
+              {linked.length > 0 && ` · ${t("checklist.documentsLinked", { n: linked.length })}`}
+            </span>
+          )}
         </span>
         <ChecklistStatusChip status={item.status} />
       </button>
@@ -268,6 +279,11 @@ function Item({
             <p className="mt-0.5 max-w-3xl text-[12.5px] leading-relaxed text-foreground">
               {item.why}
             </p>
+            {lap && item.basis && (
+              <p className="mt-1 text-[11.5px] text-muted-foreground" data-testid="item-basis">
+                {item.basis}
+              </p>
+            )}
             {item.blocking && (
               <p className="mt-1 text-[11.5px] text-muted-foreground" data-testid="item-blocking">
                 {t("checklist.blockingNote")}

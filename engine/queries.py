@@ -106,7 +106,8 @@ def _build(conn: sqlite3.Connection, root: Path, case_id: str) -> tuple[list[dic
                     d.evidence)
 
     # Required fields no document received supplies (F-13.6), with what cannot be worked out without them.
-    if case.as_of:
+    # Business banking's list: a loan against property case has none yet.
+    if case.as_of and not lap:
         from datetime import date
 
         from . import pending
@@ -261,6 +262,8 @@ def _closed_as(case: sqlite3.Row | None, row: sqlite3.Row, checklist: dict[str, 
         return RESOLVED if owner is not None and checklist[owner] != "missing" else NO_LONGER_NEEDED
     if row["source_kind"] == "finding":
         return RESOLVED if ref.split(":")[0] in running else NO_LONGER_NEEDED
+    if row["source_kind"] == "required_field":
+        return NO_LONGER_NEEDED
     return RESOLVED
 
 

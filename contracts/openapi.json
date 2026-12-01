@@ -6730,7 +6730,9 @@
               "tax",
               "financials",
               "accounts",
-              "obligations"
+              "obligations",
+              "income",
+              "property"
             ],
             "title": "Area",
             "type": "string"
@@ -15696,7 +15698,9 @@
               "tax",
               "financials",
               "accounts",
-              "obligations"
+              "obligations",
+              "income",
+              "property"
             ],
             "title": "Area",
             "type": "string"

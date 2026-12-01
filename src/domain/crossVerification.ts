@@ -14,8 +14,9 @@ import type {
   XvHighlight,
   XvItem,
 } from "@/api/types";
-import { t } from "@/config/terminology";
-import { formatDate, formatInr } from "@/domain/cases";
+import { t, tOr } from "@/config/terminology";
+import { formatDate, formatInr, useCase } from "@/domain/cases";
+import { LAP_PRODUCT } from "@/domain/lap";
 
 // The cross-verification board (F-19; the Cross-checks tab). The engine decides every outcome,
 // measures every gap, groups the findings by area, ranks the discrepancies within each area,
@@ -312,4 +313,14 @@ export function comparedItems(items: XvItem[]): XvItem[] {
       i.finding.sides.filter((s) => s.value !== null && s.value !== undefined && s.value !== "")
         .length >= 2,
   );
+}
+
+/** An area's purpose line: a loan against property case's own wording where it has one
+ * (`purposeLap`), else the area's. */
+export function useAreaPurpose(caseId: string): (area: string) => string {
+  const lap = useCase(caseId).data?.product === LAP_PRODUCT;
+  return (area: string) => {
+    const own = t(`crossVerification.area.${area}.purpose`);
+    return lap ? tOr(`crossVerification.area.${area}.purposeLap`, own) : own;
+  };
 }

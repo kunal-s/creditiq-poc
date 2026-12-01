@@ -13,3 +13,4 @@ tolerances:
   - {key: comparatives_variance, label: Previous-year figures against the previous year's audited statements, value: 1, unit: "%", source: provisional}
   - {key: facility_amount_match, label: "Sanctioned amount of one facility between the declaration, sanction letters and the bureau", value: 5, unit: "%", source: provisional}
   - {key: balance_variance, label: Year-end bank balances above the audited cash and bank balance, value: 1, unit: "%", source: provisional}
+  - {key: lap_declared_income_variance, label: "Loan against property: declared income against the income tax return", value: 25, unit: "%", source: provisional}

@@ -373,8 +373,8 @@ class LapEvaluator(Evaluator):
         waiting = self.unattributed(item)
         if result.state.status != "waived" and not attributed and waiting:
             n = len(waiting)
-            names = ", ".join(d.label for d in waiting)
-            deficiency = f"{n} document{'s' if n != 1 else ''} not yet attributed to an applicant: {names}"
+            # The documents are listed as the item's evidence, not repeated in its sentence.
+            deficiency = f"{n} document{'s' if n != 1 else ''} not yet attributed to an applicant"
             state = result.state.model_copy(update={"status": "in_review", "deficiency": deficiency,
                                                     "document_ids": [d.id for d in waiting]})
             result = ItemResult(item, state, [], None)

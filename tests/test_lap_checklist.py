@@ -273,7 +273,7 @@ def test_a_document_matching_no_applicant_waits_for_a_person_and_counts_for_no_o
     found = items(checklist(client, headers, case_id))
     meera, anil = found["lap_form_16:a1"], found["lap_form_16:a2"]
     assert meera["status"] == "in_review" and meera["document_ids"] == [stray]
-    assert meera["deficiency"].startswith("1 document not yet attributed to an applicant: ")
+    assert meera["deficiency"] == "1 document not yet attributed to an applicant"
     assert anil["status"] == "satisfied" and stray not in anil["document_ids"]
 
 
@@ -302,7 +302,7 @@ def test_a_bank_statement_matching_no_one_is_not_assumed_to_be_either_applicants
     for item_id in ("lap_business_bank_statements:a1", "lap_salary_account_statements:a2"):
         assert found[item_id]["status"] == "in_review", item_id
         assert found[item_id]["document_ids"] == [stray]
-        assert found[item_id]["deficiency"].startswith("1 document not yet attributed to an applicant: ")
+        assert found[item_id]["deficiency"] == "1 document not yet attributed to an applicant"
 
 
 def test_any_one_of_the_documents_an_item_names_satisfies_it(client: TestClient, published_data_root: Path):
@@ -560,4 +560,4 @@ def test_a_document_naming_someone_who_is_not_an_applicant_never_counts_for_one(
     found = items(checklist(client, headers, case_id))
     for item in ("lap_pan_individual:a1", "lap_identity_proof:a1"):
         assert found[item]["status"] == "in_review", "waits for a person; never satisfied by another's document"
-        assert found[item]["deficiency"].startswith("1 document not yet attributed to an applicant: ")
+        assert found[item]["deficiency"] == "1 document not yet attributed to an applicant"

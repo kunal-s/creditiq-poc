@@ -265,7 +265,7 @@ lap:
   items:
     # --- The case ---
     - id: lap_application_form
-      name: Loan application form, signed, with declarations and photographs
+      name: Loan application form
       section: Application
       scope: case
       stage: login
@@ -273,13 +273,13 @@ lap:
       blocking: true
       weight: 3
       why: The customer's own request for the loan, with the declarations, the consent to verify the details given and a photograph of each applicant.
-      basis: "RBL LAP document categories: Application documents."
+      basis: RBL credit policy, application.
       request: Loan application form signed by every applicant, with the declarations, the consent and a photograph of each applicant
       source: provisional
 
     # Balance transfer: the loan taken over from another lender.
     - id: lap_bt_sanction_letter
-      name: Sanction letter of the loan being transferred
+      name: Sanction letter of the existing loan
       section: "Balance transfer"
       scope: case
       applies_to: {case_types: [balance_transfer, bt_top_up]}
@@ -288,12 +288,12 @@ lap:
       blocking: true
       weight: 3
       why: The amount, rate and terms of the loan to be taken over.
-      basis: "RBL LAP document categories: Bureau and loan documents."
+      basis: RBL credit policy, balance transfer.
       request: Sanction letter of the loan to be transferred, issued by the existing lender
       source: provisional
 
     - id: lap_bt_loan_statement
-      name: Loan account statement of the loan being transferred, latest twelve months
+      name: Existing loan account statement, last twelve months
       section: "Balance transfer"
       scope: case
       applies_to: {case_types: [balance_transfer, bt_top_up]}
@@ -302,12 +302,12 @@ lap:
       blocking: true
       weight: 4
       why: What is outstanding on the loan to be taken over and how it has been repaid.
-      basis: "RBL LAP document categories: Bureau and loan documents."
+      basis: RBL credit policy, balance transfer.
       request: Statement of account of the loan to be transferred for the latest twelve months
       source: provisional
 
     - id: lap_bt_repayment_schedule
-      name: Repayment schedule of the loan being transferred
+      name: Repayment schedule of the existing loan
       section: "Balance transfer"
       scope: case
       applies_to: {case_types: [balance_transfer, bt_top_up]}
@@ -316,12 +316,12 @@ lap:
       blocking: false
       weight: 1
       why: The instalments still to be paid on the loan to be taken over.
-      basis: "RBL LAP document categories: Bureau and loan documents."
+      basis: RBL credit policy, balance transfer.
       request: Repayment schedule of the loan to be transferred
       source: provisional
 
     - id: lap_bt_foreclosure_letter
-      name: Foreclosure letter from the existing lender
+      name: Foreclosure letter
       section: "Balance transfer"
       scope: case
       applies_to: {case_types: [balance_transfer, bt_top_up]}
@@ -330,12 +330,12 @@ lap:
       blocking: false
       weight: 2
       why: The amount that closes the loan taken over, which the disbursement pays.
-      basis: "RBL LAP document categories: Bureau and loan documents."
+      basis: RBL credit policy, balance transfer.
       request: Foreclosure letter from the existing lender, stating the amount payable to close the loan
       source: provisional
 
     - id: lap_bt_document_list
-      name: List of property documents held by the existing lender
+      name: List of documents held by the existing lender
       section: "Balance transfer"
       scope: case
       applies_to: {case_types: [balance_transfer, bt_top_up]}
@@ -344,7 +344,7 @@ lap:
       blocking: false
       weight: 1
       why: The title documents the existing lender returns when the loan is closed.
-      basis: "RBL LAP document categories: Bureau and loan documents."
+      basis: RBL credit policy, balance transfer.
       request: List of the property documents held by the existing lender
       source: provisional
 
@@ -359,12 +359,12 @@ lap:
       blocking: true
       weight: 3
       why: The tax identifier every other document is checked against, or the declaration of a person who has none.
-      basis: "RBL LAP document categories: KYC and identity documents."
+      basis: RBL KYC policy.
       request: PAN card of {applicant}, or Form 60 where there is no PAN
       source: provisional
 
     - id: lap_identity_proof
-      name: Identity proof (Aadhaar with the first eight digits masked, passport, voter ID or driving licence)
+      name: Identity proof
       section: KYC
       scope: applicant
       applies_to: {profiles: [salaried, sep, senp, non_earning]}
@@ -373,12 +373,12 @@ lap:
       blocking: true
       weight: 3
       why: An officially valid document establishing who the person is.
-      basis: "RBL LAP document categories: KYC and identity documents."
+      basis: RBL KYC policy.
       request: Identity proof of {applicant} (Aadhaar with the first eight digits masked, passport, voter ID or driving licence)
       source: provisional
 
     - id: lap_signature_proof
-      name: Signature verification (cancelled cheque or banker's verification)
+      name: Signature verification
       section: KYC
       scope: applicant
       applies_to: {profiles: [salaried, sep, senp, non_earning], roles: [applicant, co_applicant, guarantor]}
@@ -387,12 +387,12 @@ lap:
       blocking: false
       weight: 1
       why: The specimen against which the signatures on the loan documents are checked.
-      basis: "RBL LAP document categories: KYC and identity documents."
+      basis: RBL KYC policy.
       request: Cancelled cheque or banker's signature verification of {applicant}
       source: provisional
 
     - id: lap_address_proof
-      name: Current address proof
+      name: Address proof
       section: "Address and residence"
       scope: applicant
       applies_to: {profiles: [salaried, sep, senp, non_earning]}
@@ -401,13 +401,13 @@ lap:
       blocking: true
       weight: 3
       why: Where the person lives now, for contact, verification and recovery.
-      basis: "RBL LAP document categories: Address and residence documents."
+      basis: RBL KYC policy.
       request: Current address proof of {applicant} (electricity or gas bill, Aadhaar, passport or registered rent agreement)
       source: provisional
 
     # --- Each applicant: a business or entity ---
     - id: lap_pan_entity
-      name: PAN card of the entity
+      name: Entity PAN
       section: KYC
       scope: applicant
       applies_to: {profiles: [non_individual]}
@@ -416,12 +416,12 @@ lap:
       blocking: true
       weight: 3
       why: The entity's tax identifier, checked against every return and statement it files.
-      basis: "RBL LAP document categories: KYC and identity documents."
+      basis: RBL KYC policy.
       request: PAN card of {applicant}
       source: provisional
 
     - id: lap_constitution_documents
-      name: Constitution documents (certificate of incorporation with MOA and AOA, or partnership or LLP deed with registration)
+      name: Constitution documents
       section: "Business and constitution"
       scope: applicant
       applies_to: {profiles: [non_individual]}
@@ -430,12 +430,12 @@ lap:
       blocking: true
       weight: 4
       why: Establishes the entity's legal existence and its powers to borrow and to mortgage.
-      basis: "RBL LAP document categories: Business and constitution documents."
+      basis: Companies Act, Partnership Act or LLP Act constitution requirement.
       request: Constitution documents of {applicant} (certificate of incorporation with the memorandum and articles of association, or the partnership or LLP deed with its registration)
       source: provisional
 
     - id: lap_authorised_signatory
-      name: Board resolution or letter of authority for the authorised signatory
+      name: Board resolution or letter of authority
       section: "Business and constitution"
       scope: applicant
       applies_to: {profiles: [non_individual]}
@@ -444,12 +444,12 @@ lap:
       blocking: true
       weight: 3
       why: Who may borrow, mortgage and sign for the entity, and on what authority.
-      basis: "RBL LAP document categories: Business and constitution documents."
+      basis: Companies Act, delegation of powers.
       request: Board resolution or letter of authority of {applicant} naming the persons who may borrow and sign
       source: provisional
 
     - id: lap_entity_people
-      name: List of directors, partners or shareholders, with shareholding
+      name: List of directors, partners or shareholders
       section: "Business and constitution"
       scope: applicant
       applies_to: {profiles: [non_individual]}
@@ -458,12 +458,12 @@ lap:
       blocking: false
       weight: 1
       why: The people who own and run the entity.
-      basis: "RBL LAP document categories: Business and constitution documents."
+      basis: RBL KYC policy, beneficial ownership.
       request: List of the directors, partners or shareholders of {applicant}, with their shareholding
       source: provisional
 
     - id: lap_business_proof
-      name: Business registration (GST registration, Udyam or Shop and Establishment certificate)
+      name: Business registration
       section: "Business and constitution"
       scope: applicant
       applies_to: {profiles: [sep, senp]}
@@ -472,12 +472,12 @@ lap:
       blocking: false
       weight: 2
       why: Establishes that the business exists and how long it has run.
-      basis: "RBL LAP document categories: Business and constitution documents."
+      basis: RBL credit policy, business registration.
       request: Business registration of {applicant} (GST registration, Udyam or Shop and Establishment certificate)
       source: provisional
 
     - id: lap_professional_qualification
-      name: Professional qualification and registration certificate
+      name: Professional qualification and registration
       section: "Business and constitution"
       scope: applicant
       applies_to: {profiles: [sep]}
@@ -486,7 +486,7 @@ lap:
       blocking: false
       weight: 2
       why: The qualification and registration the professional's income rests on.
-      basis: "RBL LAP document categories: Professional or qualification documents."
+      basis: RBL credit policy, business registration.
       request: Professional qualification and registration certificate of {applicant}
       source: provisional
 
@@ -501,12 +501,12 @@ lap:
       blocking: true
       weight: 5
       why: The gross and net salary the loan is assessed on, and the deductions from it.
-      basis: "RBL LAP document categories: Financial documents."
+      basis: RBL credit policy, income assessment.
       request: Salary slips of {applicant} for the latest three months
       source: provisional
 
     - id: lap_form_16
-      name: Form 16, latest financial year
+      name: Form 16, latest year
       section: Income
       scope: applicant
       applies_to: {profiles: [salaried]}
@@ -515,12 +515,12 @@ lap:
       blocking: true
       weight: 4
       why: The employer's certificate of the salary paid and the tax deducted from it.
-      basis: "RBL LAP document categories: Financial documents."
+      basis: RBL credit policy, income assessment.
       request: Form 16 of {applicant} for the latest financial year
       source: provisional
 
     - id: lap_salary_certificate
-      name: Salary certificate from the employer
+      name: Salary certificate
       section: Income
       scope: applicant
       applies_to: {profiles: [salaried]}
@@ -529,12 +529,12 @@ lap:
       blocking: false
       weight: 2
       why: The employer's statement of the employment, the designation and the salary.
-      basis: "RBL LAP document categories: Financial documents."
+      basis: RBL credit policy, income assessment.
       request: Salary certificate of {applicant} from the employer
       source: provisional
 
     - id: lap_itr
-      name: Income tax returns with computation of income, latest two assessment years
+      name: Income Tax Return with computation, last two assessment years
       section: Income
       scope: applicant
       applies_to: {profiles: [sep, senp, non_individual]}
@@ -544,12 +544,12 @@ lap:
       blocking: true
       weight: 5
       why: Independent evidence of the income the loan is assessed on and the tax paid on it.
-      basis: "RBL LAP document categories: Financial documents."
+      basis: RBL credit policy, income assessment.
       request: Income tax returns of {applicant} with computation of income
       source: provisional
 
     - id: lap_financials_latest
-      name: Financial statements with schedules and audit report, latest year
+      name: Financial statements, latest year
       section: Income
       scope: applicant
       applies_to: {profiles: [sep, senp, non_individual]}
@@ -559,12 +559,12 @@ lap:
       blocking: true
       weight: 5
       why: The business income the loan is assessed on.
-      basis: "RBL LAP document categories: Financial documents."
+      basis: RBL credit policy, income assessment.
       request: Balance sheet and profit and loss account of {applicant}, with the schedules and the audit report where audited,
       source: provisional
 
     - id: lap_financials_previous
-      name: Financial statements with schedules and audit report, second-latest year
+      name: Financial statements, second-latest year
       section: Income
       scope: applicant
       applies_to: {profiles: [sep, senp, non_individual]}
@@ -574,7 +574,7 @@ lap:
       blocking: true
       weight: 4
       why: The trend behind the latest year's income.
-      basis: "RBL LAP document categories: Financial documents."
+      basis: RBL credit policy, income assessment.
       request: Balance sheet and profit and loss account of {applicant}, with the schedules and the audit report where audited,
       source: provisional
 
@@ -588,12 +588,12 @@ lap:
       blocking: false
       weight: 1
       why: The current year's income, before the books are closed.
-      basis: "RBL LAP document categories: Financial documents."
+      basis: RBL credit policy, income assessment.
       request: Provisional financial statements of {applicant} for the current year
       source: provisional
 
     - id: lap_gst_returns
-      name: GST returns (GSTR-3B), latest twelve months
+      name: GST returns (GSTR-3B), last twelve months
       section: Income
       scope: applicant
       applies_to: {profiles: [sep, senp, non_individual], has: [gstin]}
@@ -603,12 +603,12 @@ lap:
       blocking: true
       weight: 4
       why: Independent evidence of turnover, compared with the books and the bank credits.
-      basis: "RBL LAP document categories: Financial documents."
+      basis: RBL credit policy, income assessment.
       request: GST returns (GSTR-3B) of {applicant}
       source: provisional
 
     - id: lap_tds_certificates
-      name: TDS certificates (Form 16A or Form 26AS)
+      name: TDS certificates
       section: Income
       scope: applicant
       applies_to: {profiles: [sep]}
@@ -617,13 +617,13 @@ lap:
       blocking: false
       weight: 1
       why: The tax deducted from professional receipts, which corroborates them.
-      basis: "RBL LAP document categories: Financial documents."
+      basis: RBL credit policy, income assessment.
       request: TDS certificates (Form 16A) or Form 26AS of {applicant}
       source: provisional
 
     # --- Each applicant: banking ---
     - id: lap_salary_account_statements
-      name: Salary account bank statements, latest six months
+      name: Salary account statements, last six months
       section: Banking
       scope: applicant
       applies_to: {profiles: [salaried]}
@@ -633,12 +633,12 @@ lap:
       blocking: true
       weight: 5
       why: Independent evidence of the salary credited and of the account's conduct.
-      basis: "RBL LAP document categories: Banking documents."
+      basis: RBL credit policy, banking assessment.
       request: Salary account statements of {applicant}
       source: provisional
 
     - id: lap_business_bank_statements
-      name: Bank statements of all business accounts, latest twelve months
+      name: Business bank statements, last twelve months
       section: Banking
       scope: applicant
       applies_to: {profiles: [sep, senp, non_individual]}
@@ -648,13 +648,13 @@ lap:
       blocking: true
       weight: 5
       why: Independent evidence of the business's receipts and of the accounts' conduct.
-      basis: "RBL LAP document categories: Banking documents."
+      basis: RBL credit policy, banking assessment.
       request: Bank statements of {applicant}
       source: provisional
 
     # --- Each applicant: other income, as declared on the form ---
     - id: lap_rent_agreement
-      name: Registered rent agreement of the let-out property
+      name: Rent agreement
       section: "Other income"
       scope: applicant
       applies_to: {other_income: [rental]}
@@ -663,12 +663,12 @@ lap:
       blocking: false
       weight: 2
       why: The rent declared as income, and the terms it is received on.
-      basis: "RBL LAP document categories: Other income documents."
+      basis: RBL credit policy, other income.
       request: Registered rent agreement of each property let out by {applicant}
       source: provisional
 
     - id: lap_rent_credits
-      name: Bank statements showing the rent received, latest twelve months
+      name: Rent credit statements, last twelve months
       section: "Other income"
       scope: applicant
       applies_to: {other_income: [rental]}
@@ -677,12 +677,12 @@ lap:
       blocking: false
       weight: 1
       why: Independent evidence that the rent declared is received.
-      basis: "RBL LAP document categories: Other income documents."
+      basis: RBL credit policy, other income.
       request: Bank statements of {applicant} showing the rent received in the latest twelve months
       source: provisional
 
     - id: lap_agricultural_income
-      name: Land records and agricultural income proof
+      name: Agricultural income proof
       section: "Other income"
       scope: applicant
       applies_to: {other_income: [agricultural]}
@@ -691,12 +691,12 @@ lap:
       blocking: false
       weight: 1
       why: The agricultural income declared, and the land it comes from.
-      basis: "RBL LAP document categories: Other income documents."
+      basis: RBL credit policy, other income.
       request: Land records of {applicant} and proof of the agricultural income from them
       source: provisional
 
     - id: lap_commission_income
-      name: Commission statements with TDS certificates, latest twelve months
+      name: Commission statements, last twelve months
       section: "Other income"
       scope: applicant
       applies_to: {other_income: [commission]}
@@ -705,13 +705,13 @@ lap:
       blocking: false
       weight: 1
       why: The commission income declared, and the tax deducted from it.
-      basis: "RBL LAP document categories: Other income documents."
+      basis: RBL credit policy, other income.
       request: Commission statements of {applicant} for the latest twelve months, with the TDS certificates
       source: provisional
 
     # --- Each applicant: credit bureau ---
     - id: lap_consumer_bureau
-      name: Consumer credit bureau report
+      name: Consumer bureau report
       section: "Credit bureau"
       scope: applicant
       applies_to: {profiles: [salaried, sep, senp, non_earning], roles: [applicant, co_applicant, guarantor]}
@@ -720,12 +720,12 @@ lap:
       blocking: false
       weight: 2
       why: Independent record of the person's existing loans and repayment history.
-      basis: "RBL LAP document categories: Bureau and loan documents."
+      basis: RBL credit policy, credit bureau.
       request: Consumer credit bureau report of {applicant}
       source: provisional
 
     - id: lap_commercial_bureau
-      name: Commercial credit bureau report
+      name: Commercial bureau report
       section: "Credit bureau"
       scope: applicant
       applies_to: {profiles: [non_individual]}
@@ -734,13 +734,13 @@ lap:
       blocking: false
       weight: 2
       why: Independent record of the entity's existing borrowings and repayment history.
-      basis: "RBL LAP document categories: Bureau and loan documents."
+      basis: RBL credit policy, credit bureau.
       request: Commercial credit bureau report of {applicant}
       source: provisional
 
     # --- Each property offered as security ---
     - id: lap_title_deed
-      name: Title deed (registered sale or conveyance deed)
+      name: Title deed
       section: Property
       scope: property
       stage: login
@@ -748,12 +748,12 @@ lap:
       blocking: true
       weight: 5
       why: Establishes who owns the property offered as security.
-      basis: "RBL LAP document categories: Property and security documents."
+      basis: RBL credit policy, title and security.
       request: Registered sale or conveyance deed of {property}
       source: provisional
 
     - id: lap_title_chain
-      name: Previous title documents (chain of title)
+      name: Chain of title documents
       section: Property
       scope: property
       stage: pre_sanction
@@ -761,12 +761,12 @@ lap:
       blocking: false
       weight: 2
       why: How ownership passed to the present owner, for the title search.
-      basis: "RBL LAP document categories: Property and security documents."
+      basis: RBL credit policy, title and security.
       request: Previous title documents of {property}, establishing the chain of title
       source: provisional
 
     - id: lap_property_tax
-      name: Latest property tax receipt
+      name: Property tax receipt
       section: Property
       scope: property
       stage: login
@@ -774,7 +774,7 @@ lap:
       blocking: false
       weight: 2
       why: Evidence that the property is assessed and its taxes are paid.
-      basis: "RBL LAP document categories: Property and security documents."
+      basis: RBL credit policy, property documents.
       request: Latest property tax receipt of {property}
       source: provisional
 
@@ -787,7 +787,7 @@ lap:
       blocking: false
       weight: 2
       why: Establishes that the property is complete and fit to occupy.
-      basis: "RBL LAP document categories: Property and security documents."
+      basis: RBL credit policy, property documents.
       request: Occupancy or completion certificate of {property}
       source: provisional
 
@@ -800,7 +800,7 @@ lap:
       blocking: false
       weight: 2
       why: Establishes that the property is built as the authority approved.
-      basis: "RBL LAP document categories: Property and security documents."
+      basis: RBL credit policy, property documents.
       request: Approved building plan of {property}
       source: provisional
 
@@ -814,7 +814,7 @@ lap:
       blocking: false
       weight: 1
       why: The housing society's consent to the mortgage, and the owner's membership of it.
-      basis: "RBL LAP document categories: Property and security documents."
+      basis: RBL credit policy, property documents.
       request: No-objection certificate of the housing society and the share certificate for {property}
       source: provisional
 
@@ -829,6 +829,6 @@ lap:
       blocking: true
       weight: 3
       why: Every owner of a property offered as security is to be an applicant on the loan.
-      basis: "RBL LAP document categories: Property and security documents."
+      basis: RBL credit policy, property owners as co-applicants.
       request: "Joining form signed by {owner}, owner of {property}, to join the application as a co-applicant"
       source: provisional

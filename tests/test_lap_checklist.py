@@ -91,7 +91,7 @@ def test_a_salaried_applicant_is_asked_for_salary_documents_and_not_business_one
     assert skipped["lap_itr:a1"]["reason"] == "Anil Joshi is salaried"
     assert skipped["lap_itr:a1"]["group"] == "Anil Joshi · Applicant"
     slips = found["lap_salary_slips:a1"]
-    assert slips["name"] == "Salary slips, latest three months: Anil Joshi"
+    assert slips["name"] == "Salary slips, latest three months" and "Anil Joshi" in slips["request"]
     assert slips["request"] == "Salary slips of Anil Joshi for the latest three months"
     assert (slips["stage"], slips["blocking"], slips["status"]) == ("login", True, "missing")
     assert r["provisional"] is False
@@ -124,8 +124,8 @@ def test_a_self_employed_applicant_and_a_salaried_co_applicant_each_get_their_ow
     assert BUSINESS_SET | {"lap_gst_returns", "lap_business_proof"} <= of(found, "a1")
     assert not SALARIED_SET & of(found, "a1")
     assert SALARIED_SET <= of(found, "a2") and not BUSINESS_SET & of(found, "a2")
-    assert found["lap_itr:a1"]["name"].endswith(": Meera Joshi")
-    assert found["lap_form_16:a2"]["name"] == "Form 16, latest financial year: Anil Joshi"
+    assert "Meera Joshi" in found["lap_itr:a1"]["request"]
+    assert found["lap_form_16:a2"]["name"] == "Form 16, latest year" and "Anil Joshi" in found["lap_form_16:a2"]["request"]
 
 
 def test_gst_returns_are_asked_only_of_a_business_with_a_gstin(client: TestClient):
@@ -210,7 +210,7 @@ def test_two_properties_each_get_the_property_papers_and_only_a_flat_the_society
     found = items(r)
     assert of(found, "p1") == PROPERTY_ITEMS | {"lap_society_noc"}
     assert of(found, "p2") == PROPERTY_ITEMS
-    assert found["lap_title_deed:p2"]["name"] == "Title deed (registered sale or conveyance deed): Property 2, Nashik"
+    assert found["lap_title_deed:p2"]["name"] == "Title deed" and "Property 2 (Nashik" in found["lap_title_deed:p2"]["request"]
     assert found["lap_title_deed:p1"]["section"] == "Property 1 · Pune 411038"
     assert found["lap_title_deed:p1"]["request"] == "Registered sale or conveyance deed of Property 1 (Pune 411038)"
     assert absent(r)["lap_society_noc:p2"]["reason"] == "Property 2 is recorded as residential independent house"

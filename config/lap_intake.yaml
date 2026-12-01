@@ -178,9 +178,11 @@ checklist:
   applicant_heading: "{name} · {role}"
   property_heading: "{property} · {place}"
   case_heading: Case documents
-  # An item repeated for an applicant or a property.
-  applicant_item: "{item}: {name}"
-  property_item: "{item}: {property}, {place}"
+  # An item repeated for an applicant or a property: named as business banking names its items, since
+  # it is listed under the applicant's or the property's heading. An owner's item names the owner.
+  applicant_item: "{item}"
+  property_item: "{item}"
+  owner_item: "{item}: {name}"
   # The fields an item's `has` can test, as a reason names them.
   fields:
     gstin: GSTIN

@@ -600,11 +600,13 @@ test("TC-L14: a loan against property case offers its own document types to assi
   const dialog = page.getByTestId("decision-dialog");
   const published = await dialog
     .getByTestId("assign-type")
-    .locator("option:not(optgroup option)")
+    .locator('optgroup[label="Published types"] option')
     .count();
   expect(published).toBeGreaterThan(1);
-  const group = dialog.getByTestId("assign-type").locator("optgroup");
-  await expect(group).toHaveAttribute("label", "Loan against property documents");
+  const group = dialog
+    .getByTestId("assign-type")
+    .locator('optgroup[label="Loan against property documents"]');
+  await expect(group).toHaveCount(1);
   await expect(group.locator("option")).toHaveText(["Sale or conveyance deed", "Salary slip"]);
   await expect(dialog.getByTestId("assign-by-hand")).toHaveCount(0);
 
@@ -626,7 +628,9 @@ test("TC-L14: a business banking case offers exactly the published types", async
   await page.getByTestId("decide").click();
   const dialog = page.getByTestId("decision-dialog");
   await expect(dialog.getByTestId("assign-type")).toBeVisible();
-  await expect(dialog.getByTestId("assign-type").locator("optgroup")).toHaveCount(0);
+  await expect(
+    dialog.getByTestId("assign-type").locator('optgroup[label="Loan against property documents"]'),
+  ).toHaveCount(0);
   expect(api.calls.filter((c) => c.key.includes("/api/lap/document-types"))).toHaveLength(0);
 });
 
@@ -651,10 +655,11 @@ test("TC-L14: on the Files tab of a loan against property case, Other type offer
   await expect(file.getByTestId("unclassified")).toBeVisible();
   await file.getByTestId("assign-other").click();
   const dialog = page.getByTestId("decision-dialog");
-  await expect(dialog.getByTestId("assign-type").locator("optgroup option")).toHaveText([
-    "Sale or conveyance deed",
-    "Salary slip",
-  ]);
+  await expect(
+    dialog
+      .getByTestId("assign-type")
+      .locator('optgroup[label="Loan against property documents"] option'),
+  ).toHaveText(["Sale or conveyance deed", "Salary slip"]);
   await dialog.getByTestId("assign-type").selectOption("salary_slip");
   await dialog.getByTestId("record-decision").click();
   await expect(dialog).toHaveCount(0);

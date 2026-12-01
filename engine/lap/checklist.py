@@ -210,7 +210,7 @@ def _slug(name: str) -> str:
 def _for_owner(defn: LapItemDef, config: LapConfig, p: LapProperty, owner: str, group: str,
                gated: set[str]) -> Instance:
     where, own = place(p.values), property_name(config, p.seq)
-    name = config.checklist.applicant_item.format(item=defn.name, name=owner)
+    name = config.checklist.owner_item.format(item=defn.name, name=owner)
     request = defn.request.format(owner=owner, property=f"{own} ({where})" if where else own)
     item = _instance(defn, group, gated, item_id=f"{defn.id}:{p.key}:{_slug(owner)}", name=name, request=request)
     return Instance(defn, item, group, property=p, owner=owner)

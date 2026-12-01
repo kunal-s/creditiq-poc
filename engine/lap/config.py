@@ -59,6 +59,7 @@ WORDING_PLACEHOLDERS: dict[str, set[str]] = {
     "case_heading": set(),
     "applicant_item": {"item", "name"},
     "property_item": {"item", "property", "place"},
+    "owner_item": {"item", "name"},
 }
 REASON_PLACEHOLDERS: dict[str, set[str]] = {
     "case_types": CHOICE,
@@ -104,6 +105,8 @@ class ChecklistWording(BaseModel):
     case_heading: str
     applicant_item: str
     property_item: str
+    owner_item: str
+    """An owner's item names the owner: it sits under the property, not under a person."""
     fields: dict[str, str]
     """The label of each field an item's `has` may test."""
     not_applicable: NotApplicableWording

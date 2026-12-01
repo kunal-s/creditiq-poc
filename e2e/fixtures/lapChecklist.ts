@@ -106,7 +106,7 @@ const ITR_REQUEST =
 const ITEMS: ChecklistItemState[] = [
   req(
     "lap_pan_individual:a1",
-    "PAN card or Form 60: Nisha Kale",
+    "PAN card or Form 60",
     NISHA,
     "login",
     "satisfied",
@@ -115,15 +115,15 @@ const ITEMS: ChecklistItemState[] = [
   ),
   req(
     "lap_address_proof:a1",
-    "Current address proof: Nisha Kale",
+    "Address proof",
     NISHA,
     "login",
     "missing",
-    "Current address proof of Nisha Kale",
+    "Address proof of Nisha Kale",
   ),
   req(
     "lap_itr:a1",
-    "Income tax returns with computation of income, latest two assessment years: Nisha Kale",
+    "Income Tax Return with computation, last two assessment years",
     NISHA,
     "login",
     "missing",
@@ -132,7 +132,7 @@ const ITEMS: ChecklistItemState[] = [
   ),
   req(
     "lap_provisional_financials:a1",
-    "Provisional financial statements, current year: Nisha Kale",
+    "Provisional financial statements, current year",
     NISHA,
     "pre_sanction",
     "missing",
@@ -141,7 +141,7 @@ const ITEMS: ChecklistItemState[] = [
   ),
   req(
     "lap_business_bank_statements:a1",
-    "Bank statements of all business accounts, latest twelve months: Nisha Kale",
+    "Business bank statements, last twelve months",
     NISHA,
     "login",
     "in_review",
@@ -154,7 +154,7 @@ const ITEMS: ChecklistItemState[] = [
   ),
   req(
     "lap_salary_slips:a2",
-    "Salary slips, latest three months: Vikram Kale",
+    "Salary slips, latest three months",
     VIKRAM,
     "login",
     "missing",
@@ -163,7 +163,7 @@ const ITEMS: ChecklistItemState[] = [
   ),
   req(
     "lap_salary_certificate:a2",
-    "Salary certificate from the employer: Vikram Kale",
+    "Salary certificate",
     VIKRAM,
     "pre_sanction",
     "missing",
@@ -172,7 +172,7 @@ const ITEMS: ChecklistItemState[] = [
   ),
   req(
     "lap_title_deed:p1",
-    "Title deed (registered sale or conveyance deed): Property 1, Pune 411038",
+    "Title deed",
     PROPERTY,
     "login",
     "missing",
@@ -181,7 +181,7 @@ const ITEMS: ChecklistItemState[] = [
   ),
   req(
     "lap_society_noc:p1",
-    "Society NOC and share certificate: Property 1, Pune 411038",
+    "Society NOC and share certificate",
     PROPERTY,
     "pre_disbursal",
     "missing",
@@ -190,7 +190,7 @@ const ITEMS: ChecklistItemState[] = [
   ),
   req(
     "lap_application_form",
-    "Loan application form, signed, with declarations and photographs",
+    "Loan application form",
     CASE,
     "login",
     "missing",
@@ -198,11 +198,11 @@ const ITEMS: ChecklistItemState[] = [
   ),
   req(
     "lap_bt_foreclosure_letter",
-    "Foreclosure letter from the existing lender",
+    "Foreclosure letter",
     CASE,
     "pre_disbursal",
     "missing",
-    "Foreclosure letter from the existing lender, stating the amount payable to close the loan",
+    "Foreclosure letter, stating the amount payable to close the loan",
     { weight: 2 },
   ),
 ];
@@ -216,13 +216,13 @@ const NOT_APPLICABLE: NotApplicableItem[] = [
   },
   {
     item_id: "lap_gst_returns:a1",
-    name: "GST returns (GSTR-3B), latest twelve months",
+    name: "GST returns (GSTR-3B), last twelve months",
     group: NISHA,
     reason: "Nisha Kale has no GSTIN on the application",
   },
   {
     item_id: "lap_itr:a2",
-    name: "Income tax returns with computation of income, latest two assessment years",
+    name: "Income Tax Return with computation, last two assessment years",
     group: VIKRAM,
     reason: "Vikram Kale is salaried",
   },
@@ -262,7 +262,7 @@ export const TAXONOMY_WITH_LAP: ChecklistTaxonomy = {
     items: [
       {
         id: "lap_itr",
-        name: "Income tax returns with computation of income, latest two assessment years",
+        name: "Income Tax Return with computation, last two assessment years",
         section: "Income",
         scope: "applicant",
         applies_to: { profiles: ["sep", "senp", "non_individual"] },

@@ -38,9 +38,7 @@ test("TC-L15: the checklist is grouped by applicant, then property, then the cas
   ).toBeVisible();
   const nisha = page.getByTestId("checklist-section").first();
   await expect(nisha.getByTestId("checklist-item")).toHaveCount(5);
-  await expect(nisha.getByTestId("checklist-item").first()).toContainText(
-    "PAN card or Form 60: Nisha Kale",
-  );
+  await expect(nisha.getByTestId("checklist-item").first()).toContainText("PAN card or Form 60");
 });
 
 test("TC-L16: each requirement shows the stage it is needed by", async ({ page }) => {
@@ -87,9 +85,7 @@ test("TC-L19: requirements that do not apply are folded under the list with the 
   await expect(groups).toHaveCount(2);
   await expect(groups.first()).toHaveAttribute("data-group", "Nisha Kale · Applicant");
   const itr = folded.locator('[data-item="lap_itr:a2"]');
-  await expect(itr).toContainText(
-    "Income tax returns with computation of income, latest two assessment years",
-  );
+  await expect(itr).toContainText("Income Tax Return with computation, last two assessment years");
   await expect(itr).toContainText("Not applicable: Vikram Kale is salaried");
   await expect(folded.locator('[data-item="lap_gst_returns:a1"]')).toContainText(
     "Not applicable: Nisha Kale has no GSTIN on the application",

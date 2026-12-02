@@ -25,6 +25,8 @@ import type {
   CaseSummary,
   ConfigVersion,
   CrossVerificationView,
+  Dashboard,
+  DashboardReadiness,
   DocumentTypes,
   EditableSettings,
   FieldValue,
@@ -46,6 +48,7 @@ import type {
   SettingsChanges,
   SettingsPublishRequest,
   Spread,
+  Stage,
   TxnCategoryRequest,
   TxnRow,
   TxnSummary,
@@ -374,6 +377,53 @@ export class MockApi {
   }
 
   /** The stage progress, derived from the mock's documents and checklist as the engine does. */
+  /** engine/dashboard.py: one page of the cases in flight (newest first), filtered, with the counts over every case. */
+  dashboard(p: URLSearchParams): Dashboard {
+    const limit = Number(p.get("limit") ?? 10);
+    const offset = Number(p.get("offset") ?? 0);
+    const stage = p.get("stage") ?? "";
+    const mine = p.get("mine") === "true";
+    const review = p.get("review") === "true";
+    const all = this.cases;
+    const matching = all.filter(
+      (c) =>
+        (stage ? c.stage === stage : c.stage !== "Completed") &&
+        (!mine || c.rm === this.user.name) &&
+        (!review || c.open_review_items > 0),
+    );
+    const inProgress = all.filter((c) => c.stage !== "Completed");
+    const byStage = new Map<Stage, number>();
+    for (const c of all) byStage.set(c.stage, (byStage.get(c.stage) ?? 0) + 1);
+    const flagged = all
+      .filter((c) => c.open_review_items > 0)
+      .sort((a, b) => b.open_review_items - a.open_review_items);
+    return {
+      items: matching.slice(offset, offset + limit),
+      total: matching.length,
+      offset,
+      limit,
+      cases: all.length,
+      in_progress: inProgress.length,
+      borrowers: new Set(inProgress.map((c) => c.borrower)).size,
+      open_review_items: all.reduce((n, c) => n + c.open_review_items, 0),
+      stages: [...byStage].map(([s, count]) => ({ stage: s, count })),
+      flagged: flagged.length,
+      attention: flagged.slice(0, 3),
+      names: Object.fromEntries(all.map((c) => [c.id, c.borrower])),
+    };
+  }
+
+  /** engine/dashboard.py: ready for credit and open blocking items over the cases in progress. */
+  dashboardReadiness(): DashboardReadiness {
+    const inProgress = this.cases.filter((c) => c.stage !== "Completed");
+    const lists = inProgress.map((c) => this.checklists.get(c.id));
+    return {
+      in_progress: inProgress.length,
+      ready: lists.filter((r) => r?.ready_for_credit).length,
+      blocking: lists.reduce((n, r) => n + (r?.blocking_open ?? 0), 0),
+    };
+  }
+
   progress(caseId: string): CaseProgress {
     const docs = (this.documents.get(caseId) ?? []).filter(
       (d) => d.status !== "duplicate" && d.status !== "superseded",
@@ -562,6 +612,12 @@ export class MockApi {
         },
       ],
       ["GET", /^\/api\/cases$/, () => ({ json: this.cases })],
+      [
+        "GET",
+        /^\/api\/dashboard$/,
+        (req) => ({ json: this.dashboard(new URL(req.url()).searchParams) }),
+      ],
+      ["GET", /^\/api\/dashboard\/readiness$/, () => ({ json: this.dashboardReadiness() })],
       ["POST", /^\/api\/cases\/proposals$/, () => ({ json: this.proposal })],
       [
         "POST",

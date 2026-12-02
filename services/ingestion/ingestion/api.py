@@ -20,6 +20,7 @@ from . import CONTRACT_VERSION, ENGINE_VERSION
 from .config.loader import ConfigError, ConfigStore, load_dir
 from .config.models import IngestionConfig
 from .contracts import FillRequest, IngestRequest
+from .lanes import Lanes, ReaderStopped
 from .llm.calllog import call_context
 from .llm.openai import MODEL_PROVIDERS, OpenAIProvider
 from .llm.recorder import ModelClient
@@ -74,16 +75,25 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     def _dev(path: str) -> IngestionConfig:
         return load_dir(path, version="dev")
 
-    def ingestor(cfg: IngestionConfig) -> Ingestor:
+    def ocr_engine(cfg: IngestionConfig):
         with ocr_lock:   # requests run side by side: the OCR engines are loaded once
             if "ocr" not in ocr_cache:
                 ocr_cache["ocr"] = get_engine(cfg.routing.ocr, workers=st.ocr_workers)
-        return Ingestor(cfg, db, model_client(cfg, st.model_mode, db), ocr_cache["ocr"])
+        return ocr_cache["ocr"]
+
+    def ingestor(cfg: IngestionConfig) -> Ingestor:
+        return Ingestor(cfg, db, model_client(cfg, st.model_mode, db), ocr_engine(cfg))
+
+    # Files read in reader processes, a lane for digital files and one for files to OCR (lanes.py), when the service
+    # is set to and its store is its own file; otherwise (tests, an in-memory store) on the service's threads.
+    lanes = Lanes(st, ocr_engine) if (st.digital_workers and st.ocr_file_workers and db.path == str(st.db_path)) else None
+    app.state.lanes = lanes
 
     @app.get("/v1/health")
     def health():
         return {"ok": True, "service": "ingestion", "engine_version": ENGINE_VERSION, "contract_version": CONTRACT_VERSION,
                 "model_mode": st.model_mode, "ocr": ocr_cache["ocr"].name if ocr_cache.get("ocr") else "not loaded",
+                "readers": lanes.sizes if lanes else "threads",
                 "versions": ConfigStore(st.data_root).versions() + (["dev"] if st.config_dir else [])}
 
     @app.post("/v1/ingest", dependencies=[Depends(auth)])
@@ -95,6 +105,13 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             raise HTTPException(400, f"bad request: {e}") from e
         payloads = {k: await v.read() for k, v in form.items() if isinstance(v, FormFile)}
         cfg = config_for(req.config_version)
+        if lanes is not None:
+            # In a reader process of the file's lane (lanes.py); the wait for it is on a worker thread.
+            try:
+                result = await run_in_threadpool(lambda: lanes.read(req, payloads, cfg))
+            except ReaderStopped as e:
+                raise HTTPException(503, str(e)) from e
+            return JSONResponse(result)
         # Read on a worker thread, so that several requests (the engine sends a few files at once) are read side by
         # side; OCR among them is limited to the configured number of engines.
         result = await run_in_threadpool(lambda: ingestor(cfg).process_request(req, payloads).model_dump(mode="json"))

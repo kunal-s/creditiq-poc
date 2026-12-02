@@ -106,15 +106,18 @@ def _role_from_designation(designation: str | None, default: str | None) -> str:
 def field_map(conn: sqlite3.Connection, document_id: str) -> dict[str, tuple[object, int | None]]:
     """field -> (effective value, page): a correction wins over the read value."""
     out: dict[str, tuple[object, int | None]] = {}
+    # The page is read from the evidence by SQLite: decoding each field's whole evidence (its boxes) in Python
+    # only to take its page made a case's readiness cost a second or more.
     for row in conn.execute(
-        "SELECT field, value, corrected_value, status, evidence FROM field_values WHERE document_id = ?",
+        """SELECT field, value, corrected_value, status,
+                  CASE WHEN evidence IS NULL OR evidence = '' THEN NULL ELSE json_extract(evidence, '$.page') END AS page
+           FROM field_values WHERE document_id = ?""",
         (document_id,),
     ):
         value = json.loads(row["value"]) if row["value"] is not None else None
         if row["status"] == "corrected" and row["corrected_value"] is not None:
             value = json.loads(row["corrected_value"])
-        page = json.loads(row["evidence"]).get("page") if row["evidence"] else None
-        out[row["field"]] = (value, page)
+        out[row["field"]] = (value, row["page"])
     return out
 
 

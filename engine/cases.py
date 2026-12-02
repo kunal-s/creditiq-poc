@@ -356,7 +356,7 @@ def _files_attention(conn: sqlite3.Connection, case_id: str) -> tuple[int, int]:
         """SELECT f.id, f.integrity_recommendation AS rec,
                   f.status IN ('exception', 'rejected')
                   OR (? AND f.integrity_recommendation IN ('needs_review', 'needs_review_priority', 'high_risk_indicators'))
-                  OR EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id
+                  OR EXISTS (SELECT 1 FROM documents d WHERE d.case_id = f.case_id AND d.file_id = f.id
                              AND d.status IN ('unclassified', 'in_exception', 'in_review')) AS attention
            FROM files f WHERE f.case_id = ? AND f.status <> 'removed'""", (1 if integrity else 0, case_id)).fetchall()
     altered = sum(1 for r in rows if r["rec"] in _ALTERED) if integrity else 0
@@ -381,6 +381,11 @@ def _summary_fields(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         "files_attention": attention,
         "files_altered": altered,
     }
+
+
+def summary(conn: sqlite3.Connection, row: sqlite3.Row) -> CaseSummary:
+    """One case's Workbench row from its `cases` row."""
+    return CaseSummary(**_summary_fields(conn, row))
 
 
 def list_cases(conn: sqlite3.Connection, *, only_created_by: str | None = None) -> list[CaseSummary]:

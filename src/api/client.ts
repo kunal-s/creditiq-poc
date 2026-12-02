@@ -27,6 +27,8 @@ import type {
   ComparisonItem,
   ConfigVersion,
   CrossVerificationView,
+  Dashboard,
+  DashboardReadiness,
   DirectoryUser,
   EditableSettings,
   AuditPage,
@@ -187,6 +189,19 @@ export const api = {
   displayUnit: () => request<DisplayUnit>("/api/config/display-unit"),
 
   listCases: () => request<CaseSummary[]>("/api/cases"),
+  /** The Workbench: one page of the cases in flight, filtered by the engine, with the counts over every case. */
+  dashboard: (p: {
+    offset: number;
+    limit: number;
+    stage: string;
+    mine: boolean;
+    review: boolean;
+  }) =>
+    request<Dashboard>(
+      `/api/dashboard?${params({ ...p, mine: p.mine ? "true" : undefined, review: p.review ? "true" : undefined })}`,
+    ),
+  /** Ready for credit and open blocking items over the cases in progress, in one request. */
+  dashboardReadiness: () => request<DashboardReadiness>("/api/dashboard/readiness"),
   getCase: (id: string) => request<CaseDetail>(`/api/cases/${q(id)}`),
   caseProgress: (id: string) => request<CaseProgress>(`/api/cases/${q(id)}/progress`),
   proposeCase: (body: ProposalRequest) =>

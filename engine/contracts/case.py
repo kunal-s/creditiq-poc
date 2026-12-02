@@ -92,6 +92,46 @@ class CaseSummary(BaseModel):
     """Of those, files whose checks found signs of an edit."""
 
 
+class StageCount(BaseModel):
+    stage: Stage
+    count: int
+
+
+class Dashboard(BaseModel):
+    """The opening Workbench (F-01.4), one page of the cases in flight at a time: the page, how many match the
+    filters, and the counts over every case the person may see."""
+
+    items: list[CaseSummary]
+    total: int
+    """Cases matching the filters, over all pages."""
+    offset: int
+    limit: int
+    cases: int
+    """Every case the person may see, completed ones included."""
+    in_progress: int
+    borrowers: int
+    """Distinct borrowers among the cases in progress."""
+    open_review_items: int
+    """Open review items over every case the person may see."""
+    stages: list[StageCount]
+    """Every case the person may see by stage, newest case's stage first."""
+    flagged: int
+    """Cases with open review items."""
+    attention: list[CaseSummary]
+    """The cases with the most open review items, most first (at most three)."""
+    names: dict[str, str]
+    """Borrower by case id, for naming the cases of the review queue's items."""
+
+
+class DashboardReadiness(BaseModel):
+    """Over the cases in progress the person may see: how many are ready for credit and how many blocking
+    checklist items are open (one request for the Workbench, not one per case)."""
+
+    in_progress: int
+    ready: int
+    blocking: int
+
+
 class CaseDetail(CaseSummary):
     pan: str | None
     gstin: str | None

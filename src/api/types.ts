@@ -6,6 +6,9 @@ import type { components } from "./schema.gen";
 type S = components["schemas"];
 
 export type CaseSummary = S["CaseSummary"];
+/** The opening Workbench, one page of in-flight cases with the counts over every case. */
+export type Dashboard = S["Dashboard"];
+export type DashboardReadiness = S["DashboardReadiness"];
 export type CaseDetail = S["CaseDetail"];
 export type CaseCreate = S["CaseCreate"];
 export type HeaderField = S["HeaderField"];

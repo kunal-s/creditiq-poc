@@ -29,6 +29,7 @@ source_modules =
     engine.completeness
     engine.config
     engine.crosschecks
+    engine.dashboard
     engine.contracts
     engine.db
     engine.deps

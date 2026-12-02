@@ -1545,6 +1545,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/dashboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Workbench
+     * @description The opening Workbench: one page of the cases in flight, filtered, with the counts over every case.
+     */
+    get: operations["workbench_api_dashboard_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/dashboard/readiness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Workbench Readiness
+     * @description How many cases in progress are ready for credit, and the blocking items still open across them.
+     */
+    get: operations["workbench_readiness_api_dashboard_readiness_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/health": {
     parameters: {
       query?: never;
@@ -3344,6 +3384,52 @@ export interface components {
       run: components["schemas"]["XvRun"] | null;
       /** Top Finding Id */
       top_finding_id?: string | null;
+    };
+    /**
+     * Dashboard
+     * @description The opening Workbench (F-01.4), one page of the cases in flight at a time: the page, how many match the
+     *     filters, and the counts over every case the person may see.
+     */
+    Dashboard: {
+      /** Attention */
+      attention: components["schemas"]["CaseSummary"][];
+      /** Borrowers */
+      borrowers: number;
+      /** Cases */
+      cases: number;
+      /** Flagged */
+      flagged: number;
+      /** In Progress */
+      in_progress: number;
+      /** Items */
+      items: components["schemas"]["CaseSummary"][];
+      /** Limit */
+      limit: number;
+      /** Names */
+      names: {
+        [key: string]: string;
+      };
+      /** Offset */
+      offset: number;
+      /** Open Review Items */
+      open_review_items: number;
+      /** Stages */
+      stages: components["schemas"]["StageCount"][];
+      /** Total */
+      total: number;
+    };
+    /**
+     * DashboardReadiness
+     * @description Over the cases in progress the person may see: how many are ready for credit and how many blocking
+     *     checklist items are open (one request for the Workbench, not one per case).
+     */
+    DashboardReadiness: {
+      /** Blocking */
+      blocking: number;
+      /** In Progress */
+      in_progress: number;
+      /** Ready */
+      ready: number;
     };
     /** DeviationCategory */
     DeviationCategory: {
@@ -6170,6 +6256,24 @@ export interface components {
        * @enum {string}
        */
       unit: "inr" | "x" | "%" | "days";
+    };
+    /** StageCount */
+    StageCount: {
+      /** Count */
+      count: number;
+      /**
+       * Stage
+       * @enum {string}
+       */
+      stage:
+        | "Intake"
+        | "Documents"
+        | "Extraction"
+        | "Completeness"
+        | "CrossVerification"
+        | "Policy"
+        | "Outputs"
+        | "Completed";
     };
     /**
      * StageProgress
@@ -9643,6 +9747,74 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ConfigVersion"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  workbench_api_dashboard_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+        stage?: string;
+        mine?: boolean;
+        review?: boolean;
+      };
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Dashboard"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  workbench_readiness_api_dashboard_readiness_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DashboardReadiness"];
         };
       };
       /** @description Validation Error */

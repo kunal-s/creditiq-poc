@@ -397,20 +397,26 @@ class Ingestor:
                      integrity, common: dict, carry: dict, tr: _Trace) -> FileResult:
         """The documents of a file typed page by page: each run of pages carrying one type is split into its instances
         and read on its own pages (principle 7); pages left unplaced go to a person with their best guesses."""
-        front: list[int] = []
-        plan: list[tuple[str, list[Page]]] = []
-        for t, run_pages in runs:
-            f, groups = identity_stage.split(cfg, t, run_pages)
-            front += [n for n in f if n not in front]
-            plan += [(t, g) for g in groups]
-        idents = [identity_stage.identify(cfg, t, g, self.model) for t, g in plan]
-        self._timed(tr, "instances", lambda: (None, {"instances": [{"type": t, "pages": [p.no for p in g], **i.to_json()}
-                                                                   for (t, g), i in zip(plan, idents)]}))
-        extracted = [extract_instance(cfg, t, g, self.model) for t, g in plan]
-        self._timed(tr, "extract", lambda: (None, [{"type": t, "fields": e["fields"], "tables": {k: {**x, "rows": len(x["rows"])} for k, x in e["tables"].items()},
-                                                     "trace": e["trace"]} for (t, _), e in zip(plan, extracted)]))
-        checks_all = [validate_instance(cfg, t, g, e["fields"], e["tables"]) for (t, g), e in zip(plan, extracted)]
-        self._timed(tr, "validate", lambda: (None, checks_all))
+        def instances():
+            # Each run of pages split into its documents and each document's own period, account or person; timed as
+            # one stage, so the clock covers the work and not only the recording of it.
+            front: list[int] = []
+            plan: list[tuple[str, list[Page]]] = []
+            for t, run_pages in runs:
+                f, groups = identity_stage.split(cfg, t, run_pages)
+                front += [n for n in f if n not in front]
+                plan += [(t, g) for g in groups]
+            idents = [identity_stage.identify(cfg, t, g, self.model) for t, g in plan]
+            return (front, plan, idents), {"instances": [{"type": t, "pages": [p.no for p in g], **i.to_json()}
+                                                         for (t, g), i in zip(plan, idents)]}
+
+        front, plan, idents = self._timed(tr, "instances", instances)
+        extracted = self._timed(tr, "extract", lambda: (
+            (x := [extract_instance(cfg, t, g, self.model) for t, g in plan]),
+            [{"type": t, "fields": e["fields"], "tables": {k: {**tb, "rows": len(tb["rows"])} for k, tb in e["tables"].items()},
+              "trace": e["trace"]} for (t, _), e in zip(plan, x)]))
+        checks_all = self._timed(tr, "validate", lambda: (
+            (c := [validate_instance(cfg, t, g, e["fields"], e["tables"]) for (t, g), e in zip(plan, extracted)]), c))
         primary = common["classification"]["type"]
         mine = [e for (t, _), e in zip(plan, extracted) if t == primary]
         integrity = self._timed(tr, "integrity_arithmetic", lambda: (

@@ -17,6 +17,10 @@ class Settings:
     api_key: str
     model_mode: str
     ocr_workers: int = 2      # pages read by OCR at once, each by its own engine (INGEST_OCR_WORKERS)
+    # Files read at once in reader processes (lanes.py): files with every page's text (INGEST_DIGITAL_WORKERS) and files
+    # with a page to OCR (INGEST_OCR_FILE_WORKERS). Zero reads every file on the service's own threads, as tests do.
+    digital_workers: int = 0
+    ocr_file_workers: int = 0
 
     @staticmethod
     def from_env() -> "Settings":
@@ -25,7 +29,9 @@ class Settings:
         return Settings(Path(root), Path(cd) if cd else None, os.environ.get("INGEST_HOST", "127.0.0.1"),
                         int(os.environ.get("INGEST_PORT", "3102")), os.environ.get("INGEST_API_KEY", ""),
                         os.environ.get("INGEST_MODEL_MODE", "replay"),
-                        max(1, int(os.environ.get("INGEST_OCR_WORKERS", "2"))))
+                        max(1, int(os.environ.get("INGEST_OCR_WORKERS", "2"))),
+                        max(0, int(os.environ.get("INGEST_DIGITAL_WORKERS", "4"))),
+                        max(0, int(os.environ.get("INGEST_OCR_FILE_WORKERS", "2"))))
 
     @property
     def db_path(self) -> Path:

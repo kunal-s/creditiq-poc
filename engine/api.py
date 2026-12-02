@@ -41,6 +41,7 @@ from . import (
     outbox,
     cases,
     comparison,
+    dashboard,
     db,
     exports,
     facts,
@@ -126,6 +127,8 @@ from .contracts import (
     PolicyAssessment,
     Spread,
     CaseSummary,
+    Dashboard,
+    DashboardReadiness,
     Party,
     ProposalRequest,
     ReviewDecisionRequest,
@@ -285,6 +288,36 @@ def meta(_: dict = Depends(current_user)) -> dict:
 def list_cases(user: dict = Depends(require("case.read")), conn: sqlite3.Connection = Depends(get_conn)):
     only = None if "case.read.all" in user["permissions"] else user["id"]
     return cases.list_cases(conn, only_created_by=only)
+
+
+@app.get("/api/dashboard", response_model=Dashboard)
+def workbench(
+    limit: int = Query(dashboard.DEFAULT_LIMIT, ge=1, le=dashboard.MAX_LIMIT),
+    offset: int = Query(0, ge=0),
+    stage: str = "",
+    mine: bool = False,
+    review: bool = False,
+    user: dict = Depends(require("case.read")),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """The opening Workbench: one page of the cases in flight, filtered, with the counts over every case."""
+    only = None if "case.read.all" in user["permissions"] else user["id"]
+    return dashboard.page(conn, only_created_by=only, user_id=user["id"], limit=limit, offset=offset, stage=stage,
+                          mine=mine, review=review)
+
+
+@app.get("/api/dashboard/readiness", response_model=DashboardReadiness)
+def workbench_readiness(
+    user: dict = Depends(require("case.read")),
+    _: dict = Depends(require("checklist.read")),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """How many cases in progress are ready for credit, and the blocking items still open across them."""
+    only = None if "case.read.all" in user["permissions"] else user["id"]
+    try:
+        return dashboard.readiness(conn, data_root(), only_created_by=only)
+    except configstore_reader.NoPublishedConfig as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
 
 @app.post("/api/cases", response_model=CaseDetail, status_code=201)

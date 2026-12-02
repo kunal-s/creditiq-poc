@@ -1084,6 +1084,11 @@ page:
       open: All open appraisals
       mine: Mine
       review: With review items
+    pager:
+      label: Pages of in-flight appraisals
+      shown: "{from}–{to} of {total}"
+      previous: Previous
+      next: Next
   rating:
     title: Rating and recommendation
     purpose: "Where the rating stands, what the recommendation rests on, the recommendation credit writes, and who must approve the case."

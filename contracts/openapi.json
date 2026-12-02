@@ -4662,6 +4662,111 @@
         "title": "CrossVerificationView",
         "type": "object"
       },
+      "Dashboard": {
+        "description": "The opening Workbench (F-01.4), one page of the cases in flight at a time: the page, how many match the\nfilters, and the counts over every case the person may see.",
+        "properties": {
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSummary"
+            },
+            "title": "Attention",
+            "type": "array"
+          },
+          "borrowers": {
+            "title": "Borrowers",
+            "type": "integer"
+          },
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "integer"
+          },
+          "in_progress": {
+            "title": "In Progress",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "object"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "open_review_items": {
+            "title": "Open Review Items",
+            "type": "integer"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageCount"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit",
+          "cases",
+          "in_progress",
+          "borrowers",
+          "open_review_items",
+          "stages",
+          "flagged",
+          "attention",
+          "names"
+        ],
+        "title": "Dashboard",
+        "type": "object"
+      },
+      "DashboardReadiness": {
+        "description": "Over the cases in progress the person may see: how many are ready for credit and how many blocking\nchecklist items are open (one request for the Workbench, not one per case).",
+        "properties": {
+          "blocking": {
+            "title": "Blocking",
+            "type": "integer"
+          },
+          "in_progress": {
+            "title": "In Progress",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "in_progress",
+          "ready",
+          "blocking"
+        ],
+        "title": "DashboardReadiness",
+        "type": "object"
+      },
       "DeviationCategory": {
         "properties": {
           "key": {
@@ -12462,6 +12567,34 @@
         "title": "SpreadRow",
         "type": "object"
       },
+      "StageCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "Intake",
+              "Documents",
+              "Extraction",
+              "Completeness",
+              "CrossVerification",
+              "Policy",
+              "Outputs",
+              "Completed"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "count"
+        ],
+        "title": "StageCount",
+        "type": "object"
+      },
       "StageProgress": {
         "description": "One processing stage of FRD \u00a75, as the case workspace shows it (\u00a76).\nCounts only, never extracted values, so every role may read it.",
         "properties": {
@@ -19426,6 +19559,153 @@
           }
         },
         "summary": "Config Versions"
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "description": "The opening Workbench: one page of the cases in flight, filtered, with the counts over every case.",
+        "operationId": "workbench_api_dashboard_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Stage",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "review",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Review",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Workbench"
+      }
+    },
+    "/api/dashboard/readiness": {
+      "get": {
+        "description": "How many cases in progress are ready for credit, and the blocking items still open across them.",
+        "operationId": "workbench_readiness_api_dashboard_readiness_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardReadiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Workbench Readiness"
       }
     },
     "/api/health": {

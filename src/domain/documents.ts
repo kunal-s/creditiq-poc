@@ -5,7 +5,8 @@ export const ACCEPT =
   ".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv,.docx,.zip,application/pdf,image/*,application/zip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { api } from "@/api/client";
 import type {
   CaseDocumentType,
@@ -35,7 +36,7 @@ const POLL_MS = 3000;
 
 /** A registered file whose documents have not appeared yet is still being read. */
 function pending(files: FileRecord[] | undefined, docs: LogicalDocument[] | undefined): boolean {
-  if (docs?.some(isDocumentInProgress)) return true;
+  if (docs?.some((d) => isDocumentInProgress(d) || d.type_change?.state === "reading")) return true;
   if (!files || !docs) return false;
   const withDocs = new Set(docs.map((d) => d.file_id));
   return files.some((f) => f.status === "registered" && !withDocs.has(f.id));
@@ -142,14 +143,48 @@ export function useCaseDocumentTypes(caseId: string) {
   });
 }
 
-/** Give one page of a document its own type: the engine records it and reads the page again as that type. */
-export function useRetypePage(caseId: string, documentId: string) {
+/** Set the types a document's pages are read as: the engine records it and reads the pages again as each type
+ * added, in a document of its own; a type taken off is set aside. */
+export function useSetDocumentTypes(caseId: string, documentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ page, typeId, reason }: { page: number; typeId: string; reason: string }) =>
-      api.retypePage(caseId, documentId, page, typeId, reason),
+    mutationFn: ({ typeIds, reason }: { typeIds: string[]; reason: string }) =>
+      api.setDocumentTypes(caseId, documentId, typeIds, reason),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["cases", caseId] }),
   });
+}
+
+/** The most types one set of pages is read as (the engine's limit). */
+export const MAX_DOCUMENT_TYPES = 5;
+
+/** The page numbers a document was read from. */
+function pageKey(d: LogicalDocument): string {
+  const nos = d.pages.length
+    ? d.pages.map((p) => p.n)
+    : Array.from({ length: d.page_to - d.page_from + 1 }, (_, i) => d.page_from + i);
+  return [...new Set(nos)].sort((a, b) => a - b).join(",");
+}
+
+/** A file's documents, those read from the same pages together: one per type the pages were read as, shown as one.
+ * A document set aside or held as a duplicate stays on its own. Order is kept, by each group's first document. */
+export function groupBySamePages(documents: LogicalDocument[]): LogicalDocument[][] {
+  const groups: LogicalDocument[][] = [];
+  const byKey = new Map<string, LogicalDocument[]>();
+  for (const d of documents) {
+    if (d.status === "superseded" || d.status === "duplicate") {
+      groups.push([d]);
+      continue;
+    }
+    const key = pageKey(d);
+    const group = byKey.get(key);
+    if (group) group.push(d);
+    else {
+      const fresh = [d];
+      byKey.set(key, fresh);
+      groups.push(fresh);
+    }
+  }
+  return groups;
 }
 
 /** Set the period a document covers: the engine records it, with what was there before, and runs the checks again. */
@@ -534,4 +569,25 @@ export function useFileFigures(caseId: string, fileId: string | undefined, enabl
     enabled: enabled && Boolean(fileId),
     staleTime: Infinity,
   });
+}
+
+/** Changes of type already announced as read: a row set aside by its own change says it once, not again. */
+const announced = new Set<string>();
+
+/** Says once, when a change of type to these documents' pages has been read to the end (the engine's `type_change`
+ * goes away), what the pages are now read as. A change that could not be read stays on the row instead. */
+export function useTypeChangeDone(group: LogicalDocument[]) {
+  const types = useDocumentTypes();
+  const reading = group.find((d) => d.type_change?.state === "reading")?.type_change ?? null;
+  const failed = group.some((d) => d.type_change?.state === "failed");
+  const last = useRef(reading);
+  useEffect(() => {
+    const before = last.current;
+    last.current = reading;
+    if (!before || reading || failed || announced.has(before.job_id)) return;
+    announced.add(before.job_id);
+    toast.success(
+      t("validation.documentTypes.done", { types: before.types.map(types.name).join(" + ") }),
+    );
+  }, [reading, failed, types]);
 }

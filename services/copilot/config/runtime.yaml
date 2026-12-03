@@ -1,3 +1,4 @@
+role: role.md
 router:
   prompt: router.md
   confidence_threshold: 0.6

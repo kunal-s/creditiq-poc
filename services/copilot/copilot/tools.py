@@ -64,9 +64,9 @@ class ToolDeps:
 
 
 class ToolBlocked(Exception):
-    """A guard stopped the call. The turn ends; the model cannot argue with it."""
+    """A guard stopped the call, or the host's answer ends the turn. The model cannot argue with it."""
 
-    def __init__(self, reason: Literal["step_limit", "repeat_call"]):
+    def __init__(self, reason: Literal["step_limit", "repeat_call", "no_data"]):
         super().__init__(reason)
         self.reason = reason
 
@@ -122,6 +122,21 @@ def _detail(r: httpx.Response) -> str:
     return d[:200] if isinstance(d, str) else ""
 
 
+def _counts(rows: list, fields: dict[str, dict[str, str]]) -> dict:
+    """The total and, for each field, how many rows hold each value under its configured words (empty values left out),
+    most frequent first."""
+    out: dict[str, Any] = {"total": len(rows)}
+    for f, words in fields.items():
+        tally: dict[str, int] = {}
+        for r in rows:
+            v = r.get(f) if isinstance(r, dict) else None
+            if v not in (None, ""):
+                key = words.get(str(v), str(v))
+                tally[key] = tally.get(key, 0) + 1
+        out[f"by_{f}"] = dict(sorted(tally.items(), key=lambda kv: (-kv[1], kv[0])))
+    return out
+
+
 class ToolCaller:
     def __init__(self, cfg: CopilotConfig, client: httpx.AsyncClient | None = None, now: Callable[[], str] = lambda: ""):
         self._cfg, self._now = cfg, now
@@ -171,6 +186,8 @@ class ToolCaller:
                 return _fail(spec, "NOT_FOUND", "There are no financial statements on file to work it out from.")
         else:
             data, cut = _limit(_project(body, spec.result_fields), spec.row_limit)
+            if spec.count_by and isinstance(body, list) and body:
+                data = {"rows": data, "summary": _counts(body, spec.count_by)}
         return ToolResult(spec.name, True, data, truncated=cut, fetched_at=self._now())
 
 
@@ -193,6 +210,9 @@ def build_tools(cfg: CopilotConfig, names: list[str]) -> list[Tool]:
             if res.ok:
                 d.results.append(res.data)
             d.calls.append({"tool": _spec.name, "args": args, "ok": res.ok, "error": res.error, "at": res.fetched_at})
+            if res.error in ("FORBIDDEN", "NOT_FOUND"):
+                # Asking again cannot change the answer: the turn ends here, rather than trusting the model not to retry.
+                raise ToolBlocked("no_data")
             return res.for_model()
 
         tools.append(Tool.from_schema(run, name=spec.name, description=spec.description, json_schema=_json_schema(spec), takes_ctx=True))

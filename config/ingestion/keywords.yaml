@@ -386,19 +386,31 @@ parts:
       - total income
       - {identifier: pan, weight: 1}
   itr_computation:
+    # The computation of income a return is filed with, in whatever tax software printed it. Its lines are the heads of
+    # income and the tax worked out on them under the Income-tax Act; a profit and loss account prints none of them.
     title:
       - computation of total income
       - computation of income
+      - computation of taxable income
+      - income computation
       - statement of total income
-      - statement of income        # the computation's heading on the ITR-6 "Statement of Income" page
+      - statement of taxable income
     content:
       - {phrase: gross total income, weight: 2}
       - {phrase: deductions under chapter vi-a, weight: 2}
+      - {phrase: profits and gains of business or profession, weight: 2}
+      - {phrase: income chargeable under the head, weight: 2}
+      - {phrase: tax on total income, weight: 2}
       - income from business or profession
+      - income from house property
+      - income from other sources
       - as per statement of profit and loss
       - total tax payable
       - taxes paid
       - refund due
+      - advance tax
+      - self assessment tax
+      - tax deducted at source
       - {phrase: assessment year, weight: 1}
       - name of assessee
   itr_form:

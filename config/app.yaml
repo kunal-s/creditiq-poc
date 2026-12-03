@@ -295,7 +295,9 @@ sessions:
 # The document-processing sidecar (AD-2).
 services:
   ingest_url: "http://127.0.0.1:3102"
-  # Files of one upload read at once, one per request to the document service; each is stored the moment it
-  # is read. OCR on the service side is limited separately (INGEST_OCR_WORKERS, default 2).
-  ingest_workers: 4
+  # Files of one upload sent to the document service at once, one per request; each is stored the moment it
+  # is read. The service reads them in two lanes of processes, 4 for files with every page's text
+  # (INGEST_DIGITAL_WORKERS) and 2 for files with pages to OCR (INGEST_OCR_FILE_WORKERS), so 6 keep both busy;
+  # its OCR engines are limited separately (INGEST_OCR_WORKERS, default 2).
+  ingest_workers: 6
   copilot_url: "http://127.0.0.1:8020"   # the case assistant (CREDITIQ_COPILOT_URL overrides it)

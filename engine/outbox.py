@@ -37,7 +37,7 @@ def _check(m: MessageRequest) -> None:
 
 def _view(r: sqlite3.Row) -> OutboxMessage:
     return OutboxMessage(
-        id=r["id"], case_id=r["case_id"], to=r["to_address"], subject=r["subject"], status=r["status"],
+        id=r["id"], case_id=r["case_id"], to=r["to_address"], subject=r["subject"], body=r["body"], status=r["status"],
         created_at=r["created_at"], created_by=r["created_by"],
     )
 

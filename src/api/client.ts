@@ -27,9 +27,14 @@ import type {
   ComparisonItem,
   ConfigVersion,
   CrossVerificationView,
+  Dashboard,
+  DashboardReadiness,
   DirectoryUser,
   EditableSettings,
   AuditPage,
+  CaseTrail,
+  MessageRequest,
+  OutboxMessage,
   PolicyConfig,
   DocumentTypes,
   CaseDocumentType,
@@ -37,6 +42,7 @@ import type {
   NewCaseDocumentType,
   NewCaseTypeMapping,
   FieldValue,
+  DocumentExtra,
   Recalculation,
   FileRecord,
   Finding,
@@ -197,6 +203,19 @@ export const api = {
   displayUnit: () => request<DisplayUnit>("/api/config/display-unit"),
 
   listCases: () => request<CaseSummary[]>("/api/cases"),
+  /** The Workbench: one page of the cases in flight, filtered by the engine, with the counts over every case. */
+  dashboard: (p: {
+    offset: number;
+    limit: number;
+    stage: string;
+    mine: boolean;
+    review: boolean;
+  }) =>
+    request<Dashboard>(
+      `/api/dashboard?${params({ ...p, mine: p.mine ? "true" : undefined, review: p.review ? "true" : undefined })}`,
+    ),
+  /** Ready for credit and open blocking items over the cases in progress, in one request. */
+  dashboardReadiness: () => request<DashboardReadiness>("/api/dashboard/readiness"),
   getCase: (id: string) => request<CaseDetail>(`/api/cases/${q(id)}`),
   caseProgress: (id: string) => request<CaseProgress>(`/api/cases/${q(id)}/progress`),
   proposeCase: (body: ProposalRequest) =>
@@ -315,12 +334,12 @@ export const api = {
     });
   },
   caseDocuments: (id: string) => request<LogicalDocument[]>(`/api/cases/${q(id)}/documents`),
-  /** Read one page of a document as another type, in a document of its own (recorded with the reason). */
-  retypePage: (id: string, documentId: string, page: number, typeId: string, reason: string) =>
-    request<{ job_id?: string | null }>(
-      `/api/cases/${q(id)}/documents/${q(documentId)}/pages/${page}/type`,
-      { method: "POST", body: JSON.stringify({ type_id: typeId, reason }) },
-    ),
+  /** Set the types a document's pages are read as, each a document of its own (recorded with the reason). */
+  setDocumentTypes: (id: string, documentId: string, typeIds: string[], reason: string) =>
+    request<{ job_id?: string | null }>(`/api/cases/${q(id)}/documents/${q(documentId)}/types`, {
+      method: "PUT",
+      body: JSON.stringify({ type_ids: typeIds, reason }),
+    }),
   /** Set the period a document covers (recorded with the reason and what was there before). */
   setDocumentPeriod: (id: string, documentId: string, start: string, end: string, reason: string) =>
     request<{ job_id?: string | null }>(`/api/cases/${q(id)}/documents/${q(documentId)}/period`, {
@@ -363,6 +382,8 @@ export const api = {
     request<FieldValue[]>(
       `/api/cases/${q(id)}/fields${documentId ? `?document_id=${q(documentId)}` : ""}`,
     ),
+  /** Each document's extra data as read: lines and tables no field claimed, with their pages. */
+  caseExtraData: (id: string) => request<DocumentExtra[]>(`/api/cases/${q(id)}/extra-data`),
   /** What each approved change on the Extractions tab moved when the case was recalculated, the latest first. */
   caseRecalculations: (id: string) =>
     request<Recalculation[]>(`/api/cases/${q(id)}/recalculations`),
@@ -526,6 +547,17 @@ export const api = {
       body: JSON.stringify(body),
     }),
   users: () => request<DirectoryUser[]>("/api/users"),
+  /** The customer messages recorded on an appraisal, newest first. */
+  caseMessages: (caseId: string) => request<OutboxMessage[]>(`/api/cases/${q(caseId)}/messages`),
+  /** Record a customer message for sending; the same idempotency key never records it twice. */
+  sendCaseMessage: (caseId: string, body: MessageRequest) =>
+    request<OutboxMessage>(`/api/cases/${q(caseId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** What happened on one appraisal, newest first (anyone who may open it). */
+  caseTrail: (caseId: string, limit: number) =>
+    request<CaseTrail>(`/api/cases/${encodeURIComponent(caseId)}/trail?limit=${limit}`),
   audit: (params: { caseId?: string; actor?: string; action?: string; before?: number }) => {
     const q = new URLSearchParams();
     if (params.caseId) q.set("case_id", params.caseId);

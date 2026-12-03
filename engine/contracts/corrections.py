@@ -1,14 +1,14 @@
-"""A person's corrections on the Files tab (Story 7.2): a page given its own type, a document's period set."""
+"""A person's corrections on the Files tab (Story 7.2): a document's types set, a document's period set."""
 
 from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
 
-class PageTypeRequest(BaseModel):
-    """Read one page of a document as another type, in a document of its own."""
+class DocumentTypesRequest(BaseModel):
+    """The types a document's pages are read as: each a document of its own over the same pages."""
 
-    type_id: str
+    type_ids: list[str] = Field(min_length=1, max_length=5)
     reason: str = Field(min_length=1, max_length=2000)
 
 

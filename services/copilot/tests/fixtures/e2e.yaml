@@ -43,7 +43,7 @@ cases:
     rows: 2
 - id: draft_then_send
   say:
-  - Draft an email to the customer about them
+  - Draft an email to the customer about the rejected documents
   - Send it
   context:
     case_id: BBG-E2E

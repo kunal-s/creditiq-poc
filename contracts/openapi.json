@@ -3429,6 +3429,35 @@
         "title": "CaseSummary",
         "type": "object"
       },
+      "CaseTrail": {
+        "description": "What happened on one appraisal, newest first: the audit entries that name it, without sign-ins.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          }
+        },
+        "required": [
+          "entries",
+          "next_before"
+        ],
+        "title": "CaseTrail",
+        "type": "object"
+      },
       "CaseTypeMapping": {
         "description": "F-09.9: a case document type mapped to a checklist item. Recorded at once for an item that is\nnot mandatory; for a mandatory one, proposed by the maker and confirmed or refused by a checker.",
         "properties": {
@@ -4939,6 +4968,111 @@
         "title": "CrossVerificationView",
         "type": "object"
       },
+      "Dashboard": {
+        "description": "The opening Workbench (F-01.4), one page of the cases in flight at a time: the page, how many match the\nfilters, and the counts over every case the person may see.",
+        "properties": {
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSummary"
+            },
+            "title": "Attention",
+            "type": "array"
+          },
+          "borrowers": {
+            "title": "Borrowers",
+            "type": "integer"
+          },
+          "cases": {
+            "title": "Cases",
+            "type": "integer"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "integer"
+          },
+          "in_progress": {
+            "title": "In Progress",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "object"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "open_review_items": {
+            "title": "Open Review Items",
+            "type": "integer"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageCount"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit",
+          "cases",
+          "in_progress",
+          "borrowers",
+          "open_review_items",
+          "stages",
+          "flagged",
+          "attention",
+          "names"
+        ],
+        "title": "Dashboard",
+        "type": "object"
+      },
+      "DashboardReadiness": {
+        "description": "Over the cases in progress the person may see: how many are ready for credit and how many blocking\nchecklist items are open (one request for the Workbench, not one per case).",
+        "properties": {
+          "blocking": {
+            "title": "Blocking",
+            "type": "integer"
+          },
+          "in_progress": {
+            "title": "In Progress",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "in_progress",
+          "ready",
+          "blocking"
+        ],
+        "title": "DashboardReadiness",
+        "type": "object"
+      },
       "DeviationCategory": {
         "properties": {
           "key": {
@@ -5140,6 +5274,36 @@
         "title": "DisplayUnitOption",
         "type": "object"
       },
+      "DocumentExtra": {
+        "description": "One document's extra data as it was read: shown, folded, under the document on Extracted data.",
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ExtraTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_id",
+          "pairs",
+          "tables"
+        ],
+        "title": "DocumentExtra",
+        "type": "object"
+      },
       "DocumentPeriod": {
         "description": "The period a document covers (decision 14): as read from its own pages, or as a person set it (Story 7.2).",
         "properties": {
@@ -5301,6 +5465,32 @@
           "description"
         ],
         "title": "DocumentTypeDef",
+        "type": "object"
+      },
+      "DocumentTypesRequest": {
+        "description": "The types a document's pages are read as: each a document of its own over the same pages.",
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "type_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Type Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "type_ids",
+          "reason"
+        ],
+        "title": "DocumentTypesRequest",
         "type": "object"
       },
       "DocumentTypesSection": {
@@ -6059,6 +6249,76 @@
           "amount"
         ],
         "title": "Exclusion",
+        "type": "object"
+      },
+      "ExtraPair": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "values",
+          "page"
+        ],
+        "title": "ExtraPair",
+        "type": "object"
+      },
+      "ExtraTable": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "page",
+          "description",
+          "columns",
+          "rows"
+        ],
+        "title": "ExtraTable",
         "type": "object"
       },
       "FacilityFact": {
@@ -9941,6 +10201,16 @@
             "title": "Status",
             "type": "string"
           },
+          "type_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TypeChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "version_of": {
             "anyOf": [
               {
@@ -11372,6 +11642,10 @@
       "OutboxMessage": {
         "description": "A customer message recorded for sending. Nothing leaves the bank until a delivery step is configured.",
         "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
           "case_id": {
             "title": "Case Id",
             "type": "string"
@@ -11407,6 +11681,7 @@
           "case_id",
           "to",
           "subject",
+          "body",
           "status",
           "created_at",
           "created_by"
@@ -11508,27 +11783,6 @@
           "grade"
         ],
         "title": "PageInfo",
-        "type": "object"
-      },
-      "PageTypeRequest": {
-        "description": "Read one page of a document as another type, in a document of its own.",
-        "properties": {
-          "reason": {
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "type_id": {
-            "title": "Type Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type_id",
-          "reason"
-        ],
-        "title": "PageTypeRequest",
         "type": "object"
       },
       "Party": {
@@ -14769,6 +15023,34 @@
         "title": "SpreadRow",
         "type": "object"
       },
+      "StageCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "Intake",
+              "Documents",
+              "Extraction",
+              "Completeness",
+              "CrossVerification",
+              "Policy",
+              "Outputs",
+              "Completed"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "count"
+        ],
+        "title": "StageCount",
+        "type": "object"
+      },
       "StageProgress": {
         "description": "One processing stage of FRD \u00a75, as the case workspace shows it (\u00a76).\nCounts only, never extracted values, so every role may read it.",
         "properties": {
@@ -15447,6 +15729,37 @@
           "accounts"
         ],
         "title": "TxnSummary",
+        "type": "object"
+      },
+      "TypeChange": {
+        "description": "A person's change to the types a document's pages are read as, while the pages are read again, or when they\ncould not be (engine/corrections.py). Gone once the reading is done.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "reading",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "types",
+          "job_id"
+        ],
+        "title": "TypeChange",
         "type": "object"
       },
       "UploadResult": {
@@ -18869,90 +19182,6 @@
         "summary": "Document Page"
       }
     },
-    "/api/cases/{case_id}/documents/{document_id}/pages/{page}/type": {
-      "post": {
-        "description": "Story 7.2: read one page of a document as another type, in a document of its own; the document it came from\nis read again without it. Recorded with the reason; the reading runs as a job.",
-        "operationId": "retype_document_page_api_cases__case_id__documents__document_id__pages__page__type_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "case_id",
-            "required": true,
-            "schema": {
-              "title": "Case Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "document_id",
-            "required": true,
-            "schema": {
-              "title": "Document Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "page",
-            "required": true,
-            "schema": {
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PageTypeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorrectionQueued"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Retype Document Page"
-      }
-    },
     "/api/cases/{case_id}/documents/{document_id}/period": {
       "put": {
         "description": "Story 7.2: the period a document covers, as a person reads it from the document, where none was found or its\ntitle and its columns disagree. Recorded with the reason and what was there before; the checks run again.",
@@ -19026,6 +19255,141 @@
           }
         },
         "summary": "Set Document Period"
+      }
+    },
+    "/api/cases/{case_id}/documents/{document_id}/types": {
+      "put": {
+        "description": "Story 7.2: the types a document's pages are read as, one or more, each a document of its own over the same\npages. A type added is read from those pages again; a type removed is set aside. Recorded with the reason; the\nreading runs as a job.",
+        "operationId": "set_document_types_api_cases__case_id__documents__document_id__types_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentTypesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Document Types"
+      }
+    },
+    "/api/cases/{case_id}/extra-data": {
+      "get": {
+        "description": "Each document's extra data as it was read: the label-and-value lines and the tables no field claimed, with\ntheir pages. Shown folded under the document on Extracted data.",
+        "operationId": "case_extra_data_api_cases__case_id__extra_data_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentExtra"
+                  },
+                  "title": "Response Case Extra Data Api Cases  Case Id  Extra Data Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case Extra Data"
       }
     },
     "/api/cases/{case_id}/facts": {
@@ -20890,6 +21254,88 @@
         "summary": "Revert Statement Edit"
       }
     },
+    "/api/cases/{case_id}/trail": {
+      "get": {
+        "description": "What happened on this appraisal, newest first: files received, processing, decisions, edits and messages\nsent, each with who and when. Anyone who may open the case may read it; it is the decision log scoped to the\ncase, with the same rule on what a reference or comparison entry shows. An entry that lists files also carries\ntheir names (`detail.file_names`).",
+        "operationId": "case_trail_api_cases__case_id__trail_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 60,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseTrail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case Trail"
+      }
+    },
     "/api/cases/{case_id}/transactions": {
       "get": {
         "description": "The case's statement transactions with their categories, filtered; behind the assessment gate.",
@@ -21674,6 +22120,153 @@
           }
         },
         "summary": "Config Versions"
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "description": "The opening Workbench: one page of the cases in flight, filtered, with the counts over every case.",
+        "operationId": "workbench_api_dashboard_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Stage",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "review",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Review",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Workbench"
+      }
+    },
+    "/api/dashboard/readiness": {
+      "get": {
+        "description": "How many cases in progress are ready for credit, and the blocking items still open across them.",
+        "operationId": "workbench_readiness_api_dashboard_readiness_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardReadiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Workbench Readiness"
       }
     },
     "/api/health": {

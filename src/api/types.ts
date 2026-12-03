@@ -6,6 +6,9 @@ import type { components } from "./schema.gen";
 type S = components["schemas"];
 
 export type CaseSummary = S["CaseSummary"];
+/** The opening Workbench, one page of in-flight cases with the counts over every case. */
+export type Dashboard = S["Dashboard"];
+export type DashboardReadiness = S["DashboardReadiness"];
 export type CaseDetail = S["CaseDetail"];
 export type CaseCreate = S["CaseCreate"];
 export type HeaderField = S["HeaderField"];
@@ -25,6 +28,7 @@ export type Classification = S["Classification"];
 export type ExitTier = Classification["exit_tier"];
 export type Candidate = S["Candidate"];
 export type FieldValue = S["FieldValue"];
+export type DocumentExtra = S["DocumentExtra"];
 export type FieldStatus = FieldValue["status"];
 export type FieldMethod = FieldValue["method"];
 export type Recalculation = S["Recalculation"];
@@ -214,6 +218,9 @@ export type ConfigVersion = S["ConfigVersion"];
 export type DirectoryUser = S["DirectoryUser"];
 export type AuditEntry = S["AuditEntry"];
 export type AuditPage = S["AuditPage"];
+export type CaseTrail = S["CaseTrail"];
+export type OutboxMessage = S["OutboxMessage"];
+export type MessageRequest = S["MessageRequest"];
 export type PolicyConfig = S["PolicySection"];
 export type EditableSettings = S["EditableSettings"];
 export type EditableTolerance = S["EditableTolerance"];

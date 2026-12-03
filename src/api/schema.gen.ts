@@ -750,27 +750,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/cases/{case_id}/documents/{document_id}/pages/{page}/type": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Retype Document Page
-     * @description Story 7.2: read one page of a document as another type, in a document of its own; the document it came from
-     *     is read again without it. Recorded with the reason; the reading runs as a job.
-     */
-    post: operations["retype_document_page_api_cases__case_id__documents__document_id__pages__page__type_post"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/cases/{case_id}/documents/{document_id}/period": {
     parameters: {
       query?: never;
@@ -785,6 +764,49 @@ export interface paths {
      *     title and its columns disagree. Recorded with the reason and what was there before; the checks run again.
      */
     put: operations["set_document_period_api_cases__case_id__documents__document_id__period_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/{case_id}/documents/{document_id}/types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set Document Types
+     * @description Story 7.2: the types a document's pages are read as, one or more, each a document of its own over the same
+     *     pages. A type added is read from those pages again; a type removed is set aside. Recorded with the reason; the
+     *     reading runs as a job.
+     */
+    put: operations["set_document_types_api_cases__case_id__documents__document_id__types_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/{case_id}/extra-data": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Case Extra Data
+     * @description Each document's extra data as it was read: the label-and-value lines and the tables no field claimed, with
+     *     their pages. Shown folded under the document on Extracted data.
+     */
+    get: operations["case_extra_data_api_cases__case_id__extra_data_get"];
+    put?: never;
     post?: never;
     delete?: never;
     options?: never;
@@ -1321,6 +1343,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/cases/{case_id}/trail": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Case Trail
+     * @description What happened on this appraisal, newest first: files received, processing, decisions, edits and messages
+     *     sent, each with who and when. Anyone who may open the case may read it; it is the decision log scoped to the
+     *     case, with the same rule on what a reference or comparison entry shows. An entry that lists files also carries
+     *     their names (`detail.file_names`).
+     */
+    get: operations["case_trail_api_cases__case_id__trail_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/cases/{case_id}/transactions": {
     parameters: {
       query?: never;
@@ -1520,6 +1565,46 @@ export interface paths {
     };
     /** Config Versions */
     get: operations["config_versions_api_config_versions_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/dashboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Workbench
+     * @description The opening Workbench: one page of the cases in flight, filtered, with the counts over every case.
+     */
+    get: operations["workbench_api_dashboard_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/dashboard/readiness": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Workbench Readiness
+     * @description How many cases in progress are ready for credit, and the blocking items still open across them.
+     */
+    get: operations["workbench_readiness_api_dashboard_readiness_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -3144,6 +3229,16 @@ export interface components {
         | "Completed";
     };
     /**
+     * CaseTrail
+     * @description What happened on one appraisal, newest first: the audit entries that name it, without sign-ins.
+     */
+    CaseTrail: {
+      /** Entries */
+      entries: components["schemas"]["AuditEntry"][];
+      /** Next Before */
+      next_before: number | null;
+    };
+    /**
      * CaseTypeMapping
      * @description F-09.9: a case document type mapped to a checklist item. Recorded at once for an item that is
      *     not mandatory; for a mandatory one, proposed by the maker and confirmed or refused by a checker.
@@ -3677,6 +3772,52 @@ export interface components {
       /** Top Finding Id */
       top_finding_id?: string | null;
     };
+    /**
+     * Dashboard
+     * @description The opening Workbench (F-01.4), one page of the cases in flight at a time: the page, how many match the
+     *     filters, and the counts over every case the person may see.
+     */
+    Dashboard: {
+      /** Attention */
+      attention: components["schemas"]["CaseSummary"][];
+      /** Borrowers */
+      borrowers: number;
+      /** Cases */
+      cases: number;
+      /** Flagged */
+      flagged: number;
+      /** In Progress */
+      in_progress: number;
+      /** Items */
+      items: components["schemas"]["CaseSummary"][];
+      /** Limit */
+      limit: number;
+      /** Names */
+      names: {
+        [key: string]: string;
+      };
+      /** Offset */
+      offset: number;
+      /** Open Review Items */
+      open_review_items: number;
+      /** Stages */
+      stages: components["schemas"]["StageCount"][];
+      /** Total */
+      total: number;
+    };
+    /**
+     * DashboardReadiness
+     * @description Over the cases in progress the person may see: how many are ready for credit and how many blocking
+     *     checklist items are open (one request for the Workbench, not one per case).
+     */
+    DashboardReadiness: {
+      /** Blocking */
+      blocking: number;
+      /** In Progress */
+      in_progress: number;
+      /** Ready */
+      ready: number;
+    };
     /** DeviationCategory */
     DeviationCategory: {
       /** Key */
@@ -3757,6 +3898,18 @@ export interface components {
       label: string;
     };
     /**
+     * DocumentExtra
+     * @description One document's extra data as it was read: shown, folded, under the document on Extracted data.
+     */
+    DocumentExtra: {
+      /** Document Id */
+      document_id: string;
+      /** Pairs */
+      pairs: components["schemas"]["ExtraPair"][];
+      /** Tables */
+      tables: components["schemas"]["ExtraTable"][];
+    };
+    /**
      * DocumentPeriod
      * @description The period a document covers (decision 14): as read from its own pages, or as a person set it (Story 7.2).
      */
@@ -3820,6 +3973,16 @@ export interface components {
       provenance?: ("declared" | "borrower_supplied" | "independent") | null;
       /** Satisfies */
       satisfies?: string[];
+    };
+    /**
+     * DocumentTypesRequest
+     * @description The types a document's pages are read as: each a document of its own over the same pages.
+     */
+    DocumentTypesRequest: {
+      /** Reason */
+      reason: string;
+      /** Type Ids */
+      type_ids: string[];
     };
     /**
      * DocumentTypesSection
@@ -4101,6 +4264,26 @@ export interface components {
       narration: string;
       /** Rule */
       rule: string;
+    };
+    /** ExtraPair */
+    ExtraPair: {
+      /** Label */
+      label: string;
+      /** Page */
+      page: number;
+      /** Values */
+      values: string[];
+    };
+    /** ExtraTable */
+    ExtraTable: {
+      /** Columns */
+      columns: string[];
+      /** Description */
+      description: string | null;
+      /** Page */
+      page: number;
+      /** Rows */
+      rows: string[][];
     };
     /**
      * FacilityFact
@@ -5480,6 +5663,7 @@ export interface components {
         | "in_exception"
         | "superseded"
         | "duplicate";
+      type_change?: components["schemas"]["TypeChange"] | null;
       /** Version Of */
       version_of?: string | null;
     };
@@ -5972,6 +6156,8 @@ export interface components {
      * @description A customer message recorded for sending. Nothing leaves the bank until a delivery step is configured.
      */
     OutboxMessage: {
+      /** Body */
+      body: string;
       /** Case Id */
       case_id: string;
       /** Created At */
@@ -6025,16 +6211,6 @@ export interface components {
        * @enum {string}
        */
       route: "text" | "ocr" | "sheet";
-    };
-    /**
-     * PageTypeRequest
-     * @description Read one page of a document as another type, in a document of its own.
-     */
-    PageTypeRequest: {
-      /** Reason */
-      reason: string;
-      /** Type Id */
-      type_id: string;
     };
     /**
      * Party
@@ -7200,6 +7376,24 @@ export interface components {
        */
       unit: "inr" | "x" | "%" | "days";
     };
+    /** StageCount */
+    StageCount: {
+      /** Count */
+      count: number;
+      /**
+       * Stage
+       * @enum {string}
+       */
+      stage:
+        | "Intake"
+        | "Documents"
+        | "Extraction"
+        | "Completeness"
+        | "CrossVerification"
+        | "Policy"
+        | "Outputs"
+        | "Completed";
+    };
     /**
      * StageProgress
      * @description One processing stage of FRD §5, as the case workspace shows it (§6).
@@ -7482,6 +7676,22 @@ export interface components {
       total: number;
       /** Unsettled */
       unsettled: number;
+    };
+    /**
+     * TypeChange
+     * @description A person's change to the types a document's pages are read as, while the pages are read again, or when they
+     *     could not be (engine/corrections.py). Gone once the reading is done.
+     */
+    TypeChange: {
+      /** Job Id */
+      job_id: string;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "reading" | "failed";
+      /** Types */
+      types: string[];
     };
     /**
      * UploadResult
@@ -9209,45 +9419,6 @@ export interface operations {
       };
     };
   };
-  retype_document_page_api_cases__case_id__documents__document_id__pages__page__type_post: {
-    parameters: {
-      query?: never;
-      header?: {
-        authorization?: string | null;
-      };
-      path: {
-        case_id: string;
-        document_id: string;
-        page: number;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["PageTypeRequest"];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CorrectionQueued"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["HTTPValidationError"];
-        };
-      };
-    };
-  };
   set_document_period_api_cases__case_id__documents__document_id__period_put: {
     parameters: {
       query?: never;
@@ -9273,6 +9444,77 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CorrectionQueued"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  set_document_types_api_cases__case_id__documents__document_id__types_put: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DocumentTypesRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CorrectionQueued"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  case_extra_data_api_cases__case_id__extra_data_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentExtra"][];
         };
       };
       /** @description Validation Error */
@@ -10267,6 +10509,42 @@ export interface operations {
       };
     };
   };
+  case_trail_api_cases__case_id__trail_get: {
+    parameters: {
+      query?: {
+        before?: number | null;
+        limit?: number;
+      };
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CaseTrail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   case_transactions_api_cases__case_id__transactions_get: {
     parameters: {
       query?: {
@@ -10655,6 +10933,74 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ConfigVersion"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  workbench_api_dashboard_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+        stage?: string;
+        mine?: boolean;
+        review?: boolean;
+      };
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Dashboard"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  workbench_readiness_api_dashboard_readiness_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DashboardReadiness"];
         };
       };
       /** @description Validation Error */

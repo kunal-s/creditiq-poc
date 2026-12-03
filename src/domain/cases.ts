@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { api, ApiError } from "@/api/client";
 import type {
@@ -13,6 +13,29 @@ import { t } from "@/config/terminology";
 
 export function useCases() {
   return useQuery({ queryKey: ["cases"], queryFn: api.listCases });
+}
+
+/** The Workbench's page of in-flight cases (F-01.4). Under the "cases" key, so whatever refreshes the case list
+ * refreshes it too; the page on screen stays while the next one loads. */
+export const WORKBENCH_PAGE = 10;
+
+export type WorkbenchQuery = { offset: number; stage: Stage | ""; mine: boolean; review: boolean };
+
+export function useDashboard(query: WorkbenchQuery) {
+  return useQuery({
+    queryKey: ["cases", "dashboard", query],
+    queryFn: () => api.dashboard({ ...query, limit: WORKBENCH_PAGE }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Ready for credit and blocking items over the cases in progress: one request, shown when it arrives. */
+export function useDashboardReadiness(enabled = true) {
+  return useQuery({
+    queryKey: ["cases", "dashboard-readiness"],
+    queryFn: api.dashboardReadiness,
+    enabled,
+  });
 }
 
 export function useCase(id: string | undefined) {

@@ -55,6 +55,10 @@ MODEL_LOG_COLUMNS = ("id", "at", "service", "task", "provider", "model", "mode",
                      "ratelimit_remaining_requests", "retry_after_s", "message", "kind")
 
 
+#: How long a write waits for another process's write to finish before it fails.
+BUSY_TIMEOUT_S = 60
+
+
 def _j(v) -> str:
     return json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -64,7 +68,8 @@ class Store:
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        # Reader processes (lanes.py) write to the same file: a writer waits its turn rather than failing at once.
+        self._conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None, timeout=BUSY_TIMEOUT_S)
         self._lock = threading.RLock()
         if sqlite3.sqlite_version_info < (3, 45, 0):
             raise RuntimeError(f"SQLite {sqlite3.sqlite_version} is too old: JSONB needs 3.45 or newer")

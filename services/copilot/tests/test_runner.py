@@ -154,9 +154,9 @@ async def test_empty_result_gets_the_configured_message_not_the_models_draft():
     model = runner(lambda n: [ToolCallPart("get_rejection_reasons", {})] if n == 0 else [ToolCallPart("final_result", invented)])
     res, *_ = await turn(model, host(body=[]), cfg=cfg)
     assert (res.terminal, res.text) == ("answer", "Nothing to ask for.")
-    # With rows the model's text stands
+    # With rows the model's text stands, with the key figures under it
     res, *_ = await turn(GOOD, host(), cfg=cfg)
-    assert res.text == ANSWER["text"]
+    assert res.text.startswith(ANSWER["text"] + "\n\n- Documents needing attention: **")
 
 
 async def test_a_cell_copied_exactly_is_grounded_even_when_json_would_escape_it():
@@ -166,3 +166,40 @@ async def test_a_cell_copied_exactly_is_grounded_even_when_json_would_escape_it(
     model = runner(lambda n: [ToolCallPart("get_rejection_reasons", {})] if n == 0 else [ToolCallPart("final_result", copy)])
     res, *_ = await turn(model, host(body=rows))
     assert res.terminal == "answer" and res.rows[0]["reason"] == quoted
+
+
+def test_a_number_the_tools_did_not_return_is_caught():
+    from copilot.runner import _ungrounded_numbers
+    evidence = "fy 2024-25 (audited) 1.31x +0.05x 2 of 2 1,234.5"
+    assert not _ungrounded_numbers("The quick ratio rose by **+0.05x** to 1.31x in FY 2024-25; 2 of 2 years.", evidence)
+    assert not _ungrounded_numbers("Revenue was 1234.5 cr.", evidence)  # a thousands separator is not a different number
+    assert _ungrounded_numbers("The quick ratio rose by 3.8%.", evidence)
+
+
+def test_key_figures_are_written_from_the_tool_summary_not_by_the_model():
+    from copilot.runner import _metric_lines
+    ratio = CFG.use_case("calculate_ratio")
+    summary = {"years_worked_out": "2 of 2", "change": "+0.05x", "change_percent": "+3.1%",
+               "input_changes": ["Current assets +2.0%", "Inventories unchanged"]}
+    assert _metric_lines(ratio, [{"results": [], "summary": summary}]) == [
+        "- Change: **+0.05x** (**+3.1%**)",
+        "- Years worked out: **2 of 2**",
+        "- What moved: **Current assets +2.0%**, **Inventories unchanged**",
+    ]
+    # A single year has no change: the line is left out rather than shown empty.
+    assert _metric_lines(ratio, [{"summary": {"years_worked_out": "1 of 2"}}]) == ["- Years worked out: **1 of 2**"]
+    rejections = CFG.use_case("explain_rejections")
+    assert _metric_lines(rejections, [{"rows": [], "summary": {"total": 2, "by_status": {"held for review": 1, "rejected": 1}}}]) == [
+        "- Documents needing attention: **2**",
+        "- By status: **1** held for review, **1** rejected",
+    ]
+    assert _metric_lines(rejections, [[]]) == []  # nothing returned: no figures
+
+
+def test_figures_called_by_another_measures_name_are_refused():
+    from copilot.runner import _misnamed
+    roe = [{"results": [], "summary": {"names": ["return on equity", "ROE"]}}]
+    assert not _misnamed("Return on equity fell to 23.8%.", roe)
+    assert not _misnamed("ROE fell to 23.8%.", roe)
+    assert _misnamed("Return on capital employed is 23.8%.", roe)
+    assert not _misnamed("Two files were rejected.", [{"rows": [], "summary": {"total": 2}}])  # no names: nothing to check

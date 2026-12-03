@@ -16,6 +16,9 @@ python-multipart
 # Pillow: MIT-CMU (HPND). Both permissive (CLAUDE.md rule 10).
 pypdfium2
 pillow
+# A workbook's sheets drawn as pages for the evidence viewer. openpyxl: MIT
+# (et-xmlfile: MIT). Permissive (CLAUDE.md rule 10).
+openpyxl
 
 # The draft CAM and PD note as downloads (F-23.5, F-24.3): Word, PDF and, for the
 # CAM, Excel. python-docx: MIT (lxml: BSD-3-Clause). reportlab: BSD (charset-normalizer:

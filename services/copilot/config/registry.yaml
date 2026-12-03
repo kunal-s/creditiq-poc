@@ -19,8 +19,30 @@ use_cases:
     permissions: [case.read]
     prompt: explain_rejections.md
     output: { format: table, columns: [document, status, reason, rule] }
+    metrics:
+      - { label: Documents needing attention, field: total }
+      - { label: By status, field: by_status }
     confirmation: none
     follow_ups: [Draft an email to the customer about them]
+
+  - id: additional_information
+    title: Find something printed in the documents
+    kind: read
+    examples:
+      - what goodwill does the balance sheet show?
+      - what is the earnings per share?
+      - is anything else printed in the audited statements?
+      - what else do the documents say that was not extracted?
+    required_slots: [case_id]
+    optional_slots: [document_type]
+    context_slots: { case_id: case_id }
+    slot_questions: { case_id: "Which case do you mean?" }
+    tools: [get_additional_information]
+    max_steps: 4
+    permissions: [case.read]
+    prompt: additional_information.md
+    output: { format: table, columns: [document, page, label, value] }
+    confirmation: none
 
   - id: draft_followup_email
     title: Draft follow-up email
@@ -64,6 +86,10 @@ use_cases:
     permissions: [output.read]
     prompt: calculate_ratio.md
     output: { format: table, columns: [period, inputs, working, value] }
+    metrics:
+      - { label: Change, field: change, detail: change_percent }
+      - { label: Years worked out, field: years_worked_out }
+      - { label: What moved, field: input_changes }
     confirmation: none
 
   - id: send_followup_email
@@ -71,7 +97,7 @@ use_cases:
     kind: act
     examples:
       - send it
-      - send the email to the customer
+      - send the draft to the customer
       - go ahead and send that
     required_slots: [case_id]
     context_slots: { case_id: case_id }

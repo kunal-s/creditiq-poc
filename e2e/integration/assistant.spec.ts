@@ -62,7 +62,9 @@ test("an RM drafts the follow-up email, completes it on the card and sends it: t
     const panel = page.getByTestId("copilot-panel");
     const ask = panel.getByRole("textbox", { name: "Ask about this appraisal" });
 
-    await panel.getByRole("button", { name: "Draft an email to the customer about them" }).click();
+    await panel
+      .getByRole("button", { name: "Draft an email to the customer about the rejected documents" })
+      .click();
     await expect(panel).toContainText("Draft - not sent", { timeout: 30_000 });
     expect(
       await api.get(`/api/cases/${encodeURIComponent(id)}/messages`).then((r) => r.json()),

@@ -1,6 +1,6 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { ArrowRight, CheckCircle2, ChevronRight, Crosshair, Eye, PencilLine } from "lucide-react";
-import type { FieldStatus, FieldValue, LogicalDocument } from "@/api/types";
+import type { DocumentExtra, FieldStatus, FieldValue, LogicalDocument } from "@/api/types";
 import { Chip, Panel } from "@/components/common/Panel";
 import { Details } from "@/components/common/Details";
 import { ErrorState, LoadingBlock } from "@/components/common/States";
@@ -22,6 +22,7 @@ import {
   formatValue,
   effectiveValue,
   groupFields,
+  useExtraData,
   useFields,
   type FieldTable,
 } from "@/domain/extraction";
@@ -374,6 +375,7 @@ function DocumentFields({
   const viewer = useDocViewer();
   const pending = usePendingChanges(caseId);
   const canMake = useCan("manual.make");
+  const extra = useExtraData(caseId).data?.find((e) => e.document_id === doc.id);
   const file = files.data?.find((f) => f.id === doc.file_id);
   const { plain: all, tables } = groupFields(fields);
   // Fields the document does not carry are counted, and listed only when asked for.
@@ -540,6 +542,7 @@ function DocumentFields({
               focus={focus}
             />
           ))}
+          {extra && <ExtraDataView caseId={caseId} extra={extra} />}
           <div className="border-t border-border px-4 py-3">
             <Details testId="field-details">
               <table className="w-full text-[12px]">
@@ -706,5 +709,169 @@ function FieldTableView({
         </table>
       )}
     </div>
+  );
+}
+
+/** What the document prints that no field and no table claimed (F-15.12), folded: its loose label-and-value
+ * lines as one table, then each table the reading found, each folded on its own with its heading and page.
+ * Values are shown exactly as printed. Test ids: extra-data, extra-data-toggle, extra-data-lines,
+ * extra-data-lines-toggle, extra-data-table, extra-data-table-toggle, extra-data-row, extra-data-page. */
+function ExtraDataView({ caseId, extra }: { caseId: string; extra: DocumentExtra }) {
+  const [open, setOpen] = useState(false);
+  const n = extra.pairs.length + extra.tables.length;
+  return (
+    <div className="border-t border-border" data-testid="extra-data">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-1.5 px-4 py-2.5 text-left text-[12px] font-semibold text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+        data-testid="extra-data-toggle"
+      >
+        <ChevronRight
+          className={cn("h-3 w-3 transition-transform", open && "rotate-90")}
+          aria-hidden
+        />
+        {t("data.extra.toggle", { n })}
+      </button>
+      {open && (
+        <div className="space-y-2 px-4 pb-3">
+          {extra.pairs.length > 0 && (
+            <ExtraBlock
+              title={t("data.extra.lines", { n: extra.pairs.length })}
+              testId="extra-data-lines"
+            >
+              <thead>
+                <tr className="border-b border-border text-left text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
+                  <th className="px-3 py-1.5 font-medium">{t("data.extra.label")}</th>
+                  <th className="px-3 py-1.5 font-medium">{t("data.extra.value")}</th>
+                  <th className="w-16 px-3 py-1.5 font-medium">{t("data.extra.page")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {extra.pairs.map((p, i) => (
+                  <tr key={i} className="align-top" data-testid="extra-data-row">
+                    <td className="px-3 py-1.5 text-muted-foreground">{p.label}</td>
+                    <td className="tabular px-3 py-1.5">{p.values.join(" · ")}</td>
+                    <td className="px-3 py-1.5">
+                      <PageLink caseId={caseId} documentId={extra.document_id} page={p.page} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </ExtraBlock>
+          )}
+          {extra.tables.map((tb, i) => {
+            const width = Math.max(tb.columns.length, ...tb.rows.map((r) => r.length));
+            return (
+              <ExtraBlock
+                key={i}
+                title={t("data.tableToggle", {
+                  title: tb.description ?? t("data.extra.untitled"),
+                  n: tb.rows.length,
+                })}
+                testId="extra-data-table"
+                action={<PageLink caseId={caseId} documentId={extra.document_id} page={tb.page} />}
+              >
+                {tb.columns.length > 0 && (
+                  <thead>
+                    <tr className="border-b border-border text-left text-[10.5px] uppercase tracking-[0.06em] text-muted-foreground">
+                      {Array.from({ length: width }, (_, k) => (
+                        <th
+                          key={k}
+                          className={cn("px-3 py-1.5 font-medium", k > 0 && "text-right")}
+                        >
+                          {tb.columns[k] ?? ""}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                )}
+                <tbody className="divide-y divide-border">
+                  {tb.rows.map((row, r) => (
+                    <tr key={r} className="align-top" data-testid="extra-data-row">
+                      {Array.from({ length: width }, (_, k) => (
+                        <td
+                          key={k}
+                          className={cn(
+                            "px-3 py-1.5",
+                            k === 0 ? "text-muted-foreground" : "tabular text-right",
+                          )}
+                        >
+                          {row[k] ?? ""}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </ExtraBlock>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One folded block of extra data: a toggle with its title, and its table scrolling in its own box. */
+function ExtraBlock({
+  title,
+  testId,
+  action,
+  children,
+}: {
+  title: string;
+  testId: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded border border-border" data-testid={testId}>
+      <div className="flex items-center gap-2 pr-3">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-w-0 flex-1 items-center gap-1.5 px-3 py-2 text-left text-[12px] font-medium text-foreground hover:text-primary"
+          data-testid={`${testId}-toggle`}
+        >
+          <ChevronRight
+            className={cn("h-3 w-3 shrink-0 transition-transform", open && "rotate-90")}
+            aria-hidden
+          />
+          <span className="break-words">{title}</span>
+        </button>
+        {action}
+      </div>
+      {open && (
+        <div className="overflow-x-auto border-t border-border">
+          <table className="w-full text-[12.5px]">{children}</table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A page of the document, opened in the viewer. */
+function PageLink({
+  caseId,
+  documentId,
+  page,
+}: {
+  caseId: string;
+  documentId: string;
+  page: number;
+}) {
+  const viewer = useDocViewer();
+  return (
+    <button
+      type="button"
+      onClick={() => viewer.open({ caseId, documentId, page })}
+      className="tabular whitespace-nowrap text-[11.5px] font-medium text-primary hover:underline"
+      data-testid="extra-data-page"
+    >
+      {t("data.sourcePage", { page })}
+    </button>
   );
 }

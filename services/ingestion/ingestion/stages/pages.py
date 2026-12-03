@@ -260,6 +260,7 @@ def type_pages(cfg: IngestionConfig, pages: list[Page], model: ModelClient | Non
             prev_last = next((x.types for x in reversed(page_secs) if x.types), prev_last if not page_secs else [])
         else:
             prev_last = []
+    _carry_through_continuations(cfg, [x for no in sorted(out) for x in out[no]])
 
     # 5. Gap fill: unplaced pages between pages of one type: up to `max_gap` of them, or any number when they and the
     # pages either side print the same running header or footer (furniture.py): one document's pages.
@@ -309,6 +310,30 @@ def type_pages(cfg: IngestionConfig, pages: list[Page], model: ModelClient | Non
                     x.types, x.placed_by = [t], "model"
                     x.note = answer.get("reason")
     return PageTyping(out, chosen, trace, cfg)
+
+
+def _carry_through_continuations(cfg: IngestionConfig, order: list[Section]) -> None:
+    """A section that continues the page before, followed by a section of a type that holds its own (an assessee's
+    details above the "Computation of Total Income" title, after the acknowledgement), carries that type too, and so do
+    the sections it continues, back to the one that opened them: the acknowledgement and its computation are one
+    return. Only along that continuation: an acknowledgement with a title of its own is not joined to a later one's
+    computation."""
+    for k, sec in enumerate(order):
+        if sec.placed_by != "continued" or k + 1 >= len(order):
+            continue
+        for t in order[k + 1].types:
+            if t in sec.types or not any(K.within(cfg, u, t) for u in sec.types):
+                continue
+            own = set(sec.types)
+            sec.types.append(t)
+            for m in range(k - 1, -1, -1):
+                back = order[m]
+                if not own & set(back.types):
+                    break
+                if t not in back.types:
+                    back.types.append(t)
+                if back.placed_by != "continued":
+                    break
 
 
 def _ruled_out(cfg: IngestionConfig, page: Page, doc_type: str) -> str | None:

@@ -107,7 +107,7 @@ assistant:
   sources: Sources
   suggestionRejected: Why was a document rejected?
   suggestionProblems: Which documents have a problem?
-  suggestionDraft: Draft an email to the customer about them
+  suggestionDraft: Draft an email to the customer about the rejected documents
   suggestionRatio: What is the quick ratio?
   suggestionDebtEbitda: Work out debt to EBITDA
   suggestionRoe: What is the return on equity?
@@ -1098,6 +1098,11 @@ page:
       open: All open appraisals
       mine: Mine
       review: With review items
+    pager:
+      label: Pages of in-flight appraisals
+      shown: "{from}–{to} of {total}"
+      previous: Previous
+      next: Next
   rating:
     title: Rating and recommendation
     purpose: "Where the rating stands, what the recommendation rests on, the recommendation credit writes, and who must approve the case."
@@ -1216,6 +1221,96 @@ page:
     waiting: Waiting for a decision
     waitingCount: "{n} open review item(s) on this appraisal"
     more: "{n} more"
+    # The case trail on the Overview: what happened on this appraisal, newest first, from the audit log.
+    trail:
+      title: Case trail
+      subtitle: What happened on this appraisal, newest first
+      empty: Nothing has been recorded on this appraisal yet.
+      error: The case trail could not be loaded. It is tried again shortly.
+      showAll: Show earlier activity
+      showLess: Show less
+      showDetails: Show details
+      hideDetails: Hide details
+      openFiles: Open Files
+      notRead: not read
+      messageUnavailable: The text of this message is not on file.
+      field:
+        to: To
+        subject: Subject
+        sent: Sent
+        sentBy: Sent by
+        message: Message
+        when: When
+        by: By
+        stageFrom: From
+        stageTo: To
+        decision: Decision
+        reason: Reason
+        files: Files
+        filesRead: Read
+      # What followed an email to the customer, and the reminder that can follow it up.
+      followUp:
+        answered: "Customer sent {n} file(s) after this, from {date}"
+        followed: "Followed up on {date}"
+        awaiting: Awaiting the customer's reply
+        remind: Send a reminder
+      reminder:
+        title: Send a reminder
+        description: "Reminds the customer of the email of {date}. It is recorded on the case trail once sent."
+        subject: "Reminder: {subject}"
+        body: "Dear Sir/Madam,\n\nThis is a reminder of our email of {date}, \"{subject}\". We have not yet received what it asked for, and would be grateful if you could send it at the earliest.\n\nRegards,\n{name}\nRBL Bank"
+        original: "Our email of {date}:\n\n{original}"
+        send: Send reminder
+        sending: Sending…
+        sent: "Reminder sent to {to}"
+      action:
+        case_created: Appraisal created
+        case_deleted: Appraisal deleted
+        case_stage: Stage changed
+        case_assessment_opened: Opened for credit assessment
+        case_identifier_recorded: Identifier recorded
+        files_uploaded: Files received
+        file_removed: File removed
+        file_replaced: File replaced
+        file_read_again: File read again
+        processing_run: Documents processed
+        processing_reextract: Document read again
+        review_decided: Review item decided
+        review_reverted: Review decision reversed
+        message_send: Email sent to the customer
+        statement_edited: Statement figure edited
+        statement_reverted: Statement figure restored
+        figure_edited: Figure edited
+        transaction_categorised: Transaction category changed
+        transaction_category_cleared: Transaction category cleared
+        finding_escalated: Discrepancy escalated to the Credit Manager
+        finding_query_added: Request put on the query list
+        cam_edited: Credit memo edited
+        cam_override: Credit memo overridden
+        cam_restored: Credit memo restored
+        output_downloaded: Output downloaded
+        integrity_reviewed: File integrity reviewed
+        reference_imported: RBL's record imported
+        reference_confirmed: RBL's record confirmed
+        comparison_adjudicated: Comparison item decided
+      # Each milestone as a sentence: who did what. A step done automatically has no name.
+      sentence:
+        emailed: "{name} emailed {to}"
+        created: "{name} created the appraisal"
+        uploadedOne: "{name} uploaded {file}"
+        uploaded: "{name} uploaded {n} files"
+        allRead: all read
+        someRead: "{read} of {n} read"
+        readAgain: "{n} file(s) read again"
+        stage: "Moved from {from} to {to}"
+        stageBy: "{name} moved it from {from} to {to}"
+        decided: "{name} decided {kind}: {decision}"
+        by: "{label} by {name}"
+      detail:
+        subject: "“{subject}”"
+        moreFiles: "{names} +{n} more"
+        reason: "Reason: {reason}"
+        assessment: "Readiness {score}% against a {gate}% gate"
   completeness:
     title: Document readiness
     purpose: "Each document this case needs, where it stands, and the list to send the customer."
@@ -3085,8 +3180,6 @@ validation:
   moreValues: "{n} more values"
   documentType: Document type
   nextClearer: Send a clearer copy of the affected pages.
-  pages: Pages
-  page: Page
   route: Read by
   grade: Grade
   reasons: Reasons
@@ -3126,19 +3219,25 @@ validation:
     save: Save the period
     cancel: Cancel
     failed: The period could not be saved. Check the dates and try again.
-  alsoIn: Also in
-  pageType:
+  documentTypes:
     action: Change type
-    title: "Read page {page} as another type"
-    help: The page is read again as the type chosen, as a document of its own; this document is read again without it. The reason is recorded with your name.
-    type: Type
-    choose: Choose a type
+    title: Document type
+    help: Choose every type these pages are. Each type added is read from the pages again and kept as its own document; a type taken off is set aside, with what was read or entered under it. The reason is recorded with your name.
+    filter: Find a type
+    filterPlaceholder: Type part of a name
+    chosen: "Types chosen ({n} of at most {max})"
+    none: No type matches.
     reasonLabel: Reason
-    reasonPlaceholder: What the page is
-    save: Read the page as this type
+    reasonPlaceholder: What the document is
+    save: Save and read again
     cancel: Cancel
-    queued: The page is being read again as the type chosen.
-    failed: The page could not be sent for reading. Try again.
+    pages: "Read again from {pages} of the file."
+    failed: The change could not be sent. Try again.
+    locked: These pages are being read again. The type can be changed again once that is done.
+    reading: "Reading again as {types}"
+    notRead: "Not read again as {types}"
+    failedHelp: The pages could not be read again. Open the document and change its type again to retry.
+    done: "Read again as {types}"
 
 # The gate between intake and assessment (F-13). The first three stages run freely; the
 # cross-checks, the policy checks and the outputs open only once a person creates the case,
@@ -3378,6 +3477,14 @@ data:
   tableToggle: "{title} ({n} rows)"
   # A statement no configured layout found, whose rows the model mapped; its figures are still read from the page.
   tableByModel: Rows mapped by the model · figures read from the page
+  # What the document prints that no field and no table claimed, folded under it.
+  extra:
+    toggle: "Extra data ({n})"
+    lines: "Other printed lines ({n})"
+    untitled: Table without a heading
+    label: Label
+    value: Value
+    page: Page
   fields: Fields
   col:
     field: Field

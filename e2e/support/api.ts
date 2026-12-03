@@ -29,6 +29,8 @@ import type {
   ProposalRequest,
   ProposedField,
   CrossVerificationView,
+  Dashboard,
+  DashboardReadiness,
   DocumentTypes,
   EditableSettings,
   FieldValue,
@@ -53,6 +55,7 @@ import type {
   SettingsChanges,
   SettingsPublishRequest,
   Spread,
+  Stage,
   TxnCategoryRequest,
   TxnRow,
   TxnSummary,
@@ -71,6 +74,8 @@ import {
   NO_COMPARISON,
   SAFFRON_POLICY,
   AUDIT,
+  TRAIL,
+  MESSAGES,
   CONFIG_VERSIONS,
   POLICY_CONFIG,
   USERS,
@@ -84,6 +89,7 @@ import {
   FINDINGS,
   DOCUMENT_TYPES,
   FIELDS,
+  EXTRA_DATA,
   KESTREL,
   KESTREL_CHECKLIST,
   KESTREL_QUERIES,
@@ -182,8 +188,12 @@ export class MockApi {
   fields = new Map<string, FieldValue[]>([[KESTREL, FIELDS]]);
   /** Each case's recalculations after approved changes on the Extractions tab (none unless a test sets them). */
   recalculations = new Map<string, Recalculation[]>();
+  extraData = new Map([[KESTREL, EXTRA_DATA]]);
   parties = new Map<string, Party[]>([[KESTREL, PARTIES]]);
   review: ReviewItem[] = structuredClone(REVIEW);
+  /** The case trail and the messages recorded; a message sent is added to both, as the engine does. */
+  trail = structuredClone(TRAIL);
+  messages = structuredClone(MESSAGES);
   /** Figures changed for a check, as sent (engine/figure_edits.py): value, reason, file name. */
   figureEdits: {
     caseId: string;
@@ -390,6 +400,53 @@ export class MockApi {
   }
 
   /** The stage progress, derived from the mock's documents and checklist as the engine does. */
+  /** engine/dashboard.py: one page of the cases in flight (newest first), filtered, with the counts over every case. */
+  dashboard(p: URLSearchParams): Dashboard {
+    const limit = Number(p.get("limit") ?? 10);
+    const offset = Number(p.get("offset") ?? 0);
+    const stage = p.get("stage") ?? "";
+    const mine = p.get("mine") === "true";
+    const review = p.get("review") === "true";
+    const all = this.cases;
+    const matching = all.filter(
+      (c) =>
+        (stage ? c.stage === stage : c.stage !== "Completed") &&
+        (!mine || c.rm === this.user.name) &&
+        (!review || c.open_review_items > 0),
+    );
+    const inProgress = all.filter((c) => c.stage !== "Completed");
+    const byStage = new Map<Stage, number>();
+    for (const c of all) byStage.set(c.stage, (byStage.get(c.stage) ?? 0) + 1);
+    const flagged = all
+      .filter((c) => c.open_review_items > 0)
+      .sort((a, b) => b.open_review_items - a.open_review_items);
+    return {
+      items: matching.slice(offset, offset + limit),
+      total: matching.length,
+      offset,
+      limit,
+      cases: all.length,
+      in_progress: inProgress.length,
+      borrowers: new Set(inProgress.map((c) => c.borrower)).size,
+      open_review_items: all.reduce((n, c) => n + c.open_review_items, 0),
+      stages: [...byStage].map(([s, count]) => ({ stage: s, count })),
+      flagged: flagged.length,
+      attention: flagged.slice(0, 3),
+      names: Object.fromEntries(all.map((c) => [c.id, c.borrower])),
+    };
+  }
+
+  /** engine/dashboard.py: ready for credit and open blocking items over the cases in progress. */
+  dashboardReadiness(): DashboardReadiness {
+    const inProgress = this.cases.filter((c) => c.stage !== "Completed");
+    const lists = inProgress.map((c) => this.checklists.get(c.id));
+    return {
+      in_progress: inProgress.length,
+      ready: lists.filter((r) => r?.ready_for_credit).length,
+      blocking: lists.reduce((n, r) => n + (r?.blocking_open ?? 0), 0),
+    };
+  }
+
   progress(caseId: string): CaseProgress {
     const docs = (this.documents.get(caseId) ?? []).filter(
       (d) => d.status !== "duplicate" && d.status !== "superseded",
@@ -546,12 +603,55 @@ export class MockApi {
       ],
       ["GET", /^\/api\/users$/, () => ({ json: USERS })],
       ["GET", /^\/api\/audit$/, () => ({ json: AUDIT })],
+      ["GET", new RegExp(`^/api/cases/${id}/trail$`), () => ({ json: this.trail })],
+      [
+        "GET",
+        new RegExp(`^/api/cases/${id}/messages$`),
+        (_req, m) => ({
+          json: this.messages.filter((x) => x.case_id === decodeURIComponent(m[1]!)),
+        }),
+      ],
+      [
+        "POST",
+        new RegExp(`^/api/cases/${id}/messages$`),
+        (req, m) => {
+          const body = req.postDataJSON() as { to: string; subject: string; body: string };
+          const caseId = decodeURIComponent(m[1]!);
+          const at = new Date().toISOString();
+          const sent = {
+            id: this.messages.length + 1,
+            case_id: caseId,
+            ...body,
+            status: "recorded" as const,
+            created_at: at,
+            created_by: this.user.id,
+          };
+          this.messages.unshift(sent);
+          this.trail.entries.unshift({
+            seq: Math.max(...this.trail.entries.map((e) => e.seq)) + 1,
+            at,
+            actor: this.user.id,
+            actor_name: this.user.name,
+            case_id: caseId,
+            action: "message.send",
+            detail: { outbox_id: sent.id, to: sent.to, subject: sent.subject },
+          });
+          return { json: sent };
+        },
+      ],
       ["GET", /^\/api\/cases$/, () => ({ json: this.cases })],
       [
         "POST",
         /^\/api\/cases\/proposals$/,
         (req) => ({ json: this.propose(req.postDataJSON() as ProposalRequest) }),
       ],
+      [
+        "GET",
+        /^\/api\/dashboard$/,
+        (req) => ({ json: this.dashboard(new URL(req.url()).searchParams) }),
+      ],
+      ["GET", /^\/api\/dashboard\/readiness$/, () => ({ json: this.dashboardReadiness() })],
+      ["POST", /^\/api\/cases\/proposals$/, () => ({ json: this.proposal })],
       [
         "POST",
         /^\/api\/cases\/checklist-preview$/,
@@ -689,6 +789,7 @@ export class MockApi {
       ],
       ["GET", new RegExp(`^/api/cases/${id}/fields$`), one(this.fields, [])],
       ["GET", new RegExp(`^/api/cases/${id}/recalculations$`), one(this.recalculations, [])],
+      ["GET", new RegExp(`^/api/cases/${id}/extra-data$`), one(this.extraData, [])],
       ["GET", new RegExp(`^/api/cases/${id}/parties$`), one(this.parties, [])],
       ["GET", new RegExp(`^/api/cases/${id}/findings$`), one(this.findings, [])],
       [

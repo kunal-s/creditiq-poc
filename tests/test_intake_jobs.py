@@ -204,7 +204,7 @@ def test_f02_files_are_read_side_by_side_and_each_stored_when_read(client, publi
                     time.sleep(0.05)
             return super().process(request, payloads)
 
-    assert pipeline.ingest_workers() == 4
+    assert pipeline.ingest_workers() == 6
     assert jobs.run_pending(published_data_root, client=Slow()) == 1
     assert second_stored.is_set()
 

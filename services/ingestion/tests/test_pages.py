@@ -141,6 +141,64 @@ def test_an_acknowledgement_filed_with_its_computation_carries_both_types_and_is
     assert alone.types_of(1) == ["itr_acknowledgement"]
 
 
+def _ack(no, year="2025-26"):
+    return page(no, title("Indian Income Tax Return Acknowledgement"), f"Assessment Year {year}",
+                f"Acknowledgement Number 9876543210{no:02d}", "Date of filing 29-Oct-2025", "PAN AABFR5521K", "Total Income 61,20,400")
+
+
+# A computation as tax software prints it: the assessee's details above the title, then the heads of income and the tax.
+FIRM_COMPUTATION = ["Name of Assessee : Ravikiran Traders", "PAN : AABFR5521K   Status : Firm", "Assessment Year : 2025-26",
+                    title("Computation of Total Income"), "Income from House Property 2,40,000",
+                    "Profits and Gains of Business or Profession 58,80,400", "Gross Total Income 61,20,400",
+                    "Tax on Total Income 18,36,120", "Add: Health and Education Cess @ 4% 73,445", "Less: Advance Tax 15,00,000",
+                    "Self Assessment Tax 4,09,565"]
+
+
+def test_a_computation_with_the_assessees_details_above_its_title_makes_one_return_with_its_acknowledgement(cfg):
+    ack, comp = _ack(1), page(2, *FIRM_COMPUTATION)
+    t = typed(cfg, ack, comp)
+    runs, _ = P.documents(t, [ack, comp])
+    assert [(ty, [p.no for p in ps]) for ty, ps in runs] == [("income_tax_return", [1, 2])]
+
+
+def test_a_computation_is_known_by_its_heads_of_income_and_tax_without_a_printed_title(cfg):
+    from ingestion.stages import keywords as K
+    plain = page(1, "Statement of taxable income for the previous year 2024-25", "Income chargeable under the head business",
+                 "Profits and gains of business or profession 2,14,60,000", "Income from other sources 3,10,000",
+                 "Tax on total income 64,38,000", "Surcharge 4,50,660", "Cess 2,75,546", "Tax deducted at source 12,40,000")
+    assert K._best_part(K.part_scores(cfg.keywords, plain)) == "itr_computation"
+
+
+def test_acknowledgements_with_titles_of_their_own_are_not_joined_to_a_later_years_computation(cfg):
+    pages = [_ack(1, "2023-24"), _ack(2, "2024-25"), _ack(3), page(4, *FIRM_COMPUTATION)]
+    t = typed(cfg, *pages)
+    assert t.types_of(1) == ["itr_acknowledgement"] and t.types_of(2) == ["itr_acknowledgement"]
+    assert "income_tax_return" in t.types_of(3) and "income_tax_return" in t.types_of(4)
+
+
+def test_accounts_that_mention_tax_are_not_a_computation(cfg):
+    from ingestion.stages import keywords as K
+    pl = page(1, title("Statement of Profit and Loss for the year ended 31 March 2025"), "Revenue from operations 23,60,00,000",
+              "Profit before tax 1,54,00,000", "Tax expense: Current tax 38,76,000", "Deferred tax 1,20,000",
+              "Profit for the year 1,14,04,000")
+    note = page(2, title("Notes to the financial statements"), "Note 14 Other current assets",
+                "Advance tax (net of provision for tax) 6,12,000", "Tax deducted at source receivable 2,30,000",
+                "Balances with government authorities 1,10,000")
+    assert K._best_part(K.part_scores(cfg.keywords, pl)) == "profit_and_loss"
+    assert K.part_scores(cfg.keywords, note)["itr_computation"].score < cfg.keywords.settings.page_threshold
+
+
+def test_a_profit_and_loss_titled_statement_of_income_and_a_bill_with_surcharge_and_cess_are_not_a_computation(cfg):
+    from ingestion.stages import keywords as K
+    income = page(1, title("Consolidated Statement of Income for the year ended 31 March 2025"),
+                  "Revenue from operations 412,60,00,000", "Employee benefits expense 48,10,00,000", "Finance costs 6,20,00,000",
+                  "Profit before tax 61,30,00,000", "Income tax expense 15,40,00,000", "Profit for the year 45,90,00,000")
+    bill = page(1, title("Electricity Bill"), "Consumer Number 1102334455", "Energy charges 8,420", "Electricity duty 420",
+                "Cess 120", "Late payment surcharge 180", "Amount payable 9,790")
+    for p in (income, bill):
+        assert K.part_scores(cfg.keywords, p)["itr_computation"].score == 0
+
+
 def _pdf(cfg, lines: list[str]) -> bytes:
     from .docsets import one_page
     return one_page([[(40, t)] for t in lines])

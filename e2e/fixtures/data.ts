@@ -3,6 +3,7 @@
 // contract (src/api/types.ts). Every name here is fictional and was checked
 // against the excluded-terms list.
 import type {
+  DocumentExtra,
   ApprovalMatrixConfig,
   ChecklistPreview,
   ChecklistPreviewItem,
@@ -1055,6 +1056,36 @@ function fv(
     ...extra,
   };
 }
+
+/** What the balance sheet prints that no field or table claimed (GET /api/cases/{id}/extra-data). */
+export const EXTRA_DATA: DocumentExtra[] = [
+  {
+    document_id: "doc-bs",
+    pairs: [{ label: "Goodwill", values: ["12,34,567", "10,20,000"], page: 4 }],
+    tables: [
+      {
+        page: 5,
+        description: "Earnings per equity share",
+        columns: ["Particulars", "31 March 2025", "31 March 2024"],
+        rows: [
+          ["Basic EPS", "8.00", "6.50"],
+          ["Diluted EPS", "7.90", "6.40"],
+          ["Face value per share", "10.00", "10.00"],
+        ],
+      },
+      {
+        page: 6,
+        description: null,
+        columns: [],
+        rows: [
+          ["Contingent liabilities", "4,00,000"],
+          ["Capital commitments", "2,50,000"],
+          ["Bank guarantees", "1,00,000"],
+        ],
+      },
+    ],
+  },
+];
 
 export const FIELDS: FieldValue[] = [
   fv("fv-name", "doc-pan", "name", "Kabir Rao", 1),
@@ -4690,6 +4721,91 @@ export const AUDIT = {
   actors: ["ananya-krishnan"],
   actions: ["review.decided", "session.signed_in"],
 };
+
+/** A case trail: what happened on one appraisal, newest first (GET /api/cases/{id}/trail). */
+export const TRAIL = {
+  entries: [
+    {
+      seq: 14,
+      at: "2026-10-03T11:20:00+00:00",
+      actor: "ananya-krishnan",
+      actor_name: "Ananya Krishnan",
+      case_id: "BBG-2026-000021",
+      action: "message.send",
+      detail: {
+        outbox_id: 1,
+        to: "accounts@kestrel.example",
+        subject: "Documents needed for your application",
+      },
+    },
+    {
+      seq: 12,
+      at: "2026-10-03T10:05:00+00:00",
+      actor: "ananya-krishnan",
+      actor_name: "Ananya Krishnan",
+      case_id: "BBG-2026-000021",
+      action: "review.decided",
+      detail: { decision: "confirm", kind: "split", item_id: "RV-1" },
+    },
+    {
+      seq: 11,
+      at: "2026-10-02T10:42:00+00:00",
+      actor: "system",
+      actor_name: "system",
+      case_id: "BBG-2026-000021",
+      action: "processing.run",
+      detail: {
+        files: ["F-1", "F-2", "F-3", "F-4"],
+        file_names: ["pan.pdf", "gst.pdf", "itr.pdf", "bank.pdf"],
+      },
+    },
+    {
+      seq: 10,
+      at: "2026-10-02T10:41:00+00:00",
+      actor: "system",
+      actor_name: "system",
+      case_id: "BBG-2026-000021",
+      action: "case.stage",
+      detail: { from: "Intake", to: "Documents" },
+    },
+    {
+      seq: 9,
+      at: "2026-10-02T10:40:00+00:00",
+      actor: "arjun-deshpande",
+      actor_name: "Arjun Deshpande",
+      case_id: "BBG-2026-000021",
+      action: "files.uploaded",
+      detail: {
+        files: ["F-1", "F-2", "F-3", "F-4"],
+        file_names: ["pan.pdf", "gst.pdf", "itr.pdf", "bank.pdf"],
+      },
+    },
+    {
+      seq: 3,
+      at: "2026-10-02T09:15:00+00:00",
+      actor: "arjun-deshpande",
+      actor_name: "Arjun Deshpande",
+      case_id: "BBG-2026-000021",
+      action: "case.created",
+      detail: {},
+    },
+  ],
+  next_before: null,
+};
+
+/** The customer messages recorded on the case (GET /api/cases/{id}/messages), matching the trail's email. */
+export const MESSAGES = [
+  {
+    id: 1,
+    case_id: "BBG-2026-000021",
+    to: "accounts@kestrel.example",
+    subject: "Documents needed for your application",
+    body: "Dear Sir/Madam,\n\nPlease send the audited financials for FY 2024-25.\n\nRegards,\nAnanya Krishnan",
+    status: "recorded" as const,
+    created_at: "2026-10-03T11:20:00+00:00",
+    created_by: "ananya-krishnan",
+  },
+];
 
 export const POLICY_CONFIG = {
   working_capital: {

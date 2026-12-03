@@ -129,3 +129,29 @@ async def test_a_ratio_not_offered_is_refused_without_a_call():
 async def test_no_statements_on_file_is_not_found():
     r = await caller(lambda req: httpx.Response(200, json={"columns": [], "rows": []})).call(TOOL, P, {"case_id": "1042"}, {"ratio": "quick_ratio"})
     assert not r.ok and r.error == "NOT_FOUND"
+
+
+def test_the_summary_reports_the_trend_and_what_drove_it():
+    s = compute.run(TOOL.compute, "quick_ratio", spread(**QUICK))["summary"]
+    assert s == {
+        "names": ["quick ratio", "acid-test ratio", "acid test ratio"],
+        "years_worked_out": "2 of 2",
+        "from": "FY 2024-25 (audited): 1.31x",
+        "to": "FY 2025-26 (audited): 1.36x",
+        "direction": "up",
+        "change": "+0.05x",
+        "change_percent": "+3.1%",
+        "input_changes": ["Current assets +2.0%", "Inventories unchanged", "Current liabilities unchanged"],
+    }
+
+
+def test_a_percentage_ratio_changes_in_points():
+    s = compute.run(TOOL.compute, "return_on_equity", spread(profit_after_tax=[14_600_000, 16_200_000], net_worth=[52_000_000, 68_200_000]))["summary"]
+    assert s["change"] == "-4.3 pts" and s["direction"] == "down"
+    assert s["input_changes"] == ["Profit after tax +11.0%", "Net worth +31.2%"]
+
+
+def test_no_trend_from_a_single_year():
+    lines = dict(QUICK, inventories=[None, 21_600_000])
+    s = compute.run(TOOL.compute, "quick_ratio", spread(**lines))["summary"]
+    assert s == {"names": ["quick ratio", "acid-test ratio", "acid test ratio"], "years_worked_out": "1 of 2"}

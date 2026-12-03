@@ -46,6 +46,7 @@ from . import (
     outbox,
     cases,
     comparison,
+    dashboard,
     db,
     exports,
     facts,
@@ -89,8 +90,8 @@ from .config import products as config_products
 from .configstore import reader as configstore_reader
 from .configstore.schema import ApprovalMatrixSection, ChecklistTaxonomySection, DocumentTypesSection, PolicySection
 from .contracts.case import CreateCaseRequest
-from .contracts.corrections import CorrectionQueued, PageTypeRequest, PeriodRequest
-from .contracts.extra import AdditionalInformation
+from .contracts.corrections import CorrectionQueued, DocumentTypesRequest, PeriodRequest
+from .contracts.extra import AdditionalInformation, DocumentExtra
 from .contracts.ingest import IngestIntegrityFigure
 from .contracts import (
     CaseDocumentType,
@@ -115,6 +116,7 @@ from .contracts import (
     ComparisonItem,
     ReferenceRecord,
     AuditPage,
+    CaseTrail,
     ConfigVersion,
     DirectoryUser,
     EditableSettings,
@@ -141,6 +143,8 @@ from .contracts import (
     PolicyAssessment,
     Spread,
     CaseSummary,
+    Dashboard,
+    DashboardReadiness,
     Party,
     ProposalRequest,
     ReviewDecisionRequest,
@@ -372,9 +376,37 @@ def list_cases(user: dict = Depends(require("case.read")), conn: sqlite3.Connect
     return cases.list_cases(conn, only_created_by=only)
 
 
-@app.post("/api/cases", response_model=CaseDetail, status_code=201,
-          responses={409: {"model": DuplicateConflictResponse,
-                           "description": "A matching case exists; give duplicate_override_reason to create anyway."}})
+@app.get("/api/dashboard", response_model=Dashboard)
+def workbench(
+    limit: int = Query(dashboard.DEFAULT_LIMIT, ge=1, le=dashboard.MAX_LIMIT),
+    offset: int = Query(0, ge=0),
+    stage: str = "",
+    mine: bool = False,
+    review: bool = False,
+    user: dict = Depends(require("case.read")),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """The opening Workbench: one page of the cases in flight, filtered, with the counts over every case."""
+    only = None if "case.read.all" in user["permissions"] else user["id"]
+    return dashboard.page(conn, only_created_by=only, user_id=user["id"], limit=limit, offset=offset, stage=stage,
+                          mine=mine, review=review)
+
+
+@app.get("/api/dashboard/readiness", response_model=DashboardReadiness)
+def workbench_readiness(
+    user: dict = Depends(require("case.read")),
+    _: dict = Depends(require("checklist.read")),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """How many cases in progress are ready for credit, and the blocking items still open across them."""
+    only = None if "case.read.all" in user["permissions"] else user["id"]
+    try:
+        return dashboard.readiness(conn, data_root(), only_created_by=only)
+    except configstore_reader.NoPublishedConfig as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+
+
+@app.post("/api/cases", response_model=CaseDetail, status_code=201)
 def create_case(
     body: CaseCreate, user: dict = Depends(require("case.create")), conn: sqlite3.Connection = Depends(get_conn)
 ):
@@ -877,6 +909,16 @@ def case_additional_information(
         return extra_data.build(conn, data_root(), case_id, document_type)
     except configstore_reader.NoPublishedConfig as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+
+
+@app.get("/api/cases/{case_id}/extra-data", response_model=list[DocumentExtra])
+def case_extra_data(
+    case_id: str, user: dict = Depends(require("case.read")), conn: sqlite3.Connection = Depends(get_conn)
+):
+    """Each document's extra data as it was read: the label-and-value lines and the tables no field claimed, with
+    their pages. Shown folded under the document on Extracted data."""
+    _case_for(conn, case_id, user)
+    return extra_data.by_document(conn, case_id)
 
 
 @app.post("/api/cases/{case_id}/messages", response_model=OutboxMessage)
@@ -1634,21 +1676,21 @@ async def replace_file(
     return await run_in_threadpool(register)
 
 
-@app.post("/api/cases/{case_id}/documents/{document_id}/pages/{page}/type", response_model=CorrectionQueued)
-def retype_document_page(
+@app.put("/api/cases/{case_id}/documents/{document_id}/types", response_model=CorrectionQueued)
+def set_document_types(
     case_id: str,
     document_id: str,
-    page: int,
-    body: PageTypeRequest,
+    body: DocumentTypesRequest,
     user: dict = Depends(require("review.decide")),
     conn: sqlite3.Connection = Depends(get_conn),
 ):
-    """Story 7.2: read one page of a document as another type, in a document of its own; the document it came from
-    is read again without it. Recorded with the reason; the reading runs as a job."""
+    """Story 7.2: the types a document's pages are read as, one or more, each a document of its own over the same
+    pages. A type added is read from those pages again; a type removed is set aside. Recorded with the reason; the
+    reading runs as a job."""
     _case_for(conn, case_id, user)
     try:
-        return CorrectionQueued(job_id=corrections.retype_page(conn, data_root(), case_id, document_id, page,
-                                                               body.type_id, body.reason, user["id"]))
+        return CorrectionQueued(job_id=corrections.set_types(conn, data_root(), case_id, document_id, body.type_ids,
+                                                             body.reason, user["id"]))
     except corrections.CorrectionError as e:
         raise HTTPException(status_code=e.status, detail=str(e)) from e
 
@@ -1943,6 +1985,69 @@ def user_directory(_: dict = Depends(require("config.read"))):
     ]
 
 
+def _audit_entry(r: sqlite3.Row, reviewer: bool) -> dict:
+    """One decision-log row as it is shown. RBL's reference record and the reviewer's decisions on it are for
+    the reviewer only (F-25): anyone else sees that the import, confirmation or decision happened, never what it said."""
+    actor = find_user_by_id(r["actor"])
+    detail: dict = {}
+    if reviewer or not r["action"].startswith(("reference.", "comparison.")):
+        try:
+            value = json.loads(r["detail"])
+        except ValueError:
+            value = {}
+        detail = value if isinstance(value, dict) else {}
+    return {
+        "seq": r["seq"],
+        "at": r["at"],
+        "actor": r["actor"],
+        "actor_name": actor["name"] if actor else r["actor"],
+        "case_id": r["case_id"],
+        "action": r["action"],
+        "detail": detail,
+    }
+
+
+@app.get("/api/cases/{case_id}/trail", response_model=CaseTrail)
+def case_trail(
+    case_id: str,
+    before: int | None = None,
+    limit: int = 60,
+    user: dict = Depends(require("case.read")),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """What happened on this appraisal, newest first: files received, processing, decisions, edits and messages
+    sent, each with who and when. Anyone who may open the case may read it; it is the decision log scoped to the
+    case, with the same rule on what a reference or comparison entry shows. An entry that lists files also carries
+    their names (`detail.file_names`)."""
+    _case_for(conn, case_id, user)
+    limit = max(1, min(limit, 500))
+    args: list = [case_id]
+    clause = "case_id = ? AND action != 'session.signed_in'"
+    if before is not None:
+        clause += " AND seq < ?"
+        args.append(before)
+    rows = conn.execute(
+        f"SELECT seq, at, actor, case_id, action, detail FROM decision_log WHERE {clause} ORDER BY seq DESC LIMIT ?",
+        (*args, limit + 1),
+    ).fetchall()
+    page = rows[:limit]
+    reviewer = "comparison.adjudicate" in user["permissions"]
+    entries = [_audit_entry(r, reviewer) for r in page]
+    # The files an entry lists are named as the person uploaded them, so the trail can say which files they were.
+    ids = {f for e in entries for f in (e["detail"].get("files") or []) if isinstance(f, str)}
+    if ids:
+        marks = ",".join("?" * len(ids))
+        names = dict(conn.execute(
+            f"SELECT id, COALESCE(archive_path, original_name) FROM files WHERE case_id = ? AND id IN ({marks})",
+            (case_id, *ids),
+        ).fetchall())
+        for e in entries:
+            files = e["detail"].get("files")
+            if isinstance(files, list):
+                e["detail"]["file_names"] = [names.get(f, f) for f in files]
+    return {"entries": entries, "next_before": page[-1]["seq"] if len(rows) > limit and page else None}
+
+
 @app.get("/api/audit", response_model=AuditPage)
 def audit_trail(
     case_id: str | None = None,
@@ -1972,34 +2077,9 @@ def audit_trail(
     ).fetchall()
     page = rows[:limit]
 
-    def name(actor_id: str) -> str:
-        user = find_user_by_id(actor_id)
-        return user["name"] if user else actor_id
-
     reviewer = "comparison.adjudicate" in user["permissions"]
-
-    def detail(raw: str, action: str) -> dict:
-        if not reviewer and action.startswith(("reference.", "comparison.")):
-            return {}
-        try:
-            value = json.loads(raw)
-        except ValueError:
-            return {}
-        return value if isinstance(value, dict) else {}
-
     return {
-        "entries": [
-            {
-                "seq": r["seq"],
-                "at": r["at"],
-                "actor": r["actor"],
-                "actor_name": name(r["actor"]),
-                "case_id": r["case_id"],
-                "action": r["action"],
-                "detail": detail(r["detail"], r["action"]),
-            }
-            for r in page
-        ],
+        "entries": [_audit_entry(r, reviewer) for r in page],
         "next_before": page[-1]["seq"] if len(rows) > limit and page else None,
         "actors": [r[0] for r in conn.execute("SELECT DISTINCT actor FROM decision_log ORDER BY actor")],
         "actions": [r[0] for r in conn.execute("SELECT DISTINCT action FROM decision_log ORDER BY action")],

@@ -122,6 +122,22 @@ def test_persons_are_told_apart_by_din_or_an_individuals_pan(cfg):
     assert [[p.no for p in g] for g in groups] == [[1], [2, 3]]
 
 
+
+def test_a_persons_pages_stay_together_when_they_name_them_by_different_identifiers(cfg):
+    # A summary sheet names the DIN and the PAN; the registry form after it, the PAN alone.
+    def sheet(no, din, pan):
+        return page(no, title("Director KYC Summary Sheet"), f"Director Identification Number {din}", f"PAN (masked) {pan}")
+
+    def form(no, pan):
+        return page(no, title("Know Your Customer (KYC) Application Form"), f"PAN {pan}", "Residential address Hyderabad")
+
+    pages = [page(1, title("KYC of the directors"), "1. A Director", "2. B Director"),
+             sheet(2, "07714208", "AXXXX7731P"), form(3, "AXXXX7731P"),
+             sheet(4, "07714215", "BXXXX2164Q"), form(5, "BXXXX2164Q")]
+    _, groups = I.split(cfg, "director_kyc", pages)
+    assert [[p.no for p in g] for g in groups] == [[1, 2, 3], [4, 5]]
+    assert I.identify(cfg, "director_kyc", groups[1], None).key == "DIN 07714215"
+
 def test_the_model_names_the_period_and_it_counts_only_on_its_own_line(cfg):
     p = page(1, title("Balance Sheet"), "Figures relate to the twelve months ended 31 March 2026", "Share capital 50,00,000")
     p.lines[1].text  # noqa: B018 - the line the model must cite

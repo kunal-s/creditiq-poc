@@ -34,18 +34,61 @@ def _rx(pattern: str) -> re.Pattern:
     return re.compile(pattern)
 _DASHES = {ord(c): "-" for c in "‐‑‒–—―−"}
 _DROP = {ord(c): None for c in "​‌‍­﻿'’‘`"}
+_HYPHEN_BREAK = re.compile(r"(\w)-\s*\n\s*(\w)")
+_SPACED = re.compile(r"(?<!\w)(?:\w ){2,}\w(?!\w)")
+_NOT_WORD = re.compile(r"[^0-9a-z&]+")
+_NOT_DIGIT = re.compile(r"\D")
+#: Texts up to this length (phrases, title lines, single words) are folded once and remembered: the same phrase is
+#: matched against every zone of every page. Longer texts (a page's body) are folded once per zone already.
+_REMEMBER_UP_TO = 256
+
+#: A confusion table by the identity of its configuration dict: dict -> (dict, its items as a key). The dict is held,
+#: so its id cannot be reused while it is in here.
+_CONFUSED_KEYS: dict[int, tuple[dict, tuple]] = {}
+
+
+def _confused_key(confused: dict[str, str] | None) -> tuple:
+    d = _DEFAULT.confused_digits if confused is None else confused
+    hit = _CONFUSED_KEYS.get(id(d))
+    if hit is not None and hit[0] is d:
+        return hit[1]
+    key = tuple(sorted(d.items()))
+    _CONFUSED_KEYS[id(d)] = (d, key)
+    return key
+
+
+@lru_cache(maxsize=64)
+def _table(key: tuple) -> dict:
+    return str.maketrans({k: v.lower() for k, v in key})
+
+
+def _fold(text: str, table: dict) -> str:
+    t = unicodedata.normalize("NFKC", text).translate(_DASHES).translate(_DROP)
+    t = _HYPHEN_BREAK.sub(r"\1\2", t)
+    t = _SPACED.sub(lambda m: m.group(0).replace(" ", ""), t)
+    t = _NOT_WORD.sub(" ", t.lower())
+    return " ".join(_letters(w, table) for w in t.split())
+
+
+@lru_cache(maxsize=1 << 15)
+def _fold_short(text: str, key: tuple) -> str:
+    return _fold(text, _table(key))
 
 
 def fold(text: str, confused: dict[str, str] | None = None) -> str:
     """What phrases are matched against: compatibility forms folded, apostrophes dropped, a word broken by a hyphen
     at a line end joined, runs of three or more single letters joined ("S T A T E M E N T"), lower case, and every
     other mark a space."""
-    t = unicodedata.normalize("NFKC", text).translate(_DASHES).translate(_DROP)
-    t = re.sub(r"(\w)-\s*\n\s*(\w)", r"\1\2", t)
-    t = re.sub(r"(?<!\w)(?:\w ){2,}\w(?!\w)", lambda m: m.group(0).replace(" ", ""), t)
-    t = re.sub(r"[^0-9a-z&]+", " ", t.lower())
-    table = str.maketrans({k: v.lower() for k, v in (_DEFAULT.confused_digits if confused is None else confused).items()})
-    return " ".join(_letters(w, table) for w in t.split())
+    key = _confused_key(confused)
+    if len(text) <= _REMEMBER_UP_TO:
+        return _fold_short(text, key)
+    return _fold(text, _table(key))
+
+
+@lru_cache(maxsize=1 << 17)
+def _digits(word: str) -> str:
+    """The digits of a folded word, in order: a near spelling never changes them."""
+    return _NOT_DIGIT.sub("", word)
 
 
 def _letters(word: str, table: dict) -> str:
@@ -65,11 +108,48 @@ class Zones:
 
     def __post_init__(self) -> None:
         self.f = {k: fold(getattr(self, k), self.confused) for k in ("title", "footer", "body")}
+        self._words: dict[str, _Indexed] = {}
+        self._joined: dict[tuple[str, int], _Indexed] = {}
+
+    def words(self, zone: str) -> _Indexed:
+        """The zone's folded words, split once for every phrase matched against it."""
+        hit = self._words.get(zone)
+        if hit is None:
+            hit = self._words[zone] = _Indexed(self.f[zone].split())
+        return hit
+
+    def joined(self, zone: str, size: int) -> _Indexed:
+        """Every run of `size` consecutive words of the zone written together."""
+        hit = self._joined.get((zone, size))
+        if hit is None:
+            ws = self.words(zone).items
+            hit = self._joined[(zone, size)] = _Indexed(["".join(ws[i:i + size]) for i in range(len(ws) - size + 1)])
+        return hit
 
     @staticmethod
     def join(zs: list[Zones]) -> Zones:
         return Zones(*("\n".join(getattr(z, k) for z in zs) for k in ("title", "footer", "body")),
                      confused=zs[0].confused if zs else None)
+
+
+class _Indexed:
+    """Words (or runs of words) with the digits of each and their positions by length: a near spelling is within a few
+    letters of its word's length, so only the positions of those lengths are compared."""
+
+    def __init__(self, items: list[str]):
+        self.items = items
+        self.digits = [_digits(w) for w in items]
+        self.by_length: dict[int, list[int]] = {}
+        for i, w in enumerate(items):
+            self.by_length.setdefault(len(w), []).append(i)
+
+    def near_length(self, length: int, allowed: int):
+        """Positions, in order, of the items within `allowed` letters of `length`."""
+        if allowed == 0:
+            return self.by_length.get(length, ())
+        out = [i for n in range(length - allowed, length + allowed + 1) for i in self.by_length.get(n, ())]
+        out.sort()
+        return out
 
 
 def zones(kw: KeywordsConfig, page: Page) -> Zones:
@@ -142,27 +222,41 @@ def _found(kw: KeywordsConfig, e: KwEntry, z: Zones, zone: str, *, exact: bool =
     f = kw.settings.fuzzy
     if exact or len(p.replace(" ", "")) < f.min_length:
         return False
-    words = text.split()
+    zw = z.words(zone)
+    words, word_digits = zw.items, zw.digits
     want = p.split()
     joined = p.replace(" ", "")
     share = 1 - f.min_ratio
-
-    def near(a: str, b: str) -> bool:
-        # A near spelling never changes a number: form numbers and codes (GSTR-9, 3B, ITR-6) tell documents apart.
-        if re.sub(r"\D", "", a) != re.sub(r"\D", "", b):
-            return False
-        allowed = int(len(a) * share)
-        return a == b if allowed == 0 else Levenshtein.distance(a, b, score_cutoff=allowed) <= allowed
+    # Each wanted word with its digits and the wrong letters its length allows, worked out once for the zone.
+    wanted = [(a, _digits(a), int(len(a) * share)) for a in want]
 
     n = len(want)
-    for i in range(len(words) - n + 1):
-        if all(near(a, b) for a, b in zip(want, words[i:i + n])):
+    last = len(words) - n
+    first, _, first_allowed = wanted[0]
+    # A run of words can match only where its first word is within reach of the first wanted word's length.
+    for i in zw.near_length(len(first), first_allowed):
+        if i > last:
+            break
+        if all(_near(a, d, allowed, words[i + j], word_digits[i + j]) for j, (a, d, allowed) in enumerate(wanted)):
             return True
+    whole = (joined, _digits(joined), int(len(joined) * share))
     for size in {max(1, n - 1), n + 1} - {n}:
-        for i in range(len(words) - size + 1):
-            if near(joined, "".join(words[i:i + size])):
+        runs = z.joined(zone, size)
+        for i in runs.near_length(len(joined), whole[2]):
+            if _near(*whole, runs.items[i], runs.digits[i]):
                 return True
     return False
+
+
+def _near(a: str, a_digits: str, allowed: int, b: str, b_digits: str) -> bool:
+    """Whether `b` is a near spelling of `a`: within `allowed` wrong letters, and never with other digits (form numbers
+    and codes such as GSTR-9, 3B and ITR-6 tell documents apart). Words whose lengths differ by more than `allowed`
+    are told apart before any comparison: at least that many letters would have to be added or dropped."""
+    if allowed == 0:
+        return a == b
+    if abs(len(a) - len(b)) > allowed or a_digits != b_digits:
+        return False
+    return Levenshtein.distance(a, b, score_cutoff=allowed) <= allowed
 
 
 @dataclass

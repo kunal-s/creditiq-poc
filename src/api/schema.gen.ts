@@ -254,9 +254,35 @@ export interface paths {
     /**
      * Checklist Preview
      * @description F-12 at intake: the documents the proposed application will need, from the
-     *     values on the New appraisal screen. Stores nothing; no case is needed.
+     *     values on the New appraisal screen (its product, customer and case type, and what
+     *     its form declares). Stores nothing; no case is needed.
      */
     post: operations["checklist_preview_api_cases_checklist_preview_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/intake": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Case With Files
+     * @description The New appraisal screen's Create: the case (multipart field `case`, a CaseCreate as JSON) and its
+     *     files (field `files`, repeatable; single files or ZIP archives) in one request, stored together or not
+     *     at all. Refused (422, an IntakeRefusal) when the body is over the request limits, the case part is
+     *     missing, too large or invalid, the product's minimum is not met, an identifier is not valid for its
+     *     box, or fewer files than the product needs are received as new documents; 409 on a duplicate without
+     *     an override reason. Needs document.upload as well as case.create.
+     */
+    post: operations["create_case_with_files_api_cases_intake_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -274,7 +300,9 @@ export interface paths {
     put?: never;
     /**
      * Propose Case
-     * @description F-04: parse a pasted message into a proposed case. Stores nothing.
+     * @description F-04: what the start screen has so far, as a proposed case: a pasted message read into fields (when
+     *     there is one), the values typed so far (they win), the duplicate check and the product's minimum still
+     *     missing. Stores nothing.
      */
     post: operations["propose_case_api_cases_proposals_post"];
     delete?: never;
@@ -1602,6 +1630,277 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/lap/cases": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create Lap Case
+     * @description L-02: create a LAP case from its form. 422 names each value missing and each value refused (with
+     *     its reason); 409 lists the cases with an applicant's PAN or the application ID (L-02.3), as the
+     *     business-banking create does, until a duplicate_override_reason is given.
+     */
+    post: operations["create_lap_case_api_lap_cases_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Lap Case
+     * @description What a LAP case's form stored: the loan, the applicants and the properties. 404 for a case this
+     *     user may not see, and for a case not created from the form.
+     */
+    get: operations["get_lap_case_api_lap_cases__case_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/applicants": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add Lap Applicant
+     * @description L-03.7: add a co-applicant or guarantor, under the next key, with a reason.
+     */
+    post: operations["add_lap_applicant_api_lap_cases__case_id__applicants_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/applicants/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change Lap Applicant
+     * @description L-03.7: change an applicant's profile, role, other income or any value of the row, with a reason.
+     */
+    put: operations["change_lap_applicant_api_lap_cases__case_id__applicants__key__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/applicants/{key}/removal": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Remove Lap Applicant
+     * @description L-03.7: take a co-applicant or guarantor off the case, with a reason. The applicant cannot be
+     *     removed. Documents on file stay, unattributed where they matched this person.
+     */
+    post: operations["remove_lap_applicant_api_lap_cases__case_id__applicants__key__removal_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/indicative-eligibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Lap Indicative Eligibility
+     * @description L-05: what the values declared on the form allow (the calculator of L-23). Indicative, never part of
+     *     the CAM. 404 for a case this user may not see, and for a case not created from the form.
+     */
+    get: operations["lap_indicative_eligibility_api_lap_cases__case_id__indicative_eligibility_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/loan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change Lap Loan
+     * @description L-01.3: change the loan's values, the case type among them, with a reason.
+     */
+    put: operations["change_lap_loan_api_lap_cases__case_id__loan_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/properties/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change Lap Property
+     * @description L-04: change a property's values and its owners, with a reason.
+     */
+    put: operations["change_lap_property_api_lap_cases__case_id__properties__key__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/document-types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Lap Document Type List
+     * @description TC-L14: the document types a person may assign by hand on a loan against property case, beyond the
+     *     published ones.
+     */
+    get: operations["lap_document_type_list_api_lap_document_types_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/drafts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Lap Drafts
+     * @description L-02.4: this person's saved forms, the latest first.
+     */
+    get: operations["list_lap_drafts_api_lap_drafts_get"];
+    put?: never;
+    /**
+     * Save Lap Draft
+     * @description L-02.4: save the form as a draft. A draft has no case ID and no checklist, and holds no files.
+     */
+    post: operations["save_lap_draft_api_lap_drafts_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/drafts/{draft_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Lap Draft */
+    get: operations["get_lap_draft_api_lap_drafts__draft_id__get"];
+    /** Replace Lap Draft */
+    put: operations["replace_lap_draft_api_lap_drafts__draft_id__put"];
+    post?: never;
+    /** Delete Lap Draft */
+    delete: operations["delete_lap_draft_api_lap_drafts__draft_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/form": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Lap Form
+     * @description L-02: the form a LAP case is created from (config/lap_intake.yaml): its sections, the lists its
+     *     fields offer, and the signed-in user's branch, which the loan takes when none is chosen.
+     */
+    get: operations["lap_form_api_lap_form_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/proposals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Propose Lap Values
+     * @description L-02.1: read a pasted RM message into proposed values for the LAP form, each with where in the message
+     *     it was read. Stores nothing; the person reviews and applies.
+     */
+    post: operations["propose_lap_values_api_lap_proposals_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/meta": {
     parameters: {
       query?: never;
@@ -2564,13 +2863,19 @@ export interface components {
      *     (F-04) fills `header` with sources; a direct create leaves it empty.
      */
     CaseCreate: {
-      /** Amount Inr */
+      /**
+       * Amount Inr
+       * @default 0
+       */
       amount_inr: number;
       /** Application Id */
       application_id?: string | null;
       /** Bank Stage */
       bank_stage?: string | null;
-      /** Borrower */
+      /**
+       * Borrower
+       * @default
+       */
       borrower: string;
       /** Branch */
       branch?: string | null;
@@ -2595,10 +2900,18 @@ export interface components {
       constitution: string;
       /** Customer Id */
       customer_id?: string | null;
+      /** Customer Type */
+      customer_type?: string | null;
       /** Duplicate Override Reason */
       duplicate_override_reason?: string | null;
       /** Facilities */
-      facilities: string[];
+      facilities?: string[];
+      /** Groups */
+      groups?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["HeaderField"];
+        }[];
+      };
       /** Gstin */
       gstin?: string | null;
       /** Header */
@@ -2611,6 +2924,10 @@ export interface components {
       pan?: string | null;
       /** Product */
       product?: string | null;
+      /** Program */
+      program?: string | null;
+      /** Tenure Months */
+      tenure_months?: number | null;
       /** Udyam */
       udyam?: string | null;
     };
@@ -2658,6 +2975,8 @@ export interface components {
       created_by: string;
       /** Customer Id */
       customer_id?: string | null;
+      /** Customer Type */
+      customer_type?: string | null;
       /** Facilities */
       facilities: string[];
       /**
@@ -2670,6 +2989,12 @@ export interface components {
        * @default 0
        */
       files_attention: number;
+      /** Groups */
+      groups?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["HeaderField"];
+        }[];
+      };
       /** Gstin */
       gstin: string | null;
       /** Header */
@@ -2684,6 +3009,8 @@ export interface components {
       pan: string | null;
       /** Product */
       product?: string | null;
+      /** Program */
+      program?: string | null;
       /** Rm */
       rm: string;
       /**
@@ -2699,6 +3026,8 @@ export interface components {
         | "Policy"
         | "Outputs"
         | "Completed";
+      /** Tenure Months */
+      tenure_months?: number | null;
       /** Udyam */
       udyam: string | null;
     };
@@ -2754,6 +3083,16 @@ export interface components {
       last_made: string;
       /** Name */
       name: string;
+    };
+    /**
+     * CaseElsewhere
+     * @description A matching case another RM holds, named without its details: the user may not read it (F-03).
+     */
+    CaseElsewhere: {
+      /** Id */
+      id: string;
+      /** Rm */
+      rm: string;
     };
     /** CaseFacts */
     CaseFacts: {
@@ -2821,6 +3160,8 @@ export interface components {
     CaseProposal: {
       /** Duplicates */
       duplicates?: components["schemas"]["CaseSummary"][];
+      /** Duplicates Elsewhere */
+      duplicates_elsewhere?: components["schemas"]["CaseElsewhere"][];
       /** Fields */
       fields: {
         [key: string]: components["schemas"]["ProposedField"];
@@ -2830,7 +3171,7 @@ export interface components {
       /** Stripped */
       stripped?: components["schemas"]["StrippedSpan"][];
       /** Text Sha256 */
-      text_sha256: string;
+      text_sha256?: string | null;
     };
     /**
      * CaseSummary
@@ -2849,6 +3190,8 @@ export interface components {
       constitution: string;
       /** Created At */
       created_at: string;
+      /** Customer Type */
+      customer_type?: string | null;
       /** Facilities */
       facilities: string[];
       /**
@@ -2867,6 +3210,8 @@ export interface components {
       open_review_items: number;
       /** Product */
       product?: string | null;
+      /** Program */
+      program?: string | null;
       /** Rm */
       rm: string;
       /**
@@ -3033,21 +3378,41 @@ export interface components {
       substituted?: string | null;
       target?: components["schemas"]["EditTarget"] | null;
     };
+    /**
+     * ChecklistCondition
+     * @description When an item applies beyond its product, customer type and case type: ANY one part is enough
+     *     (plan 2026-11-27 section 7.3). Each id is checked against config/app.yaml and the product's form in
+     *     config/intake.yaml when the configuration is published.
+     */
+    ChecklistCondition: {
+      /** Case Types */
+      case_types?: string[];
+      /** Declared */
+      declared?: string[];
+      /** Rows */
+      rows?: string[];
+    };
     /** ChecklistItemDef */
     ChecklistItemDef: {
       /** Basis */
       basis: string;
       /** Blocking */
       blocking: boolean;
+      /** Case Types */
+      case_types?: string[];
       /** Category */
       category: string;
       /** Constitutions */
       constitutions: ("private_limited" | "proprietorship" | "partnership")[];
       coverage?: components["schemas"]["CoverageRule"] | null;
+      /** Customer Types */
+      customer_types?: string[];
       /** Id */
       id: string;
       /** Name */
       name: string;
+      /** Products */
+      products?: string[];
       /** Request */
       request?: string | null;
       /** Requires Attributes */
@@ -3060,6 +3425,7 @@ export interface components {
         "published_policy" | "regulatory" | "industry_standard" | "provisional" | "rbl_supplied";
       /** Weight */
       weight: number;
+      when_any?: components["schemas"]["ChecklistCondition"] | null;
       /** Why */
       why: string;
     };
@@ -3077,8 +3443,12 @@ export interface components {
       item_id: string;
       /** Name */
       name: string;
+      /** Request */
+      request?: string | null;
       /** Section */
       section: string;
+      /** Stage */
+      stage?: string | null;
       /**
        * Status
        * @enum {string}
@@ -3138,8 +3508,20 @@ export interface components {
        * @default unknown
        */
       constitution: string;
+      /** Customer Type */
+      customer_type?: string | null;
       /** Facilities */
       facilities?: string[];
+      /** Fields */
+      fields?: {
+        [key: string]: string | null;
+      };
+      /** Groups */
+      groups?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["HeaderField"];
+        }[];
+      };
       /** Product */
       product?: string | null;
     };
@@ -3152,6 +3534,7 @@ export interface components {
       disbursement_gate_threshold: number;
       /** Items */
       items: components["schemas"]["ChecklistItemDef"][];
+      lap?: components["schemas"]["LapChecklist"] | null;
       /** Review Gate Threshold */
       review_gate_threshold: number;
       /** Section Weight */
@@ -3348,6 +3731,8 @@ export interface components {
        * @default 0
        */
       months: number;
+      /** Named In */
+      named_in?: string[];
       /**
        * Offset
        * @default 0
@@ -3355,6 +3740,8 @@ export interface components {
       offset: number;
       /** Statements */
       statements?: string[];
+      /** What */
+      what?: string | null;
     };
     /**
      * CreateCaseRequest
@@ -3606,6 +3993,26 @@ export interface components {
       types: components["schemas"]["DocumentTypeDef"][];
     };
     /**
+     * DuplicateConflict
+     * @description 409 from a create: a matching case exists (F-04.5). Send `duplicate_override_reason` to create
+     *     anyway; the reason covers the matches listed here.
+     */
+    DuplicateConflict: {
+      /** Duplicates */
+      duplicates: components["schemas"]["CaseSummary"][];
+      /** Duplicates Elsewhere */
+      duplicates_elsewhere?: components["schemas"]["CaseElsewhere"][];
+      /** Message */
+      message: string;
+    };
+    /**
+     * DuplicateConflictResponse
+     * @description The body of a 409 from a create.
+     */
+    DuplicateConflictResponse: {
+      detail: components["schemas"]["DuplicateConflict"];
+    };
+    /**
      * EditTarget
      * @description What an edit of this figure names.
      */
@@ -3789,6 +4196,22 @@ export interface components {
       unit: "%" | "inr" | "days" | "ratio";
       /** Value */
       value: number;
+    };
+    /** EligibilityLimit */
+    EligibilityLimit: {
+      /** Detail */
+      detail?: {
+        [key: string]: number | string;
+      };
+      /**
+       * Id
+       * @enum {string}
+       */
+      id: "requested" | "foir" | "ltv" | "loan_to_income" | "product";
+      /** Limit Inr */
+      limit_inr: number | null;
+      /** Missing */
+      missing?: ("income" | "property_value" | "tenor")[];
     };
     /**
      * Evidence
@@ -4104,7 +4527,15 @@ export interface components {
        * @enum {string}
        */
       area:
-        "identity" | "authority" | "turnover" | "tax" | "financials" | "accounts" | "obligations";
+        | "identity"
+        | "authority"
+        | "turnover"
+        | "tax"
+        | "financials"
+        | "accounts"
+        | "obligations"
+        | "income"
+        | "property";
       /** Blocking */
       blocking: boolean;
       /** Case Id */
@@ -4286,6 +4717,41 @@ export interface components {
     IncorporationFact: {
       company_type?: components["schemas"]["FactValue"] | null;
       date_of_incorporation?: components["schemas"]["FactValue"] | null;
+    };
+    /**
+     * IndicativeEligibility
+     * @description What the declared values allow. Never an approval or a decline; never part of the CAM.
+     */
+    IndicativeEligibility: {
+      /** Below Product Minimum */
+      below_product_minimum: boolean;
+      /**
+       * Binding
+       * @enum {string}
+       */
+      binding: "requested" | "foir" | "ltv" | "loan_to_income" | "product";
+      /** Case Id */
+      case_id: string;
+      /** Complete */
+      complete: boolean;
+      /** Eligible Inr */
+      eligible_inr: number;
+      /** Emi Per Lakh Inr */
+      emi_per_lakh_inr: number;
+      /** Foir Pct */
+      foir_pct?: number | null;
+      /** Headroom Inr */
+      headroom_inr: number;
+      /** Limits */
+      limits: components["schemas"]["EligibilityLimit"][];
+      /** Requested Inr */
+      requested_inr: number;
+      /** Roi Pct */
+      roi_pct: number;
+      /** Shortfall Inr */
+      shortfall_inr: number;
+      /** Tenor Months */
+      tenor_months: number;
     };
     /**
      * IngestIntegrityEvidence
@@ -4505,6 +4971,172 @@ export interface components {
       start: number;
     };
     /**
+     * IntakeCreated
+     * @description POST /api/cases/intake: the case and its files, created together.
+     */
+    IntakeCreated: {
+      case: components["schemas"]["CaseDetail"];
+      upload: components["schemas"]["UploadResult"];
+    };
+    /** IntakeDocuments */
+    IntakeDocuments: {
+      /** Min Files */
+      min_files: number;
+      /** Required */
+      required: boolean;
+      /** Suggested */
+      suggested?: string[];
+    };
+    /**
+     * IntakeField
+     * @description One field of the form (config/intake.yaml).
+     */
+    IntakeField: {
+      /** Alternative */
+      alternative?: string | null;
+      /** From Section */
+      from_section?: string | null;
+      /** Holder */
+      holder?: ("individual" | "entity") | null;
+      /** Id */
+      id: string;
+      /** Length */
+      length?: number | null;
+      /** Options */
+      options?: components["schemas"]["Option"][] | null;
+      /**
+       * Required
+       * @default false
+       */
+      required: boolean;
+      /** Show When */
+      show_when?: {
+        [key: string]: string[];
+      } | null;
+      /**
+       * Type
+       * @enum {string}
+       */
+      type:
+        | "text"
+        | "amount"
+        | "number"
+        | "months"
+        | "choice"
+        | "yes_no"
+        | "pan"
+        | "gstin"
+        | "cin_or_llpin"
+        | "udyam"
+        | "digits"
+        | "pincode"
+        | "date"
+        | "parties";
+      /** Unless */
+      unless?: {
+        [key: string]: string[];
+      } | null;
+    };
+    /**
+     * IntakeIdentifier
+     * @description An identifier box on the start screen: always optional.
+     */
+    IntakeIdentifier: {
+      /** Holder */
+      holder?: ("individual" | "entity") | null;
+      /** Id */
+      id: string;
+      /** Show When */
+      show_when?: {
+        [key: string]: string[];
+      } | null;
+      /**
+       * Type
+       * @enum {string}
+       */
+      type: "pan" | "gstin" | "cin_or_llpin" | "udyam" | "text";
+      /** Unless */
+      unless?: {
+        [key: string]: string[];
+      } | null;
+    };
+    /**
+     * IntakePeople
+     * @description A section whose rows are the case's parties.
+     */
+    IntakePeople: {
+      /** Default Role */
+      default_role: string;
+      /** Primary Role */
+      primary_role?: string | null;
+    };
+    /** IntakeProduct */
+    IntakeProduct: {
+      /** Sections */
+      sections: components["schemas"]["IntakeSection"][];
+      start: components["schemas"]["IntakeStart"];
+    };
+    /**
+     * IntakeRefusal
+     * @description Why POST /api/cases/intake created nothing (422): `code` says which rule, `message` says it in
+     *     words. No case and no file is left behind.
+     */
+    IntakeRefusal: {
+      /**
+       * Code
+       * @enum {string}
+       */
+      code:
+        | "bad_body"
+        | "case_part"
+        | "case_invalid"
+        | "minimum_missing"
+        | "identifier_invalid"
+        | "too_few_files";
+      /** Message */
+      message: string;
+      /** Min Files */
+      min_files?: number | null;
+      /** Missing */
+      missing?: string[];
+      /** Registered */
+      registered?: number | null;
+    };
+    /**
+     * IntakeRefusalResponse
+     * @description The body of a 422 from POST /api/cases/intake.
+     */
+    IntakeRefusalResponse: {
+      detail: components["schemas"]["IntakeRefusal"];
+    };
+    /** IntakeSection */
+    IntakeSection: {
+      /** Fields */
+      fields: components["schemas"]["IntakeField"][];
+      /** Id */
+      id: string;
+      people?: components["schemas"]["IntakePeople"] | null;
+      /** Repeat */
+      repeat?: {
+        [key: string]: number;
+      } | null;
+      /** Show When */
+      show_when?: {
+        [key: string]: string[];
+      } | null;
+    };
+    /** IntakeStart */
+    IntakeStart: {
+      documents: components["schemas"]["IntakeDocuments"];
+      /** Identifiers */
+      identifiers: components["schemas"]["IntakeIdentifier"][];
+      /**
+       * Message Required
+       * @default false
+       */
+      message_required: boolean;
+    };
+    /**
      * IntegrityReview
      * @description F-07A: a person's conclusion on a file, after looking at its evidence. Never set by
      *     the checks; the latest recorded is shown, every one is kept.
@@ -4584,6 +5216,399 @@ export interface components {
       suspicious?: string[];
       /** Unconfigured */
       unconfigured?: string[];
+    };
+    /** LapApplicant */
+    LapApplicant: {
+      /** Key */
+      key: string;
+      /** Name */
+      name: string;
+      /** Profile */
+      profile: string | null;
+      /** Profile Label */
+      profile_label?: string | null;
+      /** Role */
+      role: string;
+      /** Role Label */
+      role_label: string;
+      /** Seq */
+      seq: number;
+      /** Values */
+      values: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+    };
+    /**
+     * LapApplicantChange
+     * @description An applicant's row as it is to be: every value of the row (a value left out is cleared). Used to
+     *     change an applicant (its key is in the path) and to add one (the engine gives the key).
+     */
+    LapApplicantChange: {
+      /** Reason */
+      reason: string;
+      /** Values */
+      values: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+    };
+    /**
+     * LapAppliesTo
+     * @description When an item applies (L-06.1, L-06.2). Every key given must match; a key left out matches
+     *     everything. Values are ids of config/lap_intake.yaml's option lists.
+     */
+    LapAppliesTo: {
+      /** Case Types */
+      case_types?: string[] | null;
+      /** Has */
+      has?: string[] | null;
+      /** Other Income */
+      other_income?: string[] | null;
+      /** Profiles */
+      profiles?: string[] | null;
+      /** Property Types */
+      property_types?: string[] | null;
+      /** Roles */
+      roles?: string[] | null;
+    };
+    /** LapCaseCreate */
+    LapCaseCreate: {
+      /** Applicants */
+      applicants: components["schemas"]["LapRow"][];
+      /** Duplicate Override Reason */
+      duplicate_override_reason?: string | null;
+      /** Loan */
+      loan: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+      /** Properties */
+      properties: components["schemas"]["LapRow"][];
+    };
+    /** LapCaseDetail */
+    LapCaseDetail: {
+      /** Applicants */
+      applicants: components["schemas"]["LapApplicant"][];
+      /** Case Id */
+      case_id: string;
+      /** Loan */
+      loan: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+      /** Properties */
+      properties: components["schemas"]["LapProperty"][];
+    };
+    /**
+     * LapChecklist
+     * @description The loan against property checklist (docs/lap-functional-requirements.md L-06), derived after a
+     *     case is created from its applicants, properties and case type (engine/lap/checklist.py).
+     */
+    LapChecklist: {
+      /** Items */
+      items: components["schemas"]["LapItemDef"][];
+      /** Pending Document Types */
+      pending_document_types?: components["schemas"]["LapPendingType"][];
+      /** Review Gate Stages */
+      review_gate_stages: string[];
+      /** Review Gate Threshold */
+      review_gate_threshold: number;
+      /** Sections */
+      sections: string[];
+      /** Stages */
+      stages: components["schemas"]["LapStage"][];
+    };
+    /**
+     * LapDocumentType
+     * @description A document type the loan against property checklist names that is not published yet.
+     */
+    LapDocumentType: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /** LapDraft */
+    LapDraft: {
+      /** Applicants */
+      applicants?: components["schemas"]["LapRow"][];
+      /** Created At */
+      created_at: string;
+      /** Id */
+      id: string;
+      /** Loan */
+      loan?: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+      /** Message Fields */
+      message_fields?: string[];
+      /** Properties */
+      properties?: components["schemas"]["LapRow"][];
+      /** Title */
+      title: string;
+      /** Updated At */
+      updated_at: string;
+    };
+    /**
+     * LapDraftBody
+     * @description The form as typed, not yet a case: the values of each section, the rows' keys, and the paths of
+     *     the values taken from a pasted message (so they stay marked). No files.
+     */
+    LapDraftBody: {
+      /** Applicants */
+      applicants?: components["schemas"]["LapRow"][];
+      /** Loan */
+      loan?: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+      /** Message Fields */
+      message_fields?: string[];
+      /** Properties */
+      properties?: components["schemas"]["LapRow"][];
+      /** Title */
+      title?: string | null;
+    };
+    /** LapDraftSummary */
+    LapDraftSummary: {
+      /** Amount Inr */
+      amount_inr?: number | null;
+      /** Id */
+      id: string;
+      /** Title */
+      title: string;
+      /** Updated At */
+      updated_at: string;
+    };
+    /** LapField */
+    LapField: {
+      /** Id */
+      id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind:
+        | "select"
+        | "text"
+        | "amount"
+        | "months"
+        | "pan"
+        | "checkbox"
+        | "aadhaar_last4"
+        | "gstin"
+        | "udyam"
+        | "checks"
+        | "pin"
+        | "owners"
+        | "names";
+      /** Options */
+      options?: string | null;
+      /** Required */
+      required?: ("all" | "first") | null;
+      /** Show When */
+      show_when?: {
+        [key: string]: (string | boolean)[];
+      };
+    };
+    /** LapForm */
+    LapForm: {
+      /** Branch Default */
+      branch_default: string | null;
+      /** Options */
+      options: {
+        [key: string]: components["schemas"]["LapOption"][];
+      };
+      /** Sections */
+      sections: components["schemas"]["LapSection"][];
+    };
+    /**
+     * LapItemDef
+     * @description A loan against property checklist item (L-06.2), repeated per applicant or per property by
+     *     its scope (L-06.3).
+     */
+    LapItemDef: {
+      applies_to?: components["schemas"]["LapAppliesTo"];
+      /** Basis */
+      basis: string;
+      /** Blocking */
+      blocking: boolean;
+      coverage?: components["schemas"]["CoverageRule"] | null;
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Request */
+      request: string;
+      /** Satisfied By */
+      satisfied_by: string[];
+      /**
+       * Scope
+       * @enum {string}
+       */
+      scope: "case" | "applicant" | "property" | "owner";
+      /** Section */
+      section: string;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source:
+        "published_policy" | "regulatory" | "industry_standard" | "provisional" | "rbl_supplied";
+      /** Stage */
+      stage: string;
+      /** Weight */
+      weight: number;
+      /** Why */
+      why: string;
+    };
+    /**
+     * LapLoanChange
+     * @description The loan's values as they are to be, the case type among them: every value (one left out is cleared).
+     */
+    LapLoanChange: {
+      /** Loan */
+      loan: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+      /** Reason */
+      reason: string;
+    };
+    /** LapOption */
+    LapOption: {
+      /** Id */
+      id: string;
+      /** Label */
+      label: string;
+    };
+    /**
+     * LapPendingType
+     * @description A document type the checklist names that the document types do not hold yet. Its items are
+     *     satisfied once the type is published and documents are recognised as it (L-07).
+     */
+    LapPendingType: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+    };
+    /** LapPrefill */
+    LapPrefill: {
+      /** Stripped */
+      stripped: components["schemas"]["StrippedSpan"][];
+      /** Text Sha256 */
+      text_sha256: string;
+      /** Values */
+      values: components["schemas"]["LapProposedValue"][];
+    };
+    /** LapPrefillCandidate */
+    LapPrefillCandidate: {
+      span: components["schemas"]["Span"];
+      /** Value */
+      value: string | number | boolean | string[] | null;
+    };
+    /** LapPrefillRequest */
+    LapPrefillRequest: {
+      /** Text */
+      text: string;
+    };
+    /** LapProperty */
+    LapProperty: {
+      /** Key */
+      key: string;
+      /** Seq */
+      seq: number;
+      /** Values */
+      values: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+    };
+    /**
+     * LapPropertyChange
+     * @description A property's row as it is to be: every value of the row (a value left out is cleared).
+     */
+    LapPropertyChange: {
+      /** Reason */
+      reason: string;
+      /** Values */
+      values: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+    };
+    /**
+     * LapProposedValue
+     * @description One value the message proposes for a field of the form, with where it was read. Nothing is stored:
+     *     the person reviews and applies it. `unclear` carries no value, only the candidates.
+     */
+    LapProposedValue: {
+      /** Candidates */
+      candidates?: components["schemas"]["LapPrefillCandidate"][];
+      /** Field */
+      field: string;
+      /** Note */
+      note?: string | null;
+      /** Row */
+      row: number;
+      /**
+       * Section
+       * @enum {string}
+       */
+      section: "loan" | "applicants" | "properties";
+      span?: components["schemas"]["Span"] | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "found" | "unclear" | "not_found" | "invalid";
+      /** Value */
+      value?: string | number | boolean | string[] | null;
+    };
+    /**
+     * LapRemoval
+     * @description Taking a co-applicant or guarantor off the case.
+     */
+    LapRemoval: {
+      /** Reason */
+      reason: string;
+    };
+    /** LapRow */
+    LapRow: {
+      /** Key */
+      key: string;
+      /** Values */
+      values?: {
+        [key: string]: string | number | boolean | string[] | null;
+      };
+    };
+    /** LapSection */
+    LapSection: {
+      /** Fields */
+      fields: components["schemas"]["LapField"][];
+      /**
+       * Id
+       * @enum {string}
+       */
+      id: "loan" | "applicants" | "properties";
+      /**
+       * Max Rows
+       * @default 1
+       */
+      max_rows: number;
+      /**
+       * Min Rows
+       * @default 1
+       */
+      min_rows: number;
+      /** Repeating */
+      repeating: boolean;
+      /** Required Any */
+      required_any?: string[];
+    };
+    /**
+     * LapStage
+     * @description A bank stage a loan against property document is needed by (L-06.4).
+     */
+    LapStage: {
+      /** Id */
+      id: string;
+      /** Label */
+      label: string;
     };
     /**
      * LogicalDocument
@@ -4705,13 +5730,30 @@ export interface components {
       channels: components["schemas"]["Option"][];
       /** Constitutions */
       constitutions: components["schemas"]["Option"][];
+      /** Customer Types */
+      customer_types?: components["schemas"]["Option"][];
       /** Facilities */
       facilities: components["schemas"]["Option"][];
       features?: components["schemas"]["Features"];
+      /**
+       * Form Field Max Kb
+       * @default 256
+       */
+      form_field_max_kb: number;
+      /** Intake */
+      intake?: {
+        [key: string]: components["schemas"]["IntakeProduct"];
+      };
+      /** Product Case Types */
+      product_case_types?: {
+        [key: string]: components["schemas"]["Option"][];
+      };
       /** Product Default */
       product_default?: string | null;
       /** Products */
-      products: components["schemas"]["Option"][];
+      products: components["schemas"]["ProductMeta"][];
+      /** Programs */
+      programs?: components["schemas"]["Option"][];
     };
     /**
      * ModelCall
@@ -5068,6 +6110,21 @@ export interface components {
       unit?: string | null;
     };
     /**
+     * NotApplicableItem
+     * @description Loan against property: an item that does not apply to an applicant, a property or the case,
+     *     and why (L-06.5).
+     */
+    NotApplicableItem: {
+      /** Group */
+      group: string;
+      /** Item Id */
+      item_id: string;
+      /** Name */
+      name: string;
+      /** Reason */
+      reason: string;
+    };
+    /**
      * Obligation
      * @description A recurring debit that looks like a loan instalment (F-18.4).
      */
@@ -5177,7 +6234,16 @@ export interface components {
        * Role
        * @enum {string}
        */
-      role: "borrower" | "director" | "partner" | "proprietor" | "guarantor" | "promoter";
+      role:
+        | "borrower"
+        | "director"
+        | "partner"
+        | "proprietor"
+        | "guarantor"
+        | "promoter"
+        | "applicant"
+        | "co_applicant"
+        | "owner_only";
       /** Source */
       source: string;
     };
@@ -5603,12 +6669,54 @@ export interface components {
       /** Label */
       label: string;
     };
-    /** ProposalRequest */
+    /**
+     * ProductMeta
+     * @description A product a case can be opened under, with the lists a case of it may carry (config/app.yaml).
+     */
+    ProductMeta: {
+      /** Case Types */
+      case_types: components["schemas"]["Option"][];
+      /** Customer Types */
+      customer_types: components["schemas"]["Option"][];
+      /** Form */
+      form?: string | null;
+      /** Id */
+      id: string;
+      /** Label */
+      label: string;
+      /** Minimum */
+      minimum: string[];
+      /** Prefix */
+      prefix: string;
+      /** Programs */
+      programs: components["schemas"]["Option"][];
+      /** Stages */
+      stages: components["schemas"]["Option"][];
+      /** Tabs */
+      tabs?: string[] | null;
+    };
+    /**
+     * ProposalRequest
+     * @description What the start screen has so far. Every part is optional: with no text nothing is read, and
+     *     the answer is only the duplicate check and what the product's minimum still lacks.
+     */
     ProposalRequest: {
       /** Channel */
       channel: string;
+      /** Fields */
+      fields?: {
+        [key: string]: string | null;
+      };
+      /** Groups */
+      groups?: {
+        [key: string]: {
+          [key: string]: components["schemas"]["HeaderField"];
+        }[];
+      };
+      /** Product */
+      product?: string | null;
       /** Text */
-      text: string;
+      text?: string | null;
     };
     /** ProposedCandidate */
     ProposedCandidate: {
@@ -5625,6 +6733,8 @@ export interface components {
       candidates?: components["schemas"]["ProposedCandidate"][];
       /** Note */
       note?: string | null;
+      /** Source */
+      source?: string | null;
       span?: components["schemas"]["Span"] | null;
       /**
        * Status
@@ -5650,6 +6760,11 @@ export interface components {
       group: "documents_needed" | "documents_to_redo" | "clarifications";
       /** Id */
       id: string;
+      /**
+       * No Longer Needed
+       * @default false
+       */
+      no_longer_needed: boolean;
       /**
        * Resolved
        * @default false
@@ -5684,8 +6799,12 @@ export interface components {
       gate_met: boolean;
       /** Gate Pct */
       gate_pct: number;
+      /** Groups */
+      groups?: string[];
       /** Items */
       items: components["schemas"]["ChecklistItemState"][];
+      /** Not Applicable */
+      not_applicable?: components["schemas"]["NotApplicableItem"][];
       /** Provisional */
       provisional: boolean;
       /**
@@ -6681,7 +7800,15 @@ export interface components {
        * @enum {string}
        */
       area:
-        "identity" | "authority" | "turnover" | "tax" | "financials" | "accounts" | "obligations";
+        | "identity"
+        | "authority"
+        | "turnover"
+        | "tax"
+        | "financials"
+        | "accounts"
+        | "obligations"
+        | "income"
+        | "property";
       /** Blocking Open */
       blocking_open: number;
       /** Discrepancies */
@@ -7302,6 +8429,15 @@ export interface operations {
           "application/json": components["schemas"]["CaseDetail"];
         };
       };
+      /** @description A matching case exists; give duplicate_override_reason to create anyway. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DuplicateConflictResponse"];
+        };
+      };
       /** @description Validation Error */
       422: {
         headers: {
@@ -7344,6 +8480,56 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  create_case_with_files_api_cases_intake_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": {
+          /** @description The case to create: a CaseCreate as JSON, at most uploads.max_form_field_kb (Meta.form_field_max_kb). */
+          case: string;
+          /** @description How the files arrived; default upload. */
+          channel?: string;
+          files: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntakeCreated"];
+        };
+      };
+      /** @description A matching case exists; give duplicate_override_reason to create anyway. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DuplicateConflictResponse"];
+        };
+      };
+      /** @description Nothing was created. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IntakeRefusalResponse"];
         };
       };
     };
@@ -9846,6 +11032,559 @@ export interface operations {
           "application/json": {
             [key: string]: unknown;
           };
+        };
+      };
+    };
+  };
+  create_lap_case_api_lap_cases_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapCaseCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CaseDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_lap_case_api_lap_cases__case_id__get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapCaseDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  add_lap_applicant_api_lap_cases__case_id__applicants_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapApplicantChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapCaseDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_lap_applicant_api_lap_cases__case_id__applicants__key__put: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapApplicantChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapCaseDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  remove_lap_applicant_api_lap_cases__case_id__applicants__key__removal_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapRemoval"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapCaseDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  lap_indicative_eligibility_api_lap_cases__case_id__indicative_eligibility_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IndicativeEligibility"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_lap_loan_api_lap_cases__case_id__loan_put: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapLoanChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapCaseDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_lap_property_api_lap_cases__case_id__properties__key__put: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapPropertyChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapCaseDetail"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  lap_document_type_list_api_lap_document_types_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapDocumentType"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_lap_drafts_api_lap_drafts_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapDraftSummary"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  save_lap_draft_api_lap_drafts_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapDraftBody"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapDraft"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_lap_draft_api_lap_drafts__draft_id__get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        draft_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapDraft"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  replace_lap_draft_api_lap_drafts__draft_id__put: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        draft_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapDraftBody"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapDraft"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_lap_draft_api_lap_drafts__draft_id__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        draft_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  lap_form_api_lap_form_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapForm"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  propose_lap_values_api_lap_proposals_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapPrefillRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapPrefill"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };

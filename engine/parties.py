@@ -24,10 +24,13 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import load_app_config
+from . import intake
+from .config import ProductConfig, load_app_config
+from .config import product as product_config
 from .configstore import reader
 from .configstore.schema import PartyList
 from .contracts import Party
+from .lap import PRODUCT as LAP_PRODUCT
 from .names import normalise_name, similarity, tokens
 from .review_items import close_item, raise_item
 from .util import stable_id
@@ -79,6 +82,7 @@ class _Party:
     source: str
     pan: str | None = None
     din: str | None = None
+    aadhaar_last4: str | None = None
     ord: int = 0
     id: str = ""
     kyc: list[str] = field(default_factory=list)
@@ -147,6 +151,11 @@ def _types(row: sqlite3.Row) -> list[str]:
 def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
     tol = name_tolerance(root)
     case = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+    if case["product"] == LAP_PRODUCT:
+        # A loan against property case's parties are its applicants (L-03.8), not a borrower and promoters.
+        from .lap.parties import applicant_parties
+
+        return applicant_parties(conn, case_id)
     header = json.loads(case["header"] or "{}")
     parties: list[_Party] = []
 
@@ -165,7 +174,9 @@ def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[
         parties.append(p)
 
     borrower_source = (header.get("borrower") or {}).get("source") or "person"
-    add(_Party(name=case["borrower"], role="borrower", source=borrower_source, pan=case["pan"]))
+    borrower = _Party(name=case["borrower"], role="borrower", source=borrower_source, pan=case["pan"])
+    add(borrower)
+    _add_intake_people(case, borrower, add, tol)
 
     type_defs = {t.id: t for t in reader.load_document_types(root).types}
     for doc in _active_documents(conn, case_id):
@@ -188,6 +199,54 @@ def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[
     for p in parties:
         p.id = stable_id("PTY", case_id, normalise_name(p.name))
     return parties
+
+
+def _add_intake_people(case: sqlite3.Row, borrower: _Party, add, tol: float) -> None:
+    """The people the intake form names, as parties with the form as their source. A loan against property
+    made to its primary applicant is one party, the borrower, whose own KYC is asked for and to whom personal
+    documents are attributed (the primary role); a borrower of another name (a business) keeps its own
+    party, and the applicant has theirs."""
+    for person in intake_people(_case_product(case), json.loads(case["intake_groups"] or "{}")):
+        if person["primary"] and similarity(person["name"], borrower.name) >= tol:
+            borrower.role = person["role"]
+            borrower.pan = borrower.pan or person["pan"]
+            continue
+        add(_Party(name=person["name"], role=person["role"], source="intake", pan=person["pan"], din=person["din"]))
+
+
+def _case_product(case: sqlite3.Row) -> ProductConfig:
+    """The case's product; a case from before products were recorded is of the default product."""
+    try:
+        return product_config(case["product"])
+    except KeyError:
+        return product_config(None)
+
+
+def _cell(row: dict, name: str) -> str | None:
+    value = (row.get(name) or {}).get("value")
+    text = str(value).strip() if value is not None else ""
+    return text or None
+
+
+def intake_people(product: ProductConfig, groups: dict) -> list[dict]:
+    """The people the intake form names, from its people sections (config/intake.yaml `people`): name,
+    role (the section's default role when the row gives none of its roles), PAN and DIN, in the form's
+    order. The primary applicant (engine/intake.py primary_row) is marked `primary`."""
+    primary = intake.primary_row(product, groups)
+    out: list[dict] = []
+    for section in intake.people_sections(product):
+        for row in groups.get(section["id"]) or []:
+            if not _cell(row, "name"):
+                continue
+            role = _cell(row, "role")
+            out.append({
+                "name": _cell(row, "name"),
+                "role": role if role in section["roles"] else section["default_role"],
+                "pan": (_cell(row, "pan") or "").upper() or None,
+                "din": _cell(row, "din"),
+                "primary": row is primary,
+            })
+    return out
 
 
 def _ident(pair) -> str | None:
@@ -289,6 +348,17 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
     return parties
 
 
+def _document_aadhaar(identity: dict, fields: dict, people: list[_Party]) -> str | None:
+    """The last four digits of the Aadhaar number a document carries, read only when a party has them
+    (so a business-banking case, whose parties have none, never reads it)."""
+    if not any(p.aadhaar_last4 for p in people):
+        return None
+    from .lap.parties import AADHAAR_FIELDS, last4
+
+    found = identity.get("aadhaar") or next((fields[f][0] for f in AADHAAR_FIELDS if f in fields), None)
+    return last4(found)
+
+
 def _attribute(
     conn: sqlite3.Connection, doc: sqlite3.Row, people: list[_Party], tol: float
 ) -> tuple[str | None, str | None, str, str | None]:
@@ -298,23 +368,27 @@ def _attribute(
     pan = (identity.get("pan") or (fields.get("pan") or (None, None))[0] or "").strip().upper() or None
     din = (identity.get("din") or "").strip() or None
     label = doc["archive_path"] or doc["original_name"]
+    aadhaar = _document_aadhaar(identity, fields, people)
 
     match = None
     if pan:
         match = next((p for p in people if p.pan and p.pan == pan), None)
     if match is None and din:
         match = next((p for p in people if p.din and p.din == din), None)
+    if match is None and aadhaar:
+        match = next((p for p in people if p.aadhaar_last4 == aadhaar), None)
     if match is None and name:
         scored = sorted(((similarity(name, p.name), p.ord, p) for p in people), key=lambda s: (-s[0], s[1]))
         if scored and scored[0][0] >= tol:
             match = scored[0][2]
     labelled = _hint_party(doc["label_hint"], people)
-    if match is not None and name and (pan or din) and similarity(name, match.name) < tol:
+    if match is not None and name and (pan or din or aadhaar) and similarity(name, match.name) < tol:
         # An identifier names one party and the printed name another: the document is internally
         # inconsistent. The identifier's party is proposed; a person decides.
         named = max(people, key=lambda p: (similarity(name, p.name), -p.ord))
         if named.id != match.id and similarity(name, named.name) >= tol:
-            how = "PAN" if pan and match.pan == pan else "DIN"
+            how = ("PAN" if pan and match.pan == pan
+                   else "Aadhaar" if aadhaar and match.aadhaar_last4 == aadhaar else "DIN")
             return (
                 match.id,
                 "conflict",
@@ -325,7 +399,8 @@ def _attribute(
         who = name or "an unnamed person"
         return None, "no_party", f"{label}: {who} matches no party on this case; may not belong to this case", None
     if labelled is not None and labelled.id != match.id:
-        how = "PAN" if pan and match.pan == pan else ("DIN" if din and match.din == din else "name")
+        how = ("PAN" if pan and match.pan == pan else "DIN" if din and match.din == din
+               else "Aadhaar" if aadhaar and match.aadhaar_last4 == aadhaar else "name")
         return (
             match.id,
             "refiled",

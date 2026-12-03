@@ -164,7 +164,7 @@ def view(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> CrossVerific
     checks that could not run, the passed ones and those that did not apply."""
     from . import reads
 
-    rules = reader.load_crosschecks(root).enabled_rules
+    rules = reader.load_crosschecks(root).rules_for(case.product)
     order = {r.id: i for i, r in enumerate(rules)}
     area_of = {r.id: r.area for r in rules}
     # A switched-off rule's last findings stay until the next run; the board leaves them out.

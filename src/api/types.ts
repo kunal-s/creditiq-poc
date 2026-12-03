@@ -36,6 +36,8 @@ export type RecalculationChange = S["RecalculationChange"];
 export type Evidence = S["Evidence"];
 export type Readiness = S["Readiness"];
 export type ChecklistItemState = S["ChecklistItemState"];
+/** Loan against property: a requirement that does not apply, and why (L-06.5). */
+export type NotApplicableItem = S["NotApplicableItem"];
 export type ChecklistStatus = ChecklistItemState["status"];
 export type ChecklistTaxonomy = S["ChecklistTaxonomySection"];
 export type ChecklistItemDef = S["ChecklistItemDef"];
@@ -67,6 +69,20 @@ export type Span = S["Span"];
 export type StrippedSpan = S["StrippedSpan"];
 export type CoverageRule = S["CoverageRule"];
 export type UploadResult = S["UploadResult"];
+/** A product a case is opened under, with the lists a case of it carries (config/app.yaml). */
+export type ProductMeta = S["ProductMeta"];
+/** The New appraisal form of one product (config/intake.yaml): its start rules and sections. */
+export type IntakeProduct = S["IntakeProduct"];
+export type IntakeSection = S["IntakeSection"];
+export type IntakeField = S["IntakeField"];
+export type IntakeFieldType = IntakeField["type"];
+export type IntakeIdentifier = S["IntakeIdentifier"];
+/** POST /api/cases/intake: the case and its files, created together. */
+export type IntakeCreated = S["IntakeCreated"];
+/** Why POST /api/cases/intake created nothing (its 422 detail). */
+export type IntakeRefusal = S["IntakeRefusal"];
+/** One row of a repeating section: each field with its own provenance (F-01.2). */
+export type GroupRow = NonNullable<CaseCreate["groups"]>[string][number];
 export type Party = S["Party"];
 export type PartyRole = Party["role"];
 export type DocumentTypeDef = S["DocumentTypeDef"];
@@ -222,3 +238,32 @@ export type SettingsPublishRequest = S["SettingsPublishRequest"];
 export type SettingChange = S["SettingChange"];
 export type SettingsPreview = S["SettingsPreview"];
 export type SettingsPublished = S["SettingsPublished"];
+
+/** A product of config/app.yaml; one with `form` set is created from its own form. */
+export type ProductOption = S["ProductMeta"];
+/** Loan against property: the form a case is created from (config/lap_intake.yaml). */
+export type LapForm = S["LapForm"];
+export type LapSection = S["LapSection"];
+export type LapField = S["LapField"];
+export type LapOption = S["LapOption"];
+export type LapRow = S["LapRow"];
+export type LapCaseCreate = S["LapCaseCreate"];
+export type LapCaseDetail = S["LapCaseDetail"];
+export type LapApplicant = S["LapApplicant"];
+export type LapProperty = S["LapProperty"];
+/** Changes to a loan against property case after it was created (L-03.7): each with a reason. */
+export type LapApplicantChange = S["LapApplicantChange"];
+export type LapPropertyChange = S["LapPropertyChange"];
+export type LapLoanChange = S["LapLoanChange"];
+export type LapRemoval = S["LapRemoval"];
+/** Loan against property, the intake extras: a pasted message read into proposed values (L-02.1),
+ * a form saved as a draft (L-02.4), the indicative eligibility from declared values (L-05), and the
+ * document types a person may assign by hand (TC-L14). */
+export type LapPrefill = S["LapPrefill"];
+export type LapProposedValue = S["LapProposedValue"];
+export type LapDraftBody = S["LapDraftBody"];
+export type LapDraft = S["LapDraft"];
+export type LapDraftSummary = S["LapDraftSummary"];
+export type IndicativeEligibility = S["IndicativeEligibility"];
+export type EligibilityLimit = S["EligibilityLimit"];
+export type LapDocumentType = S["LapDocumentType"];

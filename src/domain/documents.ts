@@ -102,6 +102,15 @@ export function useDocumentTypes() {
     queryFn: api.documentTypes,
     staleTime: Infinity,
   });
+  // The loan against property types not published yet (a file marked as one by hand). Read from
+  // the cache only: the case workspace loads them for a loan against property case, so another
+  // product's screens never ask for them.
+  const lapTypes = useQuery({
+    queryKey: ["lap", "document-types"],
+    queryFn: api.lapDocumentTypes,
+    enabled: false,
+    staleTime: Infinity,
+  });
   const { caseId } = useParams({ strict: false }) as { caseId?: string };
   const own = useCaseDocumentTypes(caseId ?? "");
   const byId = useCallback(
@@ -112,9 +121,10 @@ export function useDocumentTypes() {
     (id: string) =>
       byId(id)?.name ??
       own.data?.find((c) => c.id === id)?.name ??
+      lapTypes.data?.find((d) => d.id === id)?.name ??
       // The cross-checks' one source for every document of a type made on the appraisal (F-19.10).
       (id === "case_documents" ? t("caseType.source") : id.replace(/_/g, " ")),
-    [byId, own.data],
+    [byId, own.data, lapTypes.data],
   );
   return { ...query, byId, name, caseTypes: own.data ?? [] };
 }

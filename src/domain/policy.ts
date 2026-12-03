@@ -21,10 +21,11 @@ import { joinList, scrollBehavior } from "@/domain/crossVerification";
 // authority the case needs. The page shows them as given and never recounts.
 
 /** Every policy norm for the case, with its outcome, the counts and the families (F-20). */
-export function usePolicy(caseId: string) {
+export function usePolicy(caseId: string, enabled = true) {
   return useQuery({
     queryKey: ["cases", caseId, "policy"],
     queryFn: () => api.casePolicy(caseId),
+    enabled,
   });
 }
 

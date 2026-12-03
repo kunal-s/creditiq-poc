@@ -38,8 +38,12 @@ export function useSpread(caseId: string) {
 }
 
 /** The draft CAM (F-23). */
-export function useCam(caseId: string) {
-  return useQuery({ queryKey: ["cases", caseId, "cam"], queryFn: () => api.caseCam(caseId) });
+export function useCam(caseId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["cases", caseId, "cam"],
+    queryFn: () => api.caseCam(caseId),
+    enabled,
+  });
 }
 
 /** A change to the draft CAM's review (F-23): the memo as it now reads replaces the one on

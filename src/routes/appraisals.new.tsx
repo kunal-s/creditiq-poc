@@ -22,6 +22,7 @@ import { ErrorState } from "@/components/common/States";
 import { ProposedStatusChip } from "@/components/documents/chips";
 import { UploadZone } from "@/components/documents/UploadZone";
 import { IntakeDocuments } from "@/components/cases/IntakeDocuments";
+import { ProductSwitch } from "@/components/lap/ProductSwitch";
 import { t } from "@/config/terminology";
 import { formatInr, useCases, useCreateCase, useMeta, useProposeCase } from "@/domain/cases";
 import { errorKind } from "@/domain/errors";
@@ -171,6 +172,7 @@ function NewApplication() {
       />
 
       <div className="space-y-4 px-4 py-5 sm:px-6">
+        {!proposal && <ProductSwitch form={null} />}
         {!proposal && (
           <IntakeStart
             text={text}

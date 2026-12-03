@@ -181,6 +181,7 @@ spreadPage:
     turnover: Turnover by year
     profit_and_loss: Profit and loss
     balance_sheet: Balance sheet
+    ratios: Ratios
     differing: "{n} outside tolerance"
     manual: "{n} relying on a person's entry"
   turnover:
@@ -201,6 +202,9 @@ spreadPage:
     balance_sheet:
       title: Balance sheet
       subtitle: "{unit} · as at the year end"
+    ratios:
+      title: Ratios
+      subtitle: Worked out each year from the statement lines; the policy norms are assessed on the Policy section
     manual: "{label} {fy} relies on a person's entry; confirm it against its document before the spread is relied on."
     manualPage: "{label} {fy} relies on a person's entry; confirm it against page {page} before the spread is relied on."
     footnote: Every figure is selectable; the source panel shows the page it was read from.
@@ -518,15 +522,18 @@ crossVerification:
     identity:
       title: Identity consistency
       purpose: Whether PAN, GSTIN, CIN, name and directors agree across every document.
+      purposeLap: Whether each applicant's PAN, name and Aadhaar agree across their documents and the application.
     turnover:
       title: Turnover
       purpose: Whether audited, GST, banked and declared turnover agree within tolerance.
     accounts:
       title: Bank accounts
       purpose: Whether every declared account has a statement, and every account on file was declared.
+      purposeLap: Whether every bank statement on file belongs to an applicant.
     obligations:
       title: Existing obligations
       purpose: Whether declared facilities agree with sanction letters, the bureau and the bank.
+      purposeLap: Whether each applicant's declared instalments agree with the credit bureau.
     authority:
       title: Borrowing authority
       purpose: Whether the board resolution covers the borrowing, from this bank, by its directors.
@@ -536,6 +543,13 @@ crossVerification:
     financials:
       title: Financial statements
       purpose: Whether each year's statements agree with the previous audit and the bank balances.
+    # A loan against property case's own areas, and its wording of the shared ones (purposeLap).
+    income:
+      title: Income
+      purpose: Whether each applicant's declared income is supported by their returns and salary credits.
+    property:
+      title: Property
+      purpose: Whether the owners and the address of each property agree across its documents and the application.
   overview:
     label: The areas checked
   status:
@@ -1196,7 +1210,7 @@ page:
   newApplication:
     eyebrow: Appraisals
     title: New appraisal
-    purpose: Paste the sourcing email or notes. CreditIQ proposes the application; nothing is created until you confirm it.
+    purpose: "Paste the sourcing email or notes. CreditIQ proposes the application; nothing is created until you confirm it."
   overview:
     title: Overview
     purpose: "Where the appraisal stands: the next step, each stage, what is still needed and what waits for a decision."
@@ -1299,7 +1313,9 @@ page:
         assessment: "Readiness {score}% against a {gate}% gate"
   completeness:
     title: Document readiness
-    purpose: "Each document this constitution and facility need, where it stands, and the list to send the customer."
+    purpose: "Each document this case needs, where it stands, and the list to send the customer."
+    # A loan against property case: its documents follow its applicants, properties and case type.
+    purposeLap: "Each document the applicants, the properties and the case type need, where it stands, and the list to send the customer."
   checklist:
     title: Required document set
     purpose: The checklist derived from the case's constitution and facilities, with each item satisfied, insufficient or missing.
@@ -1539,6 +1555,526 @@ newApplication:
   create: Create application
   creating: Creating…
   created: "Application {id} created"
+
+# The product switch above New appraisal: which product's screen the appraisal is started on.
+productSwitch:
+  label: Product
+
+# New appraisal for a loan against property, created from its own form (LAP intake).
+lap:
+  page:
+    eyebrow: Appraisals
+    title: New appraisal
+    purpose: "Loan against property: the loan, the applicants and the property, with the files received. Nothing is created until you choose Create appraisal."
+  # Panel titles and the line under each.
+  section:
+    loan:
+      title: Loan
+      help: What is asked for and on what terms.
+    applicants:
+      title: Applicants
+      help: "The main applicant first, then any co-applicants, guarantors and property owners (up to {max})."
+    properties:
+      title: Properties
+      help: "The property offered as security (up to {max}). The city or the PIN code of the first is needed."
+    files:
+      title: Files
+      help: At least one file. The files are uploaded to the appraisal once it is created.
+  # Field labels, by field id (config/lap_intake.yaml).
+  field:
+    case_type: Case type
+    loan_amount_inr: Loan amount (INR)
+    bt_amount_inr: Balance transfer amount (INR)
+    topup_amount_inr: Top-up amount (INR)
+    existing_lender: Existing lender
+    existing_outstanding_inr: Existing loan outstanding (INR)
+    tenor_months: Tenor (months)
+    end_use: End use
+    branch: Branch
+    application_id: Application ID
+    customer_id: Customer ID
+    name: Name
+    role: Role
+    profile: Profile
+    pan: PAN
+    form60: Form 60 given instead of PAN
+    aadhaar_last4: Aadhaar (last four digits)
+    constitution: Constitution
+    gstin: GSTIN
+    udyam: Udyam registration number
+    other_income: Other income
+    monthly_income_inr: Monthly income (INR)
+    monthly_obligations_inr: Monthly loan instalments paid (INR)
+    relationship: Relationship to the main applicant
+    city: City
+    pin: PIN code
+    property_type: Property type
+    occupancy: Occupancy
+    declared_value_inr: Declared value (INR)
+    owners: Owners
+    other_owners: Owners who are not applicants
+  # The line under a field, by kind: what it takes.
+  hint:
+    names: Each owner named here is asked to join the application as a co-applicant.
+    pan: "Five letters, four digits, one letter: ABCDE1234F"
+    aadhaar_last4: Only the last four digits are kept, whatever is typed or pasted.
+    gstin: "15 characters: 27ABCDE1234F1Z5"
+    udyam: "UDYAM-MH-01-0001234"
+    pin: Six digits
+    months: 1 to 480 months
+  # The same line when the value is not in that form.
+  invalid:
+    pan: "Not a PAN: five letters, four digits, one letter."
+    aadhaar_last4: Four digits are needed.
+    gstin: Not a GSTIN. Check the 15 characters.
+    udyam: "Not a Udyam number: UDYAM-, the state, two digits, seven digits."
+    pin: A PIN code is six digits and does not start with 0.
+    months: The tenor is 1 to 480 months.
+    amount: Enter an amount above zero.
+  choose: Choose…
+  # Repeating rows: each card's title and its buttons.
+  row:
+    applicants: "Applicant {n}"
+    main: "Applicant {n} · Main applicant"
+    role: "{role} {n}"
+    properties: "Property {n}"
+  add:
+    applicants: Add applicant
+    properties: Add property
+  remove: Remove
+  removeRow: "Remove {row}"
+  # A row's field named for a screen reader: "Co-applicant 2, PAN".
+  rowField: "{row}, {field}"
+  ownersHelp: Choose who owns this property.
+  # The panel beside Create: what is still needed before the appraisal can be created.
+  create:
+    title: Create
+    needed: Still needed
+    ready: Everything needed is filled in.
+    button: Create appraisal
+    creating: Creating…
+    created: "Appraisal {id} created"
+    attachmentsLater: The appraisal was created; add the files from its Documents screen.
+    disabled: Create is available once nothing is still needed.
+  needed:
+    field: "{field}"
+    rowField: "{row}: {field}"
+    format: "{field} (check the format)"
+    or: " or "
+    files: At least one file
+    btSplit: Balance transfer and top-up amounts that add up to the loan amount
+  files:
+    attached: "Attached ({n})"
+    none: No file added yet.
+  # A matching appraisal found when creating (409).
+  duplicate:
+    found: "An appraisal for the same applicant already exists: {id} · {borrower}"
+    more: "and {n} more appraisals for this applicant"
+    openIt: Open it
+    createAnyway: Create anyway
+    reason: Reason for creating another appraisal (required)
+    blocker: An appraisal for this applicant already exists. Choose Create anyway and give a reason, or open the existing one.
+  # The appraisal was refused (422): each value named with what is wrong.
+  refused:
+    title: The appraisal was not created
+    missing: "{field} is needed"
+    # The engine words its reason as what is wrong with the value ("is not a valid PAN").
+    invalid: "{field} {reason}"
+  formError: The form could not be loaded.
+  # Fill the form from a pasted message (L-02.1).
+  prefill:
+    title: Fill from a message
+    help: Paste the sourcing message, as received. Each value found is shown with the words it was read from, and you choose which to put on the form. Nothing you have typed is replaced unless you choose to.
+    label: Message to read
+    placeholder: Paste the email, message or notes here…
+    read: Read message
+    reading: Reading…
+    none: No values were found in this message.
+    found: "{n} values found"
+    foundOne: 1 value found
+    readFrom: "Read from: “{text}”"
+    unclear: Choose one
+    chooseOne: "The message gives more than one: choose which to use."
+    apply: "Put {n} on the form"
+    applyNone: Nothing selected
+    applied: "{n} values put on the form from the message"
+    appliedOne: 1 value put on the form from the message
+    clear: Clear
+    mark: From message
+    markHelp: Put on the form from the message
+    months: "{n} months"
+    use: Use
+    effect:
+      fill: Goes on the form
+      same: Already on the form
+      replace: "Replaces what is there: {current}"
+      flagged: Not put on the form. Check the value in the message.
+    replace: Replace
+    selectLabel: "Put {field} on the form"
+  # A form saved before the appraisal is created (L-02.4).
+  draft:
+    save: Save as draft
+    update: Update draft
+    saving: Saving…
+    saved: Draft saved
+    savedNote: "Saved as a draft. It has no appraisal number and no checklist."
+    failed: The draft could not be saved. Try again.
+    filesNote: Files are not saved with a draft.
+    title: Your drafts
+    help: Forms you saved before creating an appraisal. A draft has no appraisal number and no checklist.
+    empty: No drafts saved.
+    untitled: Untitled draft
+    show: "Show ({n})"
+    hide: Hide
+    updated: "Saved {when}"
+    open: Open
+    openReplace: Open and replace the form
+    replaceNote: Opening a draft replaces what is on the form now.
+    editing: "Editing a saved draft"
+    delete: Delete
+    deleteSure: Delete this draft? This cannot be undone.
+    deleteYes: Delete draft
+    keep: Keep draft
+    deleted: Draft deleted
+  # The indicative eligibility from declared values (L-05, L-23).
+  eligibility:
+    title: Indicative eligibility
+    label: Indicative, from declared values
+    requested: Requested
+    eligible: Indicative eligible amount
+    binding: "{limit} limits the loan to {amount}"
+    bindingRequested: The requested amount is within every limit worked out.
+    shortfall: "Short of the request by {amount}"
+    headroom: "Room above the request: {amount}"
+    limits: Limits
+    lowest: Sets the amount
+    notWorked: Not worked out
+    incomplete: Worked out from what was declared. Add the values named below to complete it.
+    belowMinimum: "The indicative amount is below the product's minimum of {min}."
+    basis: "Instalments are turned into a loan at {roi}% over {months} months ({emi} a month per lakh), for computation."
+    foirCap: "FOIR {cap}%"
+    limit:
+      requested: Requested amount
+      foir: FOIR
+      ltv: LTV
+      loan_to_income: Loan to income
+      product: Product maximum
+    working:
+      requested: The amount asked for
+      foir: "{cap}% of {income} a month, less {owed} of instalments"
+      ltv: "{cap}% of declared value {value}"
+      ltvMixed: "Declared value {value} across {n} properties, each at its own share"
+      loan_to_income: "{multiple} times the annual income of {income}"
+      product: "The most the product lends, {max}"
+    missing:
+      income: Declare a monthly income for the applicants to work this out.
+      property_value: Declare the value of each property to work this out.
+    error: The indicative eligibility could not be read.
+  # Marking a file as a loan against property document type by hand (TC-L14).
+  assign:
+    group: Loan against property documents
+    byHand: A file marked as one of these counts as that document. It is not read for values.
+  # A list of names typed one by one (owners who are not applicants).
+  names:
+    placeholder: Full name of the owner
+    add: Add owner
+    remove: "Remove {name}"
+  # The case's applicants, properties and loan on its Overview, and how they are changed (L-03.7).
+  case:
+    loanTitle: Loan
+    loanHelp: What is asked for, and the kind of loan.
+    caseType: Case type
+    applicantsTitle: Applicants
+    applicantsHelp: Who the loan is for, and each person's profile.
+    propertiesTitle: Properties
+    propertiesHelp: The property offered as security and who owns it.
+    none: Not given
+    pan: PAN
+    otherIncome: Other income
+    profile: Profile
+    address: Address
+    type: Type
+    occupancy: Occupancy
+    value: Declared value
+    owners: Owners
+    otherOwners: Owners who are not applicants
+  # The way to change them and the box that asks for a reason.
+  edit:
+    change: Change
+    changeRow: "Change {row}"
+    addApplicant: Add co-applicant or guarantor
+    removeRow: "Remove {row}"
+    changeCaseType: Change case type
+    title:
+      applicant: "Change {row}"
+      add: Add co-applicant or guarantor
+      property: "Change {row}"
+      loan: Change case type
+      remove: "Remove {row}"
+    removeHelp: "{name} is taken off the appraisal. Documents already received stay on the appraisal; any that were attributed to {name} wait for a person to attribute them."
+    reason: Reason for the change (required)
+    reasonHelp: Kept with the change in the appraisal's record.
+    save: Save change
+    saveAdd: Add
+    saveRemove: Remove
+    saving: Saving…
+    cancel: Cancel
+    saved: Change saved
+    refusedTitle: The change was not saved
+    refused: "{field} {reason}"
+    missing: "{field} is needed"
+    failed: The change could not be saved. Try again.
+    needReason: Give a reason to save the change.
+  # A step of another product opened by its address.
+  tabNotUsed:
+    title: This step is not used for this product
+    body: "{step} is not part of a loan against property appraisal. The Overview shows where it stands."
+    open: Open the Overview
+
+# The product-first New appraisal (plan 2026-11-27): the product, the start boxes, the form of the
+# chosen product (config/intake.yaml) and the review before Create.
+intake:
+  # The step chips under the page title.
+  steps:
+    label: Steps
+    product: Product
+    start: Start
+    details: Details
+    review: Review
+  # Step 1: the product cards.
+  product:
+    title: Product
+    help: The form, the documents asked for and the application number follow the product.
+    name: "{label} ({prefix})"
+    selected: Selected
+    about:
+      lap: Individuals or businesses borrowing against residential, commercial or industrial property. Applicants, co-applicants, income and property.
+      bbg: Working capital, term loans and trade finance for businesses. Constitution, financials, GST, banking and facilities.
+    switchTitle: "Switch to {product}?"
+    switchHelp: The message, the identifiers and the documents are kept, with the fields both forms share; the rest of the form is cleared.
+    switch: Switch product
+    keep: "Keep {product}"
+  # Step 2: the three boxes and the button under them.
+  start:
+    optional: Optional
+    required: Required
+    messageHelp: The sourcing email, WhatsApp message or CRM note, as received. When pasted, it pre-fills the form.
+    documentsHelp: "At least {n} file. Files, several files or a ZIP archive."
+    documentsHelpMany: "At least {n} files. Files, several files or a ZIP archive."
+    suggested: "To start with: {documents}"
+    suggestedDoc:
+      applicant_kyc: KYC of the applicant
+      property_papers: property papers
+      income_proof: income proof (ITR or salary slips)
+      constitution_document: certificate of incorporation or constitution document
+      entity_pan: PAN of the entity
+      financial_statements: latest financial statements
+      gst_returns: GST returns
+      bank_statements: bank statements
+    files: "{n} file(s)"
+    moreBoxes: More boxes appear once the customer type or the case type is chosen.
+    continue: Continue
+    needDocuments: Add at least one document to continue
+    needDocumentsMany: "Add at least {n} documents to continue"
+  # The identifier boxes, by id; a product's own wording first (intake.identifier.<product>.<id>).
+  identifier:
+    pan: PAN
+    co_applicant_pan: Co-applicant PAN
+    gstin: GSTIN
+    cin: CIN or LLPIN
+    udyam: Udyam
+    application_id: LOS application ID
+    existing_loan_account: Existing loan account number
+    lap:
+      pan: Applicant PAN
+      gstin: Business GSTIN
+      udyam: Business Udyam
+    bbg:
+      pan: Entity PAN
+  # Format hints beside a field; the engine checks every value again on Create.
+  hint:
+    pan: "e.g. AAACK1234K"
+    panIndividual: "e.g. ABCPK1234F · P as the 4th letter"
+    gstin: "e.g. 27AAACK1234K1Z5"
+    cin_or_llpin: "21-character CIN, or LLPIN e.g. AAA-1234"
+    udyam: "e.g. UDYAM-MH-00-0000000"
+    pincode: 6 digits
+    digits: "{n} digits"
+    aadhaar: Last 4 digits only
+    number: Digits, up to 4 decimals
+    check: Check the format
+  form:
+    title: Application details
+    help: Each value shows where it came from; change any of them before creating.
+    backToStart: Back to the start
+    reading: "Reading the message again for {product}…"
+  reviewHeading: Review and create
+  # The form's sections, by id (config/intake.yaml).
+  section:
+    case: Case details
+    applicants: Applicants
+    business: Business
+    loan: Loan
+    properties: Property offered as security
+    existing_loans: Existing loans
+    declared_income: Declared income
+    borrower: Borrower
+    people: People
+    facilities: Facilities
+    security: Security
+    banking: Existing banking
+    declared: Declared figures
+    extras: Also in the message
+  sectionHelp:
+    applicants: At least the primary applicant; each becomes a party of the application.
+    properties: At least one property for a loan against property.
+    existing_loans: Optional. Declared figures, checked later against the bureau and the bank statements.
+    declared_income: Optional. Declared figures, not yet verified.
+    people: Promoters, directors, partners and guarantors; each becomes a party of the application.
+    facilities: At least one line; their total is the amount requested.
+    banking: Optional. The borrower's facilities with other lenders.
+    declared: Optional. Declared figures, not yet verified.
+    extras: The form has no field for these; they are kept with the application as read.
+  # One row of a repeating section.
+  row:
+    primary: Primary applicant
+    applicants: "Applicant {n}"
+    people: "Person {n}"
+    properties: "Property {n}"
+    facilities: "Facility line {n}"
+    existing_loans: "Existing loan {n}"
+    banking: "Lender {n}"
+    other: "Row {n}"
+  add:
+    applicants: Add co-applicant or guarantor
+    people: Add a person
+    properties: Add property
+    facilities: Add a facility line
+    existing_loans: Add an existing loan
+    banking: Add a lender
+    other: Add a row
+  remove: "Remove {row}"
+  rowField: "{row} – {field}"
+  removeShort: Remove
+  rupee: "₹"
+  empty:
+    existing_loans: No existing loan declared.
+    people: No one added yet.
+    banking: No existing banking declared.
+    properties: No property added yet.
+    other: Nothing added yet.
+  # Field labels, by field id (config/intake.yaml).
+  field:
+    customer_type: Customer type
+    case_type: Case type
+    program: Credit program
+    amount_inr: Amount requested (INR)
+    tenure_months: Tenure (months)
+    application_id: Application ID
+    customer_id: Customer ID
+    branch: Branch
+    bank_stage: Processing stage
+    channel: Channel received
+    name: Name
+    role: Role
+    relationship: Relationship
+    pan: PAN
+    form_60: Form 60 in place of PAN
+    aadhaar_last4: Aadhaar, last 4 digits
+    income_considered: Income considered
+    property_owner: Property owner
+    business_name: Business name
+    constitution: Constitution
+    gstin: GSTIN
+    udyam: Udyam
+    business_start_date: Business start date
+    nature_of_business: Nature of business
+    loan_purpose: Purpose of the loan
+    existing_lender: Existing lender
+    existing_loan_account: Existing loan account
+    existing_outstanding_inr: Outstanding on the existing loan (INR)
+    existing_emi_inr: Monthly instalment on the existing loan (INR)
+    property_type: Property type
+    occupancy: Occupancy
+    address: Address and city
+    pincode: PIN code
+    owners: Owners
+    declared_value_inr: Declared value (INR)
+    area_sqft: Area (sq ft)
+    construction: Construction
+    lender: Lender
+    loan_type: Loan type
+    outstanding_inr: Outstanding (INR)
+    emi_inr: Monthly instalment (INR)
+    to_be_closed: To be closed or transferred
+    declared_monthly_salary_inr: Monthly net salary (INR)
+    declared_annual_business_income_inr: Annual business income (INR)
+    declared_rental_income_inr: Rental income, yearly (INR)
+    declared_other_income_inr: Other income, yearly (INR)
+    borrower: Borrower
+    cin: CIN or LLPIN
+    incorporation_date: Date of incorporation
+    din: DIN
+    shareholding_pct: Shareholding (%)
+    facility: Facility
+    nature: Nature
+    purpose: Purpose
+    tenure: Tenure (months)
+    existing_limit_inr: Existing limit (INR)
+    collateral_present: Collateral offered
+    other_security: Other security
+    limit_inr: Limit (INR)
+    declared_turnover_inr: Declared turnover, last year (INR)
+    proposed_emi_inr: Proposed monthly instalment (INR)
+  answer:
+    "yes": "Yes"
+    "no": "No"
+  ownersNone: Name the applicants first.
+  typed: Typed
+  source:
+    message: Message
+    identifier: Identifier
+    default: Default
+  total: "Amount requested: {amount}"
+  totalNone: The amount requested is the total of the lines.
+  messageStates: "The message states {amount} in all."
+  # Step 4: what the application has, and what it still needs.
+  review:
+    title: Ready to create
+    help: What the application has, and what it still needs before it can be created.
+    neededTitle: Documents this case will need
+    neededHelp: From the product's checklist, for the values on the form; nothing is matched until the application exists.
+    addFiles: Add more documents
+    minimumMet: Every field this product needs is filled.
+    minimumChecking: Checking the fields this product needs…
+    minimumMissing: "Still needed: {fields}"
+    rowGap: "{row}: {field}"
+    files: "{n} document(s) go with the application."
+    filesNone: Add at least one document; an application is created with its documents.
+    checking: Looking for a matching application…
+    noDuplicate: No matching application (PAN, GSTIN, application ID, name).
+    duplicate: A matching application exists; see below.
+    checkUnavailable: The check for a matching application could not run; it runs again on Create.
+    identifier: "{field}: {note}"
+    sources: "Where the values came from: {counts}"
+    source:
+      message: "{n} from the message"
+      identifier: "{n} from identifiers"
+      default: "{n} defaults"
+      person: "{n} typed"
+  minimum:
+    borrower: Borrower
+    facilities: Facilities
+    amount_inr: Amount requested
+    applicants: Applicant
+    customer_type: Customer type
+    tenure_months: Tenure
+    properties: Property
+  create:
+    stillRows: "Still needed: {fields}"
+    needFiles: Add at least one document before creating the application.
+    checking: Checking the application…
+    uploadLater: The application was created, but its documents could not be stored. Add them from its Files screen.
 
 # Fields a pasted message can propose (FRD F-04.2).
 proposalField:
@@ -2286,6 +2822,9 @@ admin:
   checklist:
     gates: "An appraisal is ready for credit review at {review}% and for disbursement at {disbursement}%, and only when nothing blocking remains."
     appliesTo: "Applies to: {constitutions}"
+    appliesToScope: "Applies to: {scope}"
+    appliesToWhen: "Applies to: {scope}, when the case type or the application calls for it"
+    everyCustomerType: every customer type
   documents:
     count: "{n} document type(s)"
   documentGroup:
@@ -2539,6 +3078,7 @@ caseHeader:
 
 checklist:
   derivedFrom: "{n} requirements derived from the {constitution} constitution and the {facilities} ask. Blocking requirements stop credit review; the rest do not."
+  derivedFromCustomer: "{n} requirements derived from the customer type ({customerType}), the case type ({caseType}) and what the application declares. Blocking requirements stop credit review; the rest do not."
   provisional: provisional
   provisionalHelp: The constitution or facilities are not confirmed yet, so this checklist is provisional. It is derived again once they are.
   queryListLink: "Pre-login query list ({n})"
@@ -2567,6 +3107,19 @@ checklist:
   openReadiness: Open readiness
   emptyTitle: No checklist yet
   emptyDescription: The checklist is derived once the application's constitution and facilities are known.
+  # Loan against property: the line under the title, each requirement's bank stage (a small chip
+  # beside its name) and the folded list of requirements that do not apply, each with its reason.
+  derivedFromLap: "{n} documents required for the applicants, the properties and the case. Blocking documents must be received before credit review."
+  stage:
+    login: Login
+    pre_sanction: Pre-sanction
+    pre_disbursal: Pre-disbursal
+    post_disbursal: Post-disbursal
+  stageHelp: "Needed by the {stage} stage"
+  notApplicable:
+    title: "Not applicable ({n})"
+    intro: Requirements that do not apply to an applicant, a property or the case, and why.
+    reason: "Not applicable: {reason}"
 
 # Coverage rules of a checklist item (F-13.2), from configuration.
 coverage:
@@ -2721,6 +3274,28 @@ assessment:
     requiredFieldsClear: Every required field was found
     stops: "Needed for {stops}"
   gateIntro: The cross-checks, the policy checks and the outputs open once the case is created.
+  # A loan against property case: the same three conditions send the case to credit review.
+  lap:
+    create: Send to credit review
+    creating: Sending to credit review
+    createHelp: Sends the case to credit review, recorded with your name and the time.
+    created: "Sent to credit review {at}"
+    gateTitle: Ready for credit review
+    gateTitleBlocked: Not ready for credit review yet
+    gateIntro: The case goes to credit review once its login requirements are met.
+    conditionsHelp: "The case can go to credit review once all three are met: the weighted score of the login requirements reaches the review gate, no blocking login requirement is open, and every file has been read."
+    lockedTitle: Opens once the case is sent to credit review
+    lockedBody: Finish the documents on the Document readiness step, then send the case to credit review.
+    lockedAction: Go to Document readiness
+    anyway:
+      open: Send to credit review anyway
+      title: Send to credit review with conditions not met
+      help: What is still open stays on the query list. The reason is recorded with your name and the time.
+      reason: Reason
+      placeholder: Why the case should go to credit review now
+      submit: Send to credit review
+      cancel: Cancel
+      recorded: "Sent to credit review with conditions not met. Reason: {reason}"
   lockedTitle: Opens once the case is created
   lockedBody: This step runs after intake. Finish the checklist on the Document readiness step, then create the case.
   lockedAction: Go to Document readiness
@@ -2801,6 +3376,10 @@ queries:
   copiedText: Copied.
   copyFailed: Copying is blocked in this browser. Select the text and copy it.
   resolved: Resolved
+  noLongerNeeded: No longer needed
+  subtitleGone: "{open} open · {resolved} resolved · {gone} no longer needed"
+  allClosed: "{resolved} resolved, {gone} no longer needed"
+  allGone: "{n} requests no longer needed"
   evidence: Evidence
   openAsk: Open items
   nothingSent: Nothing is sent from CreditIQ; copy the list and send it yourself.
@@ -2871,6 +3450,9 @@ partyRole:
   proprietor: Proprietor
   guarantor: Guarantor
   promoter: Promoter
+  applicant: Applicant
+  co_applicant: Co-applicant
+  owner_only: Property owner only
 
 source:
   message: From the message

@@ -693,6 +693,8 @@ def recheck_integrity(conn: sqlite3.Connection, root: Path, job_id: str, case_id
         kinds.add(types[0] if types else None)
     the_type = next(iter(kinds)) if len(kinds) == 1 else None
     ctx = Context.load(root)
+    if the_type not in ctx.types:
+        the_type = None  # a type assigned by hand that is not published (loan against property) is not the service's to read
     request = IngestRequest(case_ref=case_id, config_version=ctx.version,
                             files=[_ingest_file(file_row, assigned_type=the_type)])
     payloads = {file_row["id"]: (case_files_dir(case_id, root) / file_row["stored_name"]).read_bytes()}

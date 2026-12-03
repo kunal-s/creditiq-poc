@@ -16,10 +16,11 @@ import sqlite3
 from pathlib import Path
 
 from . import completeness
-from .config import feature_enabled
+from .config import feature_enabled, product_tabs
 from .configstore import reader
 from .contracts import AssessmentGate, CaseDetail, CaseProgress, Readiness, Stage, StageKey, StageProgress
 from .contracts.case import RequiredFieldGap
+from .lap import PRODUCT as LAP_PRODUCT
 from .store import MESSAGE_FILE_NAME
 
 _IN_FLIGHT = {"received", "graded", "split"}
@@ -34,6 +35,19 @@ _STAGE_OF: dict[StageKey, Stage] = {
     "policy": "Policy",
     "outputs": "Outputs",
 }
+
+
+# A stage's tab, where its key is not the tab's (src/components/shell/nav.ts).
+_TAB_OF_STAGE: dict[StageKey, str] = {"cross_verification": "crossVerification"}
+
+
+def _shown_stages(case: CaseDetail, stages: list[StageProgress]) -> list[StageProgress]:
+    """The stages the case's product has a tab for: a product with a tab list (config/app.yaml `products`)
+    neither counts nor points at the stages of the tabs it hides. Business banking has none: all six."""
+    tabs = product_tabs(case.product)
+    if tabs is None:
+        return stages
+    return [s for s in stages if _TAB_OF_STAGE.get(s.key, s.key) in tabs]
 
 
 def _open_items(conn: sqlite3.Connection, case_id: str, kinds: tuple[str, ...]) -> int:
@@ -59,7 +73,10 @@ def _gate(conn: sqlite3.Connection, root: Path, case: CaseDetail, readiness: Rea
     from . import pending
 
     exceptions = open_exceptions(conn, case.id)
-    gaps = pending.required_gaps(conn, root, case.id, date.fromisoformat(case.as_of[:10])) if case.as_of else []
+    # The required fields (config/ingestion/fields.yaml, F-13.6) are business banking's: a loan against
+    # property case has no such list yet, so its gate does not ask for them.
+    gaps = (pending.required_gaps(conn, root, case.id, date.fromisoformat(case.as_of[:10]))
+            if case.as_of and case.product != LAP_PRODUCT else [])
     blockers: list[str] = []
     if not readiness.gate_met:
         blockers.append("review_gate")
@@ -244,5 +261,7 @@ def compute(conn: sqlite3.Connection, root: Path, case: CaseDetail, *, running_j
     if submitted:
         # Completed needs the comparison with RBL's record (F-25, §7), which is
         # not built: a case with every stage done stays at Outputs.
-        stage = next((_STAGE_OF[s.key] for s in stages if s.status != "done"), "Outputs")
-    return CaseProgress(case_id=case_id, stage=stage, stages=stages, gate=gate)
+        shown = _shown_stages(case, stages)
+        last = _STAGE_OF[shown[-1].key] if shown else "Outputs"
+        stage = next((_STAGE_OF[s.key] for s in shown if s.status != "done"), last)
+    return CaseProgress(case_id=case_id, stage=stage, stages=_shown_stages(case, stages), gate=gate)

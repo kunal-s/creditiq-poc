@@ -46,6 +46,20 @@ import type {
   Recalculation,
   FileRecord,
   Finding,
+  LapApplicantChange,
+  LapCaseCreate,
+  LapCaseDetail,
+  LapForm,
+  IndicativeEligibility,
+  LapDocumentType,
+  LapDraft,
+  LapDraftBody,
+  LapDraftSummary,
+  LapPrefill,
+  LapLoanChange,
+  LapPropertyChange,
+  LapRemoval,
+  IntakeCreated,
   LoginResponse,
   LogicalDocument,
   DisplayUnit,
@@ -217,6 +231,71 @@ export const api = {
     }),
   createCase: (body: CaseCreate) =>
     request<CaseDetail>("/api/cases", { method: "POST", body: JSON.stringify(body) }),
+  /** Loan against property: the form a case is created from, with its option lists. */
+  lapForm: () => request<LapForm>("/api/lap/form"),
+  /** Create a loan against property case from its form: 409 with the matching cases, 422 with
+   * what is missing or wrong. */
+  createLapCase: (body: LapCaseCreate) =>
+    request<CaseDetail>("/api/lap/cases", { method: "POST", body: JSON.stringify(body) }),
+  /** The loan, applicants and properties a loan against property case was created with. */
+  lapCase: (id: string) => request<LapCaseDetail>(`/api/lap/cases/${q(id)}`),
+  /** Read a pasted RM message into proposed values for the form, each with where it was read. */
+  proposeLap: (text: string) =>
+    request<LapPrefill>("/api/lap/proposals", { method: "POST", body: JSON.stringify({ text }) }),
+  /** The signed-in person's saved forms, the latest first. */
+  lapDrafts: () => request<LapDraftSummary[]>("/api/lap/drafts"),
+  lapDraft: (id: string) => request<LapDraft>(`/api/lap/drafts/${q(id)}`),
+  /** Save the form as a draft: a new one, or (with an id) the draft replaced. */
+  saveLapDraft: (body: LapDraftBody, id: string | null) =>
+    request<LapDraft>(id ? `/api/lap/drafts/${q(id)}` : "/api/lap/drafts", {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteLapDraft: (id: string) => request<void>(`/api/lap/drafts/${q(id)}`, { method: "DELETE" }),
+  /** What the values declared on a loan against property case's form allow (indicative). */
+  lapIndicativeEligibility: (id: string) =>
+    request<IndicativeEligibility>(`/api/lap/cases/${q(id)}/indicative-eligibility`),
+  /** The document types a person may assign by hand on a loan against property case. */
+  lapDocumentTypes: () => request<LapDocumentType[]>("/api/lap/document-types"),
+  /** Change an applicant (profile, role, other income, any value of the row), with a reason. */
+  changeLapApplicant: (id: string, key: string, body: LapApplicantChange) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/applicants/${q(key)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** Add a co-applicant or guarantor under the next key. */
+  addLapApplicant: (id: string, body: LapApplicantChange) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/applicants`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Take a co-applicant or guarantor off the case. */
+  removeLapApplicant: (id: string, key: string, body: LapRemoval) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/applicants/${q(key)}/removal`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Change a property's values and its owners. */
+  changeLapProperty: (id: string, key: string, body: LapPropertyChange) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/properties/${q(key)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** Change the loan's values, the case type among them. */
+  changeLapLoan: (id: string, body: LapLoanChange) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/loan`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** The New appraisal screen's Create: the case and its files in one request, stored together
+   * or not at all (a 422 IntakeRefusal or a 409 duplicate leaves nothing behind). */
+  createCaseWithFiles: (body: CaseCreate, files: File[]) => {
+    const form = new FormData();
+    // A text part (no file name): the engine reads it as the case, not as a document.
+    form.append("case", JSON.stringify(body));
+    for (const file of files) form.append("files", file, file.name);
+    return request<IntakeCreated>("/api/cases/intake", { method: "POST", body: form });
+  },
   /** F-13: create the case, opening cross-verification, policy checks and the outputs. */
   openAssessment: (id: string, reason?: string) =>
     request<CaseDetail>(`/api/cases/${q(id)}/assessment`, {

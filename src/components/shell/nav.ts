@@ -51,16 +51,48 @@ export const STEP_GROUPS: { id: "start" | "documents" | "assessment" | "memo"; k
     { id: "memo", keys: ["outputs", "rating", "submission", "comparison"] },
   ];
 
+/** The tabs a product shows: the keys config/app.yaml `products` lists for it, or undefined for a
+ * product with no list (business banking), which shows every tab. */
+export type ProductTabs = readonly string[] | undefined;
+
+/** Whether a product shows the tab with this key. */
+export function tabShown(tabs: ProductTabs, key: string): boolean {
+  return tabs === undefined || tabs.includes(key);
+}
+
+/** The case's tabs a product shows, in processing order. */
+export function caseTabsFor(tabs: ProductTabs): CaseTab[] {
+  return CASE_TABS.filter((tab) => tabShown(tabs, tab.key));
+}
+
+/** The step groups of a product: its tabs only, a group with none left dropped. */
+export function stepGroupsFor(tabs: ProductTabs): typeof STEP_GROUPS {
+  return STEP_GROUPS.map((g) => ({ ...g, keys: g.keys.filter((k) => tabShown(tabs, k)) })).filter(
+    (g) => g.keys.length > 0,
+  );
+}
+
 /** Every step in order, as one list. */
 export const STEP_ORDER: CaseTab[] = STEP_GROUPS.flatMap((g) =>
   g.keys.map((k) => CASE_TABS.find((tab) => tab.key === k)!),
 );
 
-/** The step after this one in the case's order (Comparison is never "next"), if any. */
-export function nextStepOf(key: string): CaseTab | undefined {
-  const steps = STEP_ORDER.filter((tab) => tab.key !== "comparison");
+/** The step after this one in the case's order (Comparison is never "next"), if any; among the
+ * steps the product shows. */
+export function nextStepOf(key: string, tabs?: ProductTabs): CaseTab | undefined {
+  const steps = STEP_ORDER.filter((tab) => tab.key !== "comparison" && tabShown(tabs, tab.key));
   const i = steps.findIndex((tab) => tab.key === key);
   return i >= 0 ? steps[i + 1] : undefined;
+}
+
+/** The tab a path under the case belongs to, shown or not ("" is the Overview, matched only by the
+ * case's own path); undefined for a path that is no tab's (a file's integrity page). */
+export function tabOfPath(caseId: string, pathname: string): CaseTab | undefined {
+  const here = decodeURIComponent(pathname).replace(/\/$/, "");
+  return CASE_TABS.find((tab) => {
+    const path = decodeURIComponent(caseTabPath(caseId, tab));
+    return tab.to ? here === path || here.startsWith(`${path}/`) : here === path;
+  });
 }
 
 /** The tab that shows a processing stage. */
@@ -86,17 +118,17 @@ export type CaseTopTab =
 
 /** The top-level tabs the permissions allow, in processing order. A flow
  *  appears at the position of its first tab and opens on its first allowed one. */
-export function topTabs(permissions: string[]): CaseTopTab[] {
+export function topTabs(permissions: string[], shown?: ProductTabs): CaseTopTab[] {
   const out: CaseTopTab[] = [];
   for (const tab of CASE_TABS) {
-    if (!permissions.includes(tab.permission)) continue;
+    if (!permissions.includes(tab.permission) || !tabShown(shown, tab.key)) continue;
     const flow = CASE_FLOWS.find((f) => f.tabs.includes(tab.key));
     if (!flow) {
       out.push({ kind: "tab", tab });
     } else if (!out.some((o) => o.kind === "flow" && o.flow === flow)) {
       const tabs = flow.tabs
         .map((k) => CASE_TABS.find((x) => x.key === k)!)
-        .filter((x) => permissions.includes(x.permission));
+        .filter((x) => permissions.includes(x.permission) && tabShown(shown, x.key));
       out.push({ kind: "flow", flow, tabs });
     }
   }

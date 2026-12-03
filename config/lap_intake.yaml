@@ -1,0 +1,201 @@
+# Loan against property: the form a case is created from (docs/lap-functional-requirements.md
+# L-01 to L-04). Deployment bootstrap configuration, read directly like app.yaml (not a published
+# section): changing it needs no code change, only a restart of the engine. The engine checks the
+# file when it first reads it and refuses to start when a field names a list, a field or a kind it
+# does not know.
+
+# Case IDs (L-01.2). {year} is the creation year; {seq} a per-year sequence of this product alone,
+# so business-banking case numbers are not affected. A number is never reused.
+case_id:
+  format: "LAP-{year}-{seq:06d}"
+
+# How a case created from this form arrived: a channel id of app.yaml `channels`. Recorded on the
+# case as provenance.
+channel: other
+
+# The choices the form's fields offer, each an id (stored) and a label (shown). A field names its
+# list with `options:`; a field naming `branches` takes the branches of app.yaml.
+options:
+  # The kind of loan asked for (L-01.3).
+  case_types:
+    - {id: fresh, label: Fresh}
+    - {id: balance_transfer, label: Balance transfer}
+    - {id: top_up, label: Top-up}
+    - {id: bt_top_up, label: BT plus top-up}
+  # How each applicant earns (L-03.2). It decides the documents asked of that applicant.
+  profiles:
+    - {id: salaried, label: Salaried}
+    - {id: sep, label: Self-employed professional}
+    - {id: senp, label: Self-employed non-professional}
+    - {id: non_individual, label: Non-individual}
+    - {id: non_earning, label: Non-earning}
+  # Who each person is on the application (L-03.1). The first applicant row is always the
+  # applicant, and no other row may be.
+  roles:
+    - {id: applicant, label: Applicant}
+    - {id: co_applicant, label: Co-applicant}
+    - {id: guarantor, label: Guarantor}
+    - {id: owner_only, label: Property owner only}
+  # The constitution of a non-individual applicant (L-03.3).
+  constitutions:
+    - {id: private_limited, label: Private limited}
+    - {id: public_limited, label: Public limited}
+    - {id: partnership, label: Partnership}
+    - {id: llp, label: Limited liability partnership}
+    - {id: proprietorship, label: Proprietorship}
+    - {id: huf, label: Hindu undivided family}
+    - {id: trust, label: Trust}
+  # What the loan is for (L-01.4).
+  end_uses:
+    - {id: business_expansion, label: Business expansion}
+    - {id: working_capital, label: Working capital}
+    - {id: debt_consolidation, label: Debt consolidation}
+    - {id: education, label: Education}
+    - {id: medical, label: Medical}
+    - {id: marriage, label: Marriage}
+    - {id: property_purchase, label: Purchase of property}
+    - {id: other, label: Other}
+  # The kind of property offered (L-04.1).
+  property_types:
+    - {id: residential_flat, label: Residential flat}
+    - {id: residential_house, label: Residential independent house}
+    - {id: commercial_office, label: Commercial office}
+    - {id: commercial_shop, label: Commercial shop}
+    - {id: industrial, label: Industrial}
+    - {id: mixed_use, label: Mixed use}
+    - {id: plot, label: Plot}
+  # How the property is used today (L-04.1).
+  occupancies:
+    - {id: self_occupied_residence, label: Self-occupied residence}
+    - {id: self_occupied_business, label: Self-occupied business}
+    - {id: rented, label: Rented}
+    - {id: vacant, label: Vacant}
+  # Income other than salary or business that an applicant declares; more than one may be ticked.
+  other_income:
+    - {id: rental, label: Rental}
+    - {id: agricultural, label: Agricultural}
+    - {id: commission, label: Commission}
+  # How a co-applicant, guarantor or owner is related to the applicant (L-03.3).
+  relationships:
+    - {id: spouse, label: Spouse}
+    - {id: father, label: Father}
+    - {id: mother, label: Mother}
+    - {id: son, label: Son}
+    - {id: daughter, label: Daughter}
+    - {id: brother, label: Brother}
+    - {id: sister, label: Sister}
+    - {id: business_partner, label: Business partner}
+    - {id: other, label: Other}
+
+# The form, in three sections. `repeating` sections hold rows (between `min_rows` and `max_rows`).
+# Each field has:
+#   id          the key its value is stored under.
+#   kind        select (one choice), checks (several choices), text, amount (whole rupees above
+#               zero), months (1 to 480), pan, checkbox, aadhaar_last4 (the last four digits only;
+#               a full number is refused, never stored), gstin, udyam, pin (six digits), owners
+#               (the keys of applicant rows on the same form), names (a list of people's names).
+#   options     the list a select or checks field offers.
+#   required    `all`: every row needs it; `first`: the first row only. Missing values are listed
+#               back and the case is not created.
+#   show_when   the field exists only when every key matches. `row: [first]` or `row: [others]`
+#               tests the row's position; any other key names a field of the same row (of the loan
+#               section, for a loan field) and lists the values that show this one. A checkbox that
+#               is not ticked counts as false; an empty value never matches. A value sent for a
+#               field that is not shown is refused.
+# `required_any` on a section: the first row needs at least one of these fields (L-02.2).
+form:
+  - id: loan
+    repeating: false
+    fields:
+      - {id: case_type, kind: select, options: case_types, required: all}
+      - {id: loan_amount_inr, kind: amount, required: all}
+      # For BT plus top-up: the two parts, which must add up to the loan amount when given.
+      - {id: bt_amount_inr, kind: amount, show_when: {case_type: [bt_top_up]}}
+      - {id: topup_amount_inr, kind: amount, show_when: {case_type: [bt_top_up]}}
+      # The loan taken over or topped up.
+      - {id: existing_lender, kind: text, show_when: {case_type: [balance_transfer, top_up, bt_top_up]}}
+      - {id: existing_outstanding_inr, kind: amount, show_when: {case_type: [balance_transfer, top_up, bt_top_up]}}
+      - {id: tenor_months, kind: months}
+      - {id: end_use, kind: select, options: end_uses}
+      # Pre-filled with the signed-in user's branch; when left empty the case takes it.
+      - {id: branch, kind: select, options: branches}
+      # The loan origination system's identifiers.
+      - {id: application_id, kind: text}
+      - {id: customer_id, kind: text}
+  - id: applicants
+    repeating: true
+    min_rows: 1
+    max_rows: 6
+    fields:
+      - {id: name, kind: text, required: all}
+      - {id: role, kind: select, options: roles, required: all}
+      - {id: profile, kind: select, options: profiles, required: first}
+      - {id: pan, kind: pan, show_when: {form60: [false]}}
+      # Form 60 is given instead of a PAN.
+      - {id: form60, kind: checkbox}
+      - {id: aadhaar_last4, kind: aadhaar_last4}
+      - {id: constitution, kind: select, options: constitutions, show_when: {profile: [non_individual]}}
+      - {id: gstin, kind: gstin, show_when: {profile: [sep, senp, non_individual]}}
+      - {id: udyam, kind: udyam, show_when: {profile: [sep, senp, non_individual]}}
+      # Every profile except non-earning, once a profile is chosen.
+      - {id: other_income, kind: checks, options: other_income, show_when: {profile: [salaried, sep, senp, non_individual]}}
+      # What the applicant declares each month, for the indicative eligibility (L-05): income, and the
+      # instalments already paid on loans. Both optional; the indicative eligibility counts them for
+      # the applicant and co-applicant rows only (config/lap_policy.yaml `income_roles`).
+      - {id: monthly_income_inr, kind: amount, show_when: {profile: [salaried, sep, senp, non_individual]}}
+      - {id: monthly_obligations_inr, kind: amount, show_when: {profile: [salaried, sep, senp, non_individual]}}
+      - {id: relationship, kind: select, options: relationships, show_when: {row: [others]}}
+  - id: properties
+    repeating: true
+    min_rows: 1
+    max_rows: 3
+    required_any: [city, pin]
+    fields:
+      - {id: city, kind: text}
+      - {id: pin, kind: pin}
+      - {id: property_type, kind: select, options: property_types}
+      - {id: occupancy, kind: select, options: occupancies}
+      - {id: declared_value_inr, kind: amount}
+      - {id: owners, kind: owners}
+      # Owners of the property who are not applicants: names only. Each is asked to join the
+      # application as a co-applicant (checklist item lap_owner_to_join).
+      - {id: other_owners, kind: names}
+
+# How the document checklist made after creation (engine/lap/checklist.py, items in
+# config/checklist_taxonomy.yaml `lap`) names the people and the properties of this form, and says why
+# an item does not apply (L-06.3, L-06.5). Placeholders:
+#   {name}      an applicant's name, as on the form.
+#   {role}      the label of the applicant's role.
+#   {n}         a property's position on the form (1, 2, ...).
+#   {place}     the property's city and PIN code, as given.
+#   {property}  the property as `property` names it.
+#   {item}      the checklist item's name.
+#   {label}     the label of the choice that decides it, as listed; {value} the same inside a sentence
+#               (first letter in lower case); {a_value} the same after "a" or "an".
+checklist:
+  property: "Property {n}"
+  # Headings of the checklist's groups: each applicant, then each property, then the case.
+  applicant_heading: "{name} · {role}"
+  property_heading: "{property} · {place}"
+  case_heading: Case documents
+  # An item repeated for an applicant or a property: named as business banking names its items, since
+  # it is listed under the applicant's or the property's heading. An owner's item names the owner.
+  applicant_item: "{item}"
+  property_item: "{item}"
+  owner_item: "{item}: {name}"
+  # The fields an item's `has` can test, as a reason names them.
+  fields:
+    gstin: GSTIN
+    udyam: Udyam registration number
+    pan: PAN
+  # Why an item does not apply, by what decided it.
+  not_applicable:
+    case_types: "the case is {label}"
+    profiles: "{name} is {value}"
+    no_profile: "{name} has no profile on the application"
+    roles: "{name} is {a_value}"
+    other_income: "{name} declares no {value} income"
+    property_types: "{property} is recorded as {value}"
+    no_property_type: "no property type is given for {property}"
+    has: "{name} has no {value} on the application"
+    owner_joined: "{owner} is an applicant on this case"

@@ -4,8 +4,10 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { ChevronLeft, ChevronRight, FileText, Maximize2, RotateCw, X } from "lucide-react";
 import { Link } from "@tanstack/react-router";
@@ -53,15 +55,21 @@ export type ViewerRequest = {
   compare?: CompareSource[];
   /** Every page a figure rests on, to step through: the viewer opens at `index` (the first by
    * default) and offers the rest, each named by its document type and page. */
-  set?: EvidenceStop[];
+  set?: EvidenceStop[] | undefined;
   index?: number;
 };
+
+type Box = [number, number, number, number];
 
 export type EvidenceStop = {
   documentId: string;
   page: number;
-  bbox?: [number, number, number, number] | null;
+  bbox?: Box | null;
+  /** Every region highlighted on the page (`bbox` is the first). */
+  boxes?: Box[];
 };
+
+const boxesOf = (stop: EvidenceStop): Box[] => stop.boxes ?? (stop.bbox ? [stop.bbox] : []);
 
 export type CompareSource = {
   documentId: string;
@@ -69,6 +77,9 @@ export type CompareSource = {
   bbox?: [number, number, number, number] | null;
   /** What this source says, e.g. "Company PAN: AAACK1234F". */
   label: string;
+  /** Every page a summed figure rests on (twelve returns, a year of credits), to step through in
+   * this pane, each with all its lines highlighted; the pane opens at the first. */
+  set?: EvidenceStop[] | undefined;
 };
 
 type Ctx = { open: (request: ViewerRequest) => void; close: () => void };
@@ -76,24 +87,32 @@ type Ctx = { open: (request: ViewerRequest) => void; close: () => void };
 const DocViewerContext = createContext<Ctx | null>(null);
 
 /** The viewer opened at one of the pages a figure rests on, with the others to step to. The same
- * page of a document is offered once. */
+ * page of a document is offered once, with every region the figure rests on there highlighted. */
 export function evidenceRequest(
   caseId: string,
   evidence: readonly {
     document_id: string;
     page: number;
-    bbox?: [number, number, number, number] | null;
+    bbox?: Box | null;
   }[],
   at: { document_id: string; page: number } | undefined = evidence[0],
 ): ViewerRequest | null {
-  const seen = new Set<string>();
-  const set: EvidenceStop[] = [];
+  const byPage = new Map<string, EvidenceStop>();
   for (const e of evidence) {
     const key = `${e.document_id}:${e.page}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    set.push({ documentId: e.document_id, page: e.page, bbox: e.bbox ?? null });
+    const stop = byPage.get(key) ?? {
+      documentId: e.document_id,
+      page: e.page,
+      bbox: null,
+      boxes: [],
+    };
+    if (e.bbox) {
+      stop.bbox = stop.bbox ?? e.bbox;
+      stop.boxes!.push(e.bbox);
+    }
+    byPage.set(key, stop);
   }
+  const set = [...byPage.values()];
   const index = Math.max(
     0,
     set.findIndex((s) => s.documentId === at?.document_id && s.page === at?.page),
@@ -110,8 +129,14 @@ export function useDocViewer(): Ctx {
 
 export function DocViewerProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<ViewerRequest | null>(null);
+  // Each opening is a new viewer; stepping through its evidence scrolls the same one.
+  const [opened, setOpened] = useState(0);
   const close = useCallback(() => setRequest(null), []);
-  const value = useMemo<Ctx>(() => ({ open: setRequest, close }), [close]);
+  const open = useCallback((r: ViewerRequest) => {
+    setRequest(r);
+    setOpened((n) => n + 1);
+  }, []);
+  const value = useMemo<Ctx>(() => ({ open, close }), [open, close]);
 
   useEffect(() => {
     if (!request) return;
@@ -130,7 +155,7 @@ export function DocViewerProvider({ children }: { children: ReactNode }) {
       )}
       {request && (request.compare?.length ?? 0) < 2 && (
         <ViewerPanel
-          key={`${request.documentId}-${request.page ?? ""}`}
+          key={opened}
           request={request}
           onClose={close}
           onStep={(index) =>
@@ -145,6 +170,14 @@ export function DocViewerProvider({ children }: { children: ReactNode }) {
   );
 }
 
+const pageKey = (documentId: string, page: number) => `${documentId}:${page}`;
+
+/** After a step scrolls the column, scrolling is not read as choosing evidence for this long. */
+const SETTLE_MS = 400;
+
+/** The figure's evidence, a document type at a time: every page of every document of the type in
+ * one column, the pages the figure rests on highlighted, the arrows and the list stepping from one
+ * highlighted page to the next and the column scrolling freely between them. */
 function ViewerPanel({
   request,
   onClose,
@@ -157,18 +190,104 @@ function ViewerPanel({
   const documents = useCaseDocuments(request.caseId);
   const files = useCaseFiles(request.caseId);
   const types = useDocumentTypes();
-  const doc = documents.data?.find((d) => d.id === request.documentId);
+  const docOf = (id: string) => documents.data?.find((d) => d.id === id);
+  const typeOf = (id: string) => {
+    const d = docOf(id);
+    return d?.classification?.types.length
+      ? d.classification.types.map(types.name).join(" + ")
+      : t("document.unclassified");
+  };
+  // Every page the figure rests on; a single value traced to its page is a set of one.
+  const stops: EvidenceStop[] = request.set ?? [
+    {
+      documentId: request.documentId,
+      page: request.page ?? docOf(request.documentId)?.page_from ?? 1,
+      bbox: request.bbox ?? null,
+    },
+  ];
+  const index = request.set ? (request.index ?? 0) : 0;
+  const groups: { type: string; documents: string[]; stops: number[] }[] = [];
+  stops.forEach((s, i) => {
+    const type = typeOf(s.documentId);
+    let g = groups.find((x) => x.type === type);
+    if (!g) groups.push((g = { type, documents: [], stops: [] }));
+    if (!g.documents.includes(s.documentId)) g.documents.push(s.documentId);
+    g.stops.push(i);
+  });
+  const group = groups.find((g) => g.stops.includes(index)) ?? groups[0]!;
+  const current = stops[index] ?? stops[0]!;
+  const stopAt = new Map(
+    group.stops.map((i) => [pageKey(stops[i]!.documentId, stops[i]!.page), i]),
+  );
+
+  const column = useRef<HTMLDivElement>(null);
+  const slots = useRef(new Map<string, HTMLElement>());
+  const register = useCallback((key: string, el: HTMLElement | null) => {
+    if (el) slots.current.set(key, el);
+    else slots.current.delete(key);
+  }, []);
+  const settledAt = useRef(0);
+  const scrolled = useRef(false);
+  const [inView, setInView] = useState({ documentId: current.documentId, page: current.page });
+  const ready = Boolean(documents.data);
+
+  // A step (the arrows, the list, the opening) brings its page to the top of the column; a step
+  // that scrolling made is there already.
+  useEffect(() => {
+    if (scrolled.current) {
+      scrolled.current = false;
+      return;
+    }
+    const el = slots.current.get(pageKey(current.documentId, current.page));
+    if (!el || !column.current) return;
+    settledAt.current = Date.now();
+    column.current.scrollTop = el.offsetTop - 16;
+    setInView({ documentId: current.documentId, page: current.page });
+  }, [current.documentId, current.page, ready, group.type]);
+
+  // The page at the top of the column is the one in view; reaching a highlighted page by
+  // scrolling makes it the evidence shown.
+  const onScroll = () => {
+    const root = column.current;
+    if (!root || Date.now() - settledAt.current < SETTLE_MS) return;
+    let top: [string, HTMLElement] | null = null;
+    for (const entry of slots.current) {
+      if (
+        entry[1].offsetTop <= root.scrollTop + 24 &&
+        (!top || entry[1].offsetTop > top[1].offsetTop)
+      )
+        top = entry;
+    }
+    if (!top) return;
+    const [documentId, page] = [
+      top[0].slice(0, top[0].lastIndexOf(":")),
+      Number(top[0].slice(top[0].lastIndexOf(":") + 1)),
+    ];
+    if (documentId !== inView.documentId || page !== inView.page) setInView({ documentId, page });
+    const i = stopAt.get(top[0]);
+    if (i !== undefined && i !== index) {
+      scrolled.current = true;
+      onStep(i);
+    }
+  };
+
+  /** Scroll the column to a page (the page buttons, back to the evidence). */
+  const goToPage = (documentId: string, p: number) => {
+    const el = slots.current.get(pageKey(documentId, p));
+    if (!el || !column.current) return;
+    settledAt.current = Date.now();
+    column.current.scrollTop = el.offsetTop - 16;
+    setInView({ documentId, page: p });
+  };
+
+  const doc = docOf(inView.documentId);
   const file = files.data?.find((f) => f.id === doc?.file_id);
-  const first = doc?.page_from ?? request.page ?? 1;
-  const last = doc?.page_to ?? request.page ?? 1;
-  const [page, setPage] = useState(request.page ?? first);
-  const evidencePage = request.page ?? first;
+  const page = inView.page;
+  const first = doc?.page_from ?? page;
+  const last = doc?.page_to ?? page;
   const grade = doc ? pageGrade(doc, page) : undefined;
-  const typeNames = doc?.classification?.types.length
-    ? doc.classification.types.map(types.name).join(" + ")
-    : t("document.unclassified");
   const field = request.field;
-  // F-07A: what the file's integrity checks found, drawn on the page shown (when the deployment has
+  // F-07A: what the file's integrity checks found, drawn on its pages (when the deployment has
   // them switched on, config/app.yaml).
   const integrityOn = useFeature("integrity_checks");
   const found = integrityOn ? file?.integrity : undefined;
@@ -176,10 +295,9 @@ function ViewerPanel({
   const [showMarks, setShowMarks] = useState(true);
   const [showFigures, setShowFigures] = useState(false);
   const [focus, setFocus] = useState<string | null>(null);
-  const figures = useFileFigures(request.caseId, file?.id, showFigures);
   const marksHere = marks.filter((m) => m.page === page);
   const onPage = showMarks ? marksHere : [];
-  const figuresHere = showFigures ? (figures.data ?? []).filter((f) => f.page === page) : undefined;
+  const figures = useFileFigures(request.caseId, file?.id, showFigures);
   // Kept apart on the page: suspicious marks, what is only in the file's records
   // (metadata observations), and checks that have not run.
   const status = file?.integrity_status;
@@ -215,13 +333,13 @@ function ViewerPanel({
               className="truncate text-[14px] font-semibold text-foreground"
               data-testid="viewer-type"
             >
-              {typeNames}
+              {group.type}
             </p>
             <p
               className="tabular truncate text-[11px] text-muted-foreground"
               data-testid="viewer-file"
             >
-              {file?.original_name ?? request.documentId}
+              {file?.original_name ?? inView.documentId}
               {doc && ` · ${pageRange(doc)}`}
             </p>
           </div>
@@ -236,18 +354,8 @@ function ViewerPanel({
         </header>
 
         <div className="space-y-2 border-b border-border bg-surface px-4 py-2.5">
-          {(request.set?.length ?? 0) > 1 && (
-            <EvidenceSteps
-              set={request.set!}
-              index={request.index ?? 0}
-              name={(id) => {
-                const d = documents.data?.find((x) => x.id === id);
-                return d?.classification?.types.length
-                  ? d.classification.types.map(types.name).join(" + ")
-                  : t("document.unclassified");
-              }}
-              onStep={onStep}
-            />
+          {stops.length > 1 && (
+            <EvidenceSteps set={stops} index={index} groups={groups} onStep={onStep} />
           )}
           {field && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
@@ -269,7 +377,7 @@ function ViewerPanel({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setPage((n) => Math.max(first, n - 1))}
+              onClick={() => goToPage(inView.documentId, page - 1)}
               disabled={page <= first}
               className="rounded border border-border p-1 text-muted-foreground hover:bg-muted disabled:opacity-40"
               aria-label={t("viewer.previousPage")}
@@ -283,7 +391,7 @@ function ViewerPanel({
             </span>
             <button
               type="button"
-              onClick={() => setPage((n) => Math.min(last, n + 1))}
+              onClick={() => goToPage(inView.documentId, page + 1)}
               disabled={page >= last}
               className="rounded border border-border p-1 text-muted-foreground hover:bg-muted disabled:opacity-40"
               aria-label={t("viewer.nextPage")}
@@ -291,16 +399,17 @@ function ViewerPanel({
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
             {grade && <GradeChip grade={grade} />}
-            {request.bbox && page === evidencePage && (
-              <Chip tone="flag">{t("viewer.regionHighlighted")}</Chip>
-            )}
-            {page !== evidencePage && (
+            {stopAt.has(pageKey(inView.documentId, page)) &&
+              boxesOf(stops[stopAt.get(pageKey(inView.documentId, page))!]!).length > 0 && (
+                <Chip tone="flag">{t("viewer.regionHighlighted")}</Chip>
+              )}
+            {(inView.documentId !== current.documentId || page !== current.page) && (
               <button
                 type="button"
-                onClick={() => setPage(evidencePage)}
+                onClick={() => goToPage(current.documentId, current.page)}
                 className="ml-auto text-[11.5px] font-medium text-primary hover:underline"
               >
-                {t("viewer.backToEvidence", { page: evidencePage })}
+                {t("viewer.backToEvidence", { page: current.page })}
               </button>
             )}
           </div>
@@ -404,21 +513,41 @@ function ViewerPanel({
             )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto bg-surface-muted px-4 py-4">
-          <PageImage
-            caseId={request.caseId}
-            documentId={request.documentId}
-            page={page}
-            bbox={page === evidencePage ? (request.bbox ?? null) : null}
-            overlay={
-              <IntegrityOverlay
-                marks={onPage}
-                figures={figuresHere}
-                focus={focus}
-                onPick={(m) => setFocus((k) => (k === m.key ? null : m.key))}
-              />
-            }
-          />
+        <div
+          ref={column}
+          onScroll={onScroll}
+          className="relative min-h-0 flex-1 space-y-4 overflow-auto bg-surface-muted px-4 py-4"
+          data-testid="viewer-column"
+        >
+          {group.documents.map((documentId) => (
+            <DocumentPages
+              key={documentId}
+              caseId={request.caseId}
+              documentId={documentId}
+              boxes={(p) =>
+                stopAt.has(pageKey(documentId, p))
+                  ? boxesOf(stops[stopAt.get(pageKey(documentId, p))!]!)
+                  : []
+              }
+              evidencePages={group.stops
+                .filter((i) => stops[i]!.documentId === documentId)
+                .map((i) => stops[i]!.page)}
+              root={column}
+              register={register}
+              overlay={(p, fileId) =>
+                fileId === file?.id && integrityOn ? (
+                  <IntegrityOverlay
+                    marks={showMarks ? marks.filter((m) => m.page === p) : []}
+                    figures={
+                      showFigures ? (figures.data ?? []).filter((f) => f.page === p) : undefined
+                    }
+                    focus={focus}
+                    onPick={(m) => setFocus((k) => (k === m.key ? null : m.key))}
+                  />
+                ) : null
+              }
+            />
+          ))}
         </div>
         {onPage.length > 0 && (
           <footer
@@ -451,19 +580,134 @@ function ViewerPanel({
   );
 }
 
-/** The pages a figure rests on, one at a time: which one is shown, a list naming each by its
- * document type and page, and the way to the one before and after. */
+/** One document's pages in the viewer's column, under a line naming its file. A document whose
+ * page range is not known yet shows the pages the evidence names. */
+function DocumentPages({
+  caseId,
+  documentId,
+  boxes,
+  evidencePages,
+  root,
+  register,
+  overlay,
+}: {
+  caseId: string;
+  documentId: string;
+  boxes: (page: number) => Box[];
+  evidencePages: number[];
+  root: RefObject<HTMLDivElement | null>;
+  register: (key: string, el: HTMLElement | null) => void;
+  overlay: (page: number, fileId: string | undefined) => ReactNode;
+}) {
+  const documents = useCaseDocuments(caseId);
+  const files = useCaseFiles(caseId);
+  const doc = documents.data?.find((d) => d.id === documentId);
+  const file = files.data?.find((f) => f.id === doc?.file_id);
+  const pages = doc
+    ? Array.from({ length: doc.page_to - doc.page_from + 1 }, (_, i) => doc.page_from + i)
+    : [...new Set(evidencePages)].sort((a, b) => a - b);
+  return (
+    <section className="space-y-3" data-testid="viewer-document" data-document={documentId}>
+      <p className="tabular sticky top-[-16px] z-10 -mx-1 truncate rounded bg-surface-muted/95 px-1 py-1 text-[11px] font-medium text-muted-foreground">
+        {file?.original_name ?? documentId}
+        {doc && ` · ${pageRange(doc)}`}
+      </p>
+      {pages.map((p) => (
+        <ColumnPage
+          key={p}
+          caseId={caseId}
+          documentId={documentId}
+          page={p}
+          boxes={boxes(p)}
+          root={root}
+          register={register}
+          overlay={overlay(p, file?.id)}
+        />
+      ))}
+    </section>
+  );
+}
+
+/** A page of the column: drawn once it comes near the part of the column in view. */
+function ColumnPage({
+  caseId,
+  documentId,
+  page,
+  boxes,
+  root,
+  register,
+  overlay,
+}: {
+  caseId: string;
+  documentId: string;
+  page: number;
+  boxes: Box[];
+  root: RefObject<HTMLDivElement | null>;
+  register: (key: string, el: HTMLElement | null) => void;
+  overlay: ReactNode;
+}) {
+  const slot = useRef<HTMLDivElement | null>(null);
+  // A highlighted page is drawn at once, so stepping to it lands on the page itself.
+  const [near, setNear] = useState(boxes.length > 0);
+  const key = pageKey(documentId, page);
+  useEffect(() => {
+    const el = slot.current;
+    if (!el || near) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true);
+      },
+      { root: root.current, rootMargin: "1200px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near, root]);
+  return (
+    <div
+      ref={(el) => {
+        slot.current = el;
+        register(key, el);
+      }}
+      data-testid="viewer-page-slot"
+      data-page={page}
+      data-highlighted={boxes.length > 0 || undefined}
+    >
+      {near ? (
+        <PageImage
+          caseId={caseId}
+          documentId={documentId}
+          page={page}
+          bbox={null}
+          boxes={boxes}
+          overlay={overlay}
+        />
+      ) : (
+        <div className="mx-auto aspect-[1/1.41] w-full max-w-[640px] rounded border border-border bg-white/60" />
+      )}
+    </div>
+  );
+}
+
+/** The pages a figure rests on: which is shown, a list with an entry per document type (however
+ * many of its documents and pages), and the way to the highlighted page before and after, every
+ * one of a type before the next type's. */
 function EvidenceSteps({
   set,
   index,
-  name,
+  groups,
   onStep,
 }: {
   set: EvidenceStop[];
   index: number;
-  name: (documentId: string) => string;
+  groups: { type: string; stops: number[] }[];
   onStep: (index: number) => void;
 }) {
+  const order = groups.flatMap((g) => g.stops);
+  const at = Math.max(0, order.indexOf(index));
+  const shown = Math.max(
+    0,
+    groups.findIndex((g) => g.stops.includes(index)),
+  );
   return (
     <div
       className="flex flex-wrap items-center gap-2 rounded border border-primary/20 bg-info-soft/40 px-2.5 py-1.5"
@@ -473,12 +717,12 @@ function EvidenceSteps({
         className="text-[11.5px] font-medium text-foreground"
         data-testid="viewer-evidence-count"
       >
-        {t("viewer.evidenceOf", { n: index + 1, total: set.length })}
+        {t("viewer.evidenceOf", { n: at + 1, total: order.length })}
       </span>
       <button
         type="button"
-        onClick={() => onStep(index - 1)}
-        disabled={index === 0}
+        onClick={() => onStep(order[at - 1]!)}
+        disabled={at === 0}
         className="rounded border border-border bg-surface p-1 text-muted-foreground hover:bg-muted disabled:opacity-40"
         aria-label={t("viewer.previousEvidence")}
         data-testid="viewer-evidence-previous"
@@ -486,22 +730,28 @@ function EvidenceSteps({
         <ChevronLeft className="h-3.5 w-3.5" />
       </button>
       <select
-        value={index}
-        onChange={(e) => onStep(Number(e.target.value))}
+        value={shown}
+        onChange={(e) => onStep(groups[Number(e.target.value)]!.stops[0]!)}
         className="min-w-0 flex-1 rounded border border-border bg-surface px-2 py-1 text-[12px] text-foreground"
         aria-label={t("viewer.chooseEvidence")}
         data-testid="viewer-evidence-select"
       >
-        {set.map((stop, i) => (
-          <option key={`${stop.documentId}-${stop.page}-${i}`} value={i}>
-            {t("viewer.evidenceOption", { n: i + 1, type: name(stop.documentId), page: stop.page })}
+        {groups.map((g, n) => (
+          <option key={g.type} value={n}>
+            {g.stops.length > 1
+              ? t("viewer.evidenceTypeOption", { n: n + 1, type: g.type, count: g.stops.length })
+              : t("viewer.evidenceOption", {
+                  n: n + 1,
+                  type: g.type,
+                  page: set[g.stops[0]!]!.page,
+                })}
           </option>
         ))}
       </select>
       <button
         type="button"
-        onClick={() => onStep(index + 1)}
-        disabled={index >= set.length - 1}
+        onClick={() => onStep(order[at + 1]!)}
+        disabled={at >= order.length - 1}
         className="rounded border border-border bg-surface p-1 text-muted-foreground hover:bg-muted disabled:opacity-40"
         aria-label={t("viewer.nextEvidence")}
         data-testid="viewer-evidence-next"
@@ -565,6 +815,81 @@ function ComparePanel({
 }
 
 function ComparePane({ caseId, source }: { caseId: string; source: CompareSource }) {
+  if ((source.set?.length ?? 0) > 1)
+    return <CompareSetPane caseId={caseId} label={source.label} set={source.set!} />;
+  return <ComparePagePane caseId={caseId} source={source} />;
+}
+
+/** A source that rests on several pages (a sum): one stop at a time, every line on it
+ * highlighted, stepping across documents as well as pages. */
+function CompareSetPane({
+  caseId,
+  label,
+  set,
+}: {
+  caseId: string;
+  label: string;
+  set: EvidenceStop[];
+}) {
+  const documents = useCaseDocuments(caseId);
+  const files = useCaseFiles(caseId);
+  const types = useDocumentTypes();
+  const [at, setAt] = useState(0);
+  const stop = set[Math.min(at, set.length - 1)]!;
+  const doc = documents.data?.find((d) => d.id === stop.documentId);
+  const file = files.data?.find((f) => f.id === doc?.file_id);
+  const typeNames = doc?.classification?.types.length
+    ? doc.classification.types.map(types.name).join(" + ")
+    : "";
+  return (
+    <section className="flex min-h-0 flex-col bg-surface-muted" data-testid="compare-pane">
+      <div className="space-y-1 border-b border-border bg-surface px-4 py-2.5">
+        <p className="text-[12.5px] font-semibold text-foreground">{label}</p>
+        <p className="tabular truncate text-[11px] text-muted-foreground">
+          {[typeNames, file?.original_name].filter(Boolean).join(" · ")}
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAt((n) => Math.max(0, n - 1))}
+            disabled={at <= 0}
+            className="rounded border border-border p-1 text-muted-foreground hover:bg-muted disabled:opacity-40"
+            aria-label={t("viewer.previousEvidence")}
+            data-testid="compare-previous"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <span className="tabular text-[11.5px] text-muted-foreground" data-testid="compare-page">
+            {t("viewer.evidenceOf", { n: at + 1, total: set.length })} ·{" "}
+            {t("viewer.pageOne", { page: stop.page })}
+          </span>
+          <button
+            type="button"
+            onClick={() => setAt((n) => Math.min(set.length - 1, n + 1))}
+            disabled={at >= set.length - 1}
+            className="rounded border border-border p-1 text-muted-foreground hover:bg-muted disabled:opacity-40"
+            aria-label={t("viewer.nextEvidence")}
+            data-testid="compare-next"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto px-3 py-3">
+        <PageImage
+          caseId={caseId}
+          documentId={stop.documentId}
+          page={stop.page}
+          bbox={stop.bbox ?? null}
+          boxes={boxesOf(stop)}
+        />
+      </div>
+    </section>
+  );
+}
+
+/** A source on one page: the document's pages to turn, the line highlighted on its own. */
+function ComparePagePane({ caseId, source }: { caseId: string; source: CompareSource }) {
   const documents = useCaseDocuments(caseId);
   const files = useCaseFiles(caseId);
   const types = useDocumentTypes();
@@ -627,15 +952,19 @@ export function PageImage({
   documentId,
   page,
   bbox,
+  boxes,
   overlay,
 }: {
   caseId: string;
   documentId: string;
   page: number;
-  bbox: [number, number, number, number] | null;
+  bbox: Box | null;
+  /** Every region to highlight, in place of `bbox`. */
+  boxes?: Box[];
   /** Drawn over the page once it has loaded, in the page's own box (F-07A marks). */
   overlay?: ReactNode;
 }) {
+  const regions = boxes ?? (bbox ? [bbox] : []);
   const image = usePageImage(caseId, documentId, page);
   if (image.isError) return <ErrorState error={image.error} compact />;
   if (!image.url) {
@@ -649,7 +978,6 @@ export function PageImage({
       </div>
     );
   }
-  const [x0, y0, x1, y1] = bbox ?? [0, 0, 0, 0];
   return (
     <div className="relative mx-auto w-full max-w-[640px]">
       <img
@@ -659,8 +987,9 @@ export function PageImage({
         data-testid="viewer-image"
       />
       {overlay}
-      {bbox && (
+      {regions.map(([x0, y0, x1, y1], i) => (
         <span
+          key={i}
           aria-hidden
           data-testid="viewer-bbox"
           className={cn("pointer-events-none absolute rounded-[2px] bg-flag/30 ring-2 ring-flag")}
@@ -671,7 +1000,7 @@ export function PageImage({
             height: `${(y1 - y0) * 100}%`,
           }}
         />
-      )}
+      ))}
     </div>
   );
 }

@@ -29,6 +29,7 @@ from .schema import (
     StatementsSection,
     TolerancesSection,
     TxnClassificationSection,
+    VerificationFieldsConfig,
 )
 
 
@@ -135,6 +136,10 @@ def load_cam(data_root: Path) -> CamSectionConfig:
 
 def load_crosschecks(data_root: Path) -> CrossChecksSection:
     return CrossChecksSection.model_validate(_load_section(data_root, "crosschecks"))
+
+
+def load_verification_fields(data_root: Path) -> VerificationFieldsConfig:
+    return VerificationFieldsConfig.model_validate(_load_section(data_root, "verification_fields"))
 
 
 def section_path(data_root: Path, section: str) -> Path:

@@ -17,6 +17,9 @@ from engine import cases, crosschecks, db, facts, pipeline, xv_cards
 from tests.conftest import ANALYST, make_case, sign_in
 from tests.triangulation import add_doc, audited, months
 
+# The rules in config/crosschecks.yaml, which the published verification_fields section switches off.
+pytestmark = pytest.mark.usefixtures("legacy_rules")
+
 CO = "Kestrel Tools Private Limited"
 TIDEWATER = {"lender": "Tidewater Finance Limited", "facility": "Term loan", "sanctioned_amount": 12_000_000,
              "outstanding": 7_500_000, "emi": 250_000}

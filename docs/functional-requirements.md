@@ -1,13 +1,13 @@
 # CreditIQ for RBL Bank, Business Banking Group: PoC Functional Requirements
 
-| | |
-|---|---|
-| Version | 3.1, draft for team review |
-| Date | 30 September 2026 |
+|                |                                                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Version        | 3.1, draft for team review                                                                                        |
+| Date           | 30 September 2026                                                                                                 |
 | Changed in 3.1 | The case screens follow the process order in one case workspace (§5, §6, §7 case stages, AD-1, decision C.4-7) |
-| Governs | Everything built in this repository for the PoC |
-| Supersedes | FRD v2.0 (19 September 2026) and the earlier build plans, for build purposes |
-| Measured by | The PoC Scope, Success Criteria and Test Plan: tests TC-01 to TC-31, criteria C1 to C9 |
+| Governs        | Everything built in this repository for the PoC                                                                   |
+| Supersedes     | FRD v2.0 (19 September 2026) and the earlier build plans, for build purposes                                      |
+| Measured by    | The PoC Scope, Success Criteria and Test Plan: tests TC-01 to TC-31, criteria C1 to C9                            |
 
 ---
 
@@ -74,19 +74,19 @@ Credit remains the decision-maker. CreditIQ prepares, checks and drafts.
 
 ### 2.2 In scope
 
-| Area | What the PoC demonstrates | Features |
-|---|---|---|
-| Case creation | From a sourcing email or RM notes, with confirmation before creation | F-04 |
-| Document intake | Single files, multiple files and ZIP archives; merged PDFs split; duplicates identified | F-05, F-08 |
-| Document quality | A configurable quality gate, with the reason for each re-scan request | F-07 |
-| Classification | By content, whatever the file name; mislabelled files and documents attributed to the wrong person identified | F-09, F-10 |
-| Completeness | RBL's checklist by product and constitution; each item satisfied, insufficient or missing; one pre-login query list | F-12 to F-14 |
-| Extraction | Key fields from identity, financial, tax, banking and bureau documents, including partner outputs, with confidence and page evidence | F-11, F-15 to F-17 |
-| Triangulation | Identity, turnover, bank accounts, existing obligations | F-18, F-19 |
-| Financials and Policy | Spread year by year with turnover from every source and the working-capital assessment (RBL's format once its template arrives); key BBG norms evaluated, each ratio banded against its acceptable and marginal values; deviations listed; approving authority, if RBL provides its matrix | F-20 to F-22 |
-| Outputs | Draft CAM in RBL's template with citations; PD question note | F-23, F-24 |
-| Comparison | Side by side with RBL's record; scorecard against C1 to C9 | F-25, F-26 |
-| Live session | End to end on screen, timed | F-27 |
+| Area                  | What the PoC demonstrates                                                                                                                                                                                                                                                                  | Features           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Case creation         | From a sourcing email or RM notes, with confirmation before creation                                                                                                                                                                                                                       | F-04               |
+| Document intake       | Single files, multiple files and ZIP archives; merged PDFs split; duplicates identified                                                                                                                                                                                                    | F-05, F-08         |
+| Document quality      | A configurable quality gate, with the reason for each re-scan request                                                                                                                                                                                                                      | F-07               |
+| Classification        | By content, whatever the file name; mislabelled files and documents attributed to the wrong person identified                                                                                                                                                                              | F-09, F-10         |
+| Completeness          | RBL's checklist by product and constitution; each item satisfied, insufficient or missing; one pre-login query list                                                                                                                                                                        | F-12 to F-14       |
+| Extraction            | Key fields from identity, financial, tax, banking and bureau documents, including partner outputs, with confidence and page evidence                                                                                                                                                       | F-11, F-15 to F-17 |
+| Triangulation         | Identity, turnover, bank accounts, existing obligations                                                                                                                                                                                                                                    | F-18, F-19         |
+| Financials and Policy | Spread year by year with turnover from every source and the working-capital assessment (RBL's format once its template arrives); key BBG norms evaluated, each ratio banded against its acceptable and marginal values; deviations listed; approving authority, if RBL provides its matrix | F-20 to F-22       |
+| Outputs               | Draft CAM in RBL's template with citations; PD question note                                                                                                                                                                                                                               | F-23, F-24         |
+| Comparison            | Side by side with RBL's record; scorecard against C1 to C9                                                                                                                                                                                                                                 | F-25, F-26         |
+| Live session          | End to end on screen, timed                                                                                                                                                                                                                                                                | F-27               |
 
 ### 2.3 Out of scope
 
@@ -103,6 +103,7 @@ These apply to every feature. A pull request that breaks one is not mergeable.
 1. **Credit decides.** Nothing is created, accepted or settled without the configured human step. The recommendation section of the CAM is left for credit.
 2. **Traceable.** Every extracted value, figure and flag links to its source document and page (C7). Page is mandatory; the region on the page is shown where available.
 3. **One frozen configuration.** The following are all versioned configuration, published as immutable versions:
+
    - checklist, document types, field dictionaries;
    - tolerances, permitted ages, quality thresholds;
    - policy norms, approval matrix, templates.
@@ -115,6 +116,7 @@ These apply to every feature. A pull request that breaks one is not mergeable.
 8. **No wall clock in rules.** Age and window checks use the case's fixed `as_of` date.
 9. **Licences.** There are no AGPL, GPL or LGPL runtime dependencies. For example, PyMuPDF, Ghostscript, poppler as a runtime dependency, OCRmyPDF and libheif are all excluded.
 10. **Data handling.**
+
     - RBL data stays in the agreed environment, under the git-ignored data root, and is never committed.
     - It is never used to train a model.
     - It is deleted, with a record of the deletion, within 15 working days of the readout.
@@ -122,12 +124,12 @@ These apply to every feature. A pull request that breaks one is not mergeable.
 
 ## 4. Users and roles
 
-| Role | In the PoC | Main screens |
-|---|---|---|
-| Relationship Manager (RM) | Creates the case, uploads documents, reads the checklist and the query list. Uses a phone as well as a desktop | Appraisals, New appraisal; in an appraisal: Overview, Documents, Completeness |
-| Credit Analyst | Resolves review items; reads extracted data, cross-checks and policy; produces outputs | Appraisals, New appraisal, Review queue; every appraisal tab except Comparison |
-| Credit Manager | Checker for maker-checker items; adjudicates in the comparison (the RBL credit reviewer signs in with this role) | Appraisals, Review queue, Scorecard; every appraisal tab |
-| Administrator | Edits the tolerances, policy norm thresholds, cross-check rules and approval matrix on the Administration screen and publishes them as a new version (F-00.6); authors and publishes the rest of the configuration from the command line. No access to appraisals | Administration: Settings, Configuration, Policy, Checklist, Document types, Users |
+| Role                      | In the PoC                                                                                                                                                                                                                                                        | Main screens                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Relationship Manager (RM) | Creates the case, uploads documents, reads the checklist and the query list. Uses a phone as well as a desktop                                                                                                                                                    | Appraisals, New appraisal; in an appraisal: Overview, Documents, Completeness     |
+| Credit Analyst            | Resolves review items; reads extracted data, cross-checks and policy; produces outputs                                                                                                                                                                            | Appraisals, New appraisal, Review queue; every appraisal tab except Comparison    |
+| Credit Manager            | Checker for maker-checker items; adjudicates in the comparison (the RBL credit reviewer signs in with this role)                                                                                                                                                  | Appraisals, Review queue, Scorecard; every appraisal tab                          |
+| Administrator             | Edits the tolerances, policy norm thresholds, cross-check rules and approval matrix on the Administration screen and publishes them as a new version (F-00.6); authors and publishes the rest of the configuration from the command line. No access to appraisals | Administration: Settings, Configuration, Policy, Checklist, Document types, Users |
 
 Role gating is enforced on the server, and a role sees only the screens listed for it.
 
@@ -226,29 +228,31 @@ flowchart TB
   T6 --> EV
 ```
 
-| Screen | Route | What it holds | Feature | Roles | Phone |
-|---|---|---|---|---|---|
-| Sign in | `/sign-in` | Sign in | F-03 | All | Yes |
-| Appraisals | `/` | Every appraisal the user may see, with counts at the top; filter by stage, owner and open review items. Replaces the prototype's workbench, My Appraisals and Readiness Console | F-01 | All | Yes |
-| New appraisal | `/appraisals/new` | Paste the message, confirm the proposed case, add documents; opens the new case's Overview | F-04, F-05 | RM, Analyst | Yes |
-| Overview | `/appraisals/$caseId` | The stage progress, what is blocking the case, the next action, live processing, and counts of open review items, missing documents and findings | F-01, F-02, F-13.4 | All | Yes |
-| 1. Documents | `/appraisals/$caseId/documents` | Upload (files, ZIP, camera). One row per document with its live status (received, graded, split, classified); quality grade, split, label mismatch, party attribution and unclassified documents shown on the row, with the type assignment there | F-05, F-07 to F-11 | All | Yes |
-| 2. Extraction | `/appraisals/$caseId/extraction` | Key fields grouped as entity and parties, financials, GST and banking; each with its confidence and page; confirm or correct in place | F-15, F-16, F-17 | Analyst, Manager | No |
-| 3. Completeness | `/appraisals/$caseId/completeness` | Each document's required fields and format; the checklist with each item's status and deficiency; readiness against the gates; the pre-login query list | F-12, F-13, F-14 | All | Yes |
-| 4. Cross-verification | `/appraisals/$caseId/cross-verification` | An overview of the four areas (identity consistency, turnover, bank accounts, existing obligations), then each area's discrepancies ranked by credit impact, with the sources side by side and a decision on each | F-18, F-19 | Analyst, Manager | No |
-| 5. Financials and Policy | `/appraisals/$caseId/policy` | The Financials section (`#financials`): the spread year by year, turnover from every source coloured by what the cross-checks concluded, and the working-capital assessment, every figure cited; then each norm with its limit, the actual value and source, each ratio in its band (within, marginal, outside); deviations; the approving authority | F-20, F-21, F-22 | Analyst, Manager | No |
-| 6. Outputs | `/appraisals/$caseId/outputs` | The draft CAM and the PD note, each a view within the tab, with citations and export. An earlier `?view=spread` link opens the Financials section | F-23, F-24 | Analyst, Manager | No |
-| Comparison | `/appraisals/$caseId/comparison` | This case's outputs beside RBL's record, with adjudication | F-25 | Manager | No |
-| Review queue | `/review` | Everything waiting for a person, across cases | F-17 | Analyst, Manager | No |
-| Scorecard | `/scorecard` | The criteria per case and across the case set | F-26 | Manager | No |
-| Administration · Settings | `/admin/settings` | The tolerances, policy norm thresholds, cross-check rules and approval matrix in force; the Administrator edits them, reviews the changes and publishes them with a note | F-00.6 | Administrator (edits); Analyst, Manager (read) | No |
+| Screen                     | Route                                      | What it holds                                                                                                                                                                                                                                                                                                                                          | Feature            | Roles                                          | Phone |
+| -------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ | ---------------------------------------------- | ----- |
+| Sign in                    | `/sign-in`                               | Sign in                                                                                                                                                                                                                                                                                                                                                | F-03               | All                                            | Yes   |
+| Appraisals                 | `/`                                      | Every appraisal the user may see, with counts at the top; filter by stage, owner and open review items. Replaces the prototype's workbench, My Appraisals and Readiness Console                                                                                                                                                                        | F-01               | All                                            | Yes   |
+| New appraisal              | `/appraisals/new`                        | Paste the message, confirm the proposed case, add documents; opens the new case's Overview                                                                                                                                                                                                                                                             | F-04, F-05         | RM, Analyst                                    | Yes   |
+| Overview                   | `/appraisals/$caseId`                    | The stage progress, what is blocking the case, the next action, live processing, and counts of open review items, missing documents and findings                                                                                                                                                                                                       | F-01, F-02, F-13.4 | All                                            | Yes   |
+| 1. Documents               | `/appraisals/$caseId/documents`          | Upload (files, ZIP, camera). One row per document with its live status (received, graded, split, classified); quality grade, split, label mismatch, party attribution and unclassified documents shown on the row, with the type assignment there                                                                                                      | F-05, F-07 to F-11 | All                                            | Yes   |
+| 2. Extraction              | `/appraisals/$caseId/extraction`         | Key fields grouped as entity and parties, financials, GST and banking; each with its confidence and page; confirm or correct in place                                                                                                                                                                                                                  | F-15, F-16, F-17   | Analyst, Manager                               | No    |
+| 3. Completeness            | `/appraisals/$caseId/completeness`       | Each document's required fields and format; the checklist with each item's status and deficiency; readiness against the gates; the pre-login query list                                                                                                                                                                                                | F-12, F-13, F-14   | All                                            | Yes   |
+| 4. Cross-verification      | `/appraisals/$caseId/cross-verification` | An overview of the four areas (identity consistency, turnover, bank accounts, existing obligations), then each area's discrepancies ranked by credit impact, with the sources side by side and a decision on each                                                                                                                                      | F-18, F-19         | Analyst, Manager                               | No    |
+| 5. Financials and Policy   | `/appraisals/$caseId/policy`             | The Financials section (`#financials`): the spread year by year, turnover from every source coloured by what the cross-checks concluded, and the working-capital assessment, every figure cited; then each norm with its limit, the actual value and source, each ratio in its band (within, marginal, outside); deviations; the approving authority | F-20, F-21, F-22   | Analyst, Manager                               | No    |
+| 6. Outputs                 | `/appraisals/$caseId/outputs`            | The draft CAM and the PD note, each a view within the tab, with citations and export. An earlier `?view=spread` link opens the Financials section                                                                                                                                                                                                    | F-23, F-24         | Analyst, Manager                               | No    |
+| Comparison                 | `/appraisals/$caseId/comparison`         | This case's outputs beside RBL's record, with adjudication                                                                                                                                                                                                                                                                                             | F-25               | Manager                                        | No    |
+| Review queue               | `/review`                                | Everything waiting for a person, across cases                                                                                                                                                                                                                                                                                                          | F-17               | Analyst, Manager                               | No    |
+| Scorecard                  | `/scorecard`                             | The criteria per case and across the case set                                                                                                                                                                                                                                                                                                          | F-26               | Manager                                        | No    |
+| Administration · Settings | `/admin/settings`                        | The tolerances, policy norm thresholds, cross-check rules and approval matrix in force; the Administrator edits them, reviews the changes and publishes them with a note                                                                                                                                                                               | F-00.6             | Administrator (edits); Analyst, Manager (read) | No    |
 
 **The case workspace.** Every tab shows:
+
 - a persistent case header: borrower, constitution, product and amount, PAN and GSTIN, case ID, RM, open review items;
 - the stage progress: the six stages in order, each marked not started, in progress, needs attention or done. A stage the user's role may not open is shown with its status but is not a link;
 - a tab that has nothing to show yet says what it is waiting for (for example, documents still being classified), never an empty screen.
 
 **Across the workspace:**
+
 - Any value, finding or flag opens the evidence viewer in a side panel at the source page, without leaving the tab.
 - A review item is resolved where it arises (the document row, the field) as well as in the review queue.
 - Processing status updates without a page reload.
@@ -258,6 +262,7 @@ flowchart TB
 **Earlier routes** (`/appraisals` as a list, the prototype's appraisal steps such as `/appraisals/$id/upload`, `/docready`, `/docready/$caseId/*`, `/exceptions`) redirect to their new equivalents. Screens say "appraisal"; the engine's record is the case.
 
 **Not built:**
+
 - Copilot rail
 - Memo library
 - Audit walk-through
@@ -286,32 +291,32 @@ erDiagram
   CASE }o--|| CONFIG_VERSION : "processed under"
 ```
 
-| Object | What it is | Key attributes |
-|---|---|---|
-| Case | One borrower's application | ID (configured format, default `BBG-YYYY-NNNNNN`); borrower header with a source per field; constitution; product and amount; branching attributes; `as_of`; stage; creator; channel; config version |
-| File | Bytes as received | SHA-256; original name; path inside an archive; channel; uploader; time; label hint parsed from the name |
-| Document | One logical document | File and page range; type (or types); quality grade per page; party attributed; status |
-| Field value | One extracted value | Dictionary field; value; raw text; method; confidence with its components; review overlay |
-| Evidence | Where a value came from | Document, page, optional region |
-| Finding | A rule outcome | Rule; the compared values with evidence for each side; tolerance; outcome; severity; explanation |
-| Query item | One line on the pre-login query list | Checklist item or finding; plain-language request |
-| Review item | Something waiting for a person | Kind (type, field, quality, party, finding); decision; reason; who; when |
-| Reference record | RBL's original assessment of the case | Classification, key fields, discrepancies, queries, deviations, decision |
+| Object           | What it is                            | Key attributes                                                                                                                                                                                           |
+| ---------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Case             | One borrower's application            | ID (configured format, default `BBG-YYYY-NNNNNN`); borrower header with a source per field; constitution; product and amount; branching attributes; `as_of`; stage; creator; channel; config version |
+| File             | Bytes as received                     | SHA-256; original name; path inside an archive; channel; uploader; time; label hint parsed from the name                                                                                                 |
+| Document         | One logical document                  | File and page range; type (or types); quality grade per page; party attributed; status                                                                                                                   |
+| Field value      | One extracted value                   | Dictionary field; value; raw text; method; confidence with its components; review overlay                                                                                                                |
+| Evidence         | Where a value came from               | Document, page, optional region                                                                                                                                                                          |
+| Finding          | A rule outcome                        | Rule; the compared values with evidence for each side; tolerance; outcome; severity; explanation                                                                                                         |
+| Query item       | One line on the pre-login query list  | Checklist item or finding; plain-language request                                                                                                                                                        |
+| Review item      | Something waiting for a person        | Kind (type, field, quality, party, finding); decision; reason; who; when                                                                                                                                 |
+| Reference record | RBL's original assessment of the case | Classification, key fields, discrepancies, queries, deviations, decision                                                                                                                                 |
 
 **Case stages:**
 
 The case's stage is the first of the §5 stages not yet done. The stage progress in the case workspace (§6) shows each stage's own status.
 
-| Stage | Entered when |
-|---|---|
-| Application | The RM confirms the proposed application (F-04.7) |
-| Documents | A document is uploaded; the application becomes a case when its document and required-field check passes, or a person creates it with a recorded reason (F-04.10) |
-| Extraction | Every submitted document is classified (or assigned a type by a person) |
-| Completeness | Every classified document is extracted and its key fields accepted |
-| Cross-verification | The checklist's first gate is met, or credit proceeds anyway (recorded) |
-| Policy | The cross-checks have run |
-| Outputs | The policy norms have been evaluated |
-| Completed | The spread, CAM and PD note have been generated and the comparison adjudicated |
+| Stage              | Entered when                                                                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application        | The RM confirms the proposed application (F-04.7)                                                                                                                 |
+| Documents          | A document is uploaded; the application becomes a case when its document and required-field check passes, or a person creates it with a recorded reason (F-04.10) |
+| Extraction         | Every submitted document is classified (or assigned a type by a person)                                                                                           |
+| Completeness       | Every classified document is extracted and its key fields accepted                                                                                                |
+| Cross-verification | The checklist's first gate is met, or credit proceeds anyway (recorded)                                                                                           |
+| Policy             | The cross-checks have run                                                                                                                                         |
+| Outputs            | The policy norms have been evaluated                                                                                                                              |
+| Completed          | The spread, CAM and PD note have been generated and the comparison adjudicated                                                                                    |
 
 A late document moves the case back to the earliest stage it re-opens (§5, late documents).
 
@@ -353,42 +358,42 @@ stateDiagram-v2
 
 - **F-00.1** Author and publish these sections. Each is validated by a schema, and each is tagged with its source (RBL-supplied, published policy, or proposed interim):
 
-  | Section | File | Content | Used by |
-  |---|---|---|---|
-  | Checklist | `config/checklist_taxonomy.yaml` (exists) | Items by constitution and attributes, blocking flag, weights, gates | F-12, F-13 |
-  | Document types | `config/document_types.yaml` | Closed list; for each type: required, supporting and contrary signals; the checklist items it satisfies; its instance key (period, account, person); whether it is a partner output | F-09, F-10, F-11 |
-  | Field dictionaries | `config/dictionaries/<type>.yaml` | For each type: fields, value type, key-field flag, validation | F-15, F-17 |
-  | Quality thresholds | `config/quality.yaml` | Resolution, blur and OCR-confidence floors; the reason codes | F-07 |
-  | Document ages | `config/document_ages.yaml` | Permitted age per type (for example stock statement, bank statement, valuation) | F-13 |
-  | Tolerances | `config/tolerances.yaml` | Turnover variance and matching thresholds for names and amounts | F-19 |
-  | Policy norms | `config/policy.yaml` (exists, ratios only) | Eligibility, ratios, security cover, documentation, deviation categories | F-20 |
-  | Approval matrix | `config/approval_matrix.yaml` (provisional until RBL supplies it; C.4-9) | Authority by amount, product and deviation | F-21 |
-  | Output templates | `config/templates/` | Spread layout, CAM sections, PD note layout | F-22 to F-24 |
-  | Confidence | `config/confidence.yaml` | Weights, caps and review thresholds | F-17 |
-
+  | Section            | File                                                                       | Content                                                                                                                                                                             | Used by          |
+  | ------------------ | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+  | Checklist          | `config/checklist_taxonomy.yaml` (exists)                                | Items by constitution and attributes, blocking flag, weights, gates                                                                                                                 | F-12, F-13       |
+  | Document types     | `config/document_types.yaml`                                             | Closed list; for each type: required, supporting and contrary signals; the checklist items it satisfies; its instance key (period, account, person); whether it is a partner output | F-09, F-10, F-11 |
+  | Field dictionaries | `config/dictionaries/<type>.yaml`                                        | For each type: fields, value type, key-field flag, validation                                                                                                                       | F-15, F-17       |
+  | Quality thresholds | `config/quality.yaml`                                                    | Resolution, blur and OCR-confidence floors; the reason codes                                                                                                                        | F-07             |
+  | Document ages      | `config/document_ages.yaml`                                              | Permitted age per type (for example stock statement, bank statement, valuation)                                                                                                     | F-13             |
+  | Tolerances         | `config/tolerances.yaml`                                                 | Turnover variance and matching thresholds for names and amounts                                                                                                                     | F-19             |
+  | Policy norms       | `config/policy.yaml` (exists, ratios only)                               | Eligibility, ratios, security cover, documentation, deviation categories                                                                                                            | F-20             |
+  | Approval matrix    | `config/approval_matrix.yaml` (provisional until RBL supplies it; C.4-9) | Authority by amount, product and deviation                                                                                                                                          | F-21             |
+  | Output templates   | `config/templates/`                                                      | Spread layout, CAM sections, PD note layout                                                                                                                                         | F-22 to F-24     |
+  | Confidence         | `config/confidence.yaml`                                                 | Weights, caps and review thresholds                                                                                                                                                 | F-17             |
 - **F-00.2** `creditiq config validate | publish | version | diff` works for every section (it exists today for policy and checklist).
 - **F-00.3** Every processing run records the published version it used.
 - **F-00.4** A document-type catalogue covering at least the types in the table below, including "other known" types and `none_of_these`.
 
-  | Group | Types |
-  |---|---|
-  | Origination | Application request message (the pasted email or notes), application form |
-  | Constitution | Certificate of incorporation, MOA and AOA, partnership deed, proprietorship proof, board resolution or authority to borrow, partner authority letter |
-  | Registration | Entity PAN, GST registration certificate, Udyam certificate |
-  | KYC | Individual PAN, Aadhaar, passport, voter ID, driving licence (one instance per person) |
-  | Financials | Audited financial statements (per year), provisional statements, projections, CMA data |
-  | Tax | ITR acknowledgement, ITR computation (per assessment year), GSTR-3B, GSTR-1 (per period), partner GST report |
-  | Banking | Bank statement (per account), partner bank-statement analysis report, sanction letter of another lender, declaration of existing facilities |
-  | Working capital | Stock and book-debt statement, debtors and creditors ageing |
-  | Collateral | Title document, encumbrance certificate, valuation report |
-  | Bureau | Commercial bureau report, consumer bureau report (per person) |
-  | Other known | Covering letter, index page, email printout |
-
+  | Group           | Types                                                                                                                                                |
+  | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Origination     | Application request message (the pasted email or notes), application form                                                                            |
+  | Constitution    | Certificate of incorporation, MOA and AOA, partnership deed, proprietorship proof, board resolution or authority to borrow, partner authority letter |
+  | Registration    | Entity PAN, GST registration certificate, Udyam certificate                                                                                          |
+  | KYC             | Individual PAN, Aadhaar, passport, voter ID, driving licence (one instance per person)                                                               |
+  | Financials      | Audited financial statements (per year), provisional statements, projections, CMA data                                                               |
+  | Tax             | ITR acknowledgement, ITR computation (per assessment year), GSTR-3B, GSTR-1 (per period), partner GST report                                         |
+  | Banking         | Bank statement (per account), partner bank-statement analysis report, sanction letter of another lender, declaration of existing facilities          |
+  | Working capital | Stock and book-debt statement, debtors and creditors ageing                                                                                          |
+  | Collateral      | Title document, encumbrance certificate, valuation report                                                                                            |
+  | Bureau          | Commercial bureau report, consumer bureau report (per person)                                                                                        |
+  | Other known     | Covering letter, index page, email printout                                                                                                          |
 - **F-00.5** Add checklist items the test plan needs and the current taxonomy lacks:
+
   - bureau report;
   - declaration of existing facilities;
   - sanction letters of existing facilities (when facilities are declared).
 - **F-00.6** The Administrator edits these settings on the Administration screen:
+
   - the cross-check tolerances;
   - the policy norms' thresholds (a financial ratio's acceptable and marginal values; the threshold of every other norm). Changing the request-against-turnover norm moves the turnover method's working-capital requirement with it, keeping the margin;
   - each cross-check rule: whether it runs, its severity and whether it blocks submission;
@@ -423,6 +428,7 @@ stateDiagram-v2
 - **F-01.5** A case can be reset to unprocessed, which clears derived outputs and keeps files and the audit record. A case can be purged, which deletes all its data and keeps a purge record.
 
 **Acceptance**
+
 - A case created through the API appears on the workbench.
 - The ID is unique under concurrent creation.
 - Reset and purge behave as stated.
@@ -444,6 +450,7 @@ stateDiagram-v2
 - **F-02.5** An append-only decision log records case creation, uploads, review decisions, configuration version per run, resets and purges.
 
 **Acceptance**
+
 - A killed job resumes.
 - Re-submission is idempotent.
 - Per-stage timings appear for a processed case.
@@ -464,6 +471,7 @@ stateDiagram-v2
 - **F-03.4** A maker-checker checker must differ from the maker. The server enforces this.
 
 **Acceptance**
+
 - A role-by-endpoint test matrix passes.
 
 ---
@@ -522,6 +530,7 @@ sequenceDiagram
 
 - **F-04.1** The channel options come from configuration: email, WhatsApp, phone note, walk-in, other. The pasted original is stored unchanged, with its hash.
 - **F-04.2** Fields extracted:
+
   - borrower name
   - constitution
   - product
@@ -532,6 +541,7 @@ sequenceDiagram
   - existing banking
   - contact
 - **F-04.3** Each field shows a status:
+
   - **found**, with its source span;
   - **unclear**, with its candidates (for example "3 cr or 30 cr?", or two company names);
   - **not found**.
@@ -542,6 +552,7 @@ sequenceDiagram
 - **F-04.6** The minimum fields to create a case come from configuration. The default is borrower name, product and amount.
 - **F-04.7** **No application exists until the RM confirms.** Discarding leaves nothing behind. Confirming creates the **application**: it holds the message, the confirmed header and the uploads (F-05), and its documents are read (F-07 to F-15) as soon as they arrive.
 - **F-04.8** On confirmation:
+
   - the checklist is derived (F-12);
   - the message becomes the case's first document;
   - declared figures (turnover, loan ask, existing facilities) are stored as the source "RM declaration, unverified" for F-19;
@@ -550,6 +561,7 @@ sequenceDiagram
 - **F-04.10** **The application becomes a case only when its document check and required-field check pass** (F-13.6). Until then it is listed as an application, with the checks still running or the items they found. A person may create the case anyway, with a recorded reason; who did so, when and why are kept in the decision log, and the open items stay on the query list.
 
 **Acceptance (TC-01)**
+
 - For each case's sourcing email or notes, every extracted field is either correct or highlighted as unclear.
 - No application is created without confirmation, and no case is created before its document and required-field check passes, unless a person creates it with a recorded reason.
 
@@ -616,6 +628,7 @@ flowchart TD
 - **F-05.8** Stored file names are generated. The original name is kept as metadata.
 
 **Acceptance (TC-03)**
+
 - A full case uploaded as a ZIP, and again as multiple files including a duplicate, registers every file and identifies the duplicate.
 
 ### F-06. Mobile RM screens
@@ -639,6 +652,7 @@ flowchart TD
 - **F-06.3** Other screens are desktop-first and must not break on a phone.
 
 **Acceptance (TC-02)**
+
 - A Playwright run at 375 px creates a case and uploads documents with the same result as on a desktop.
 
 ---
@@ -658,6 +672,7 @@ F-07 to F-09, F-11 and F-15 are implemented in the document-processing service (
 **Requirements**
 
 - **F-07.1** Each page is read by the route that suits it:
+
   - the text layer, when it is trustworthy (spot-checked against the rendered page);
   - OCR for scans and photos;
   - spreadsheets read cell by cell.
@@ -665,22 +680,23 @@ F-07 to F-09, F-11 and F-15 are implemented in the document-processing service (
   The result is a word index with positions for each page.
 - **F-07.2** Each page gets a grade, using thresholds from `config/quality.yaml`:
 
-  | Grade | Meaning | Effect |
-  |---|---|---|
-  | A | Clean | Normal |
-  | B | Degraded (low resolution, skew, blur, noise) | Processed; confidence caps apply |
-  | C | Poor: OCR confidence below the floor on pages carrying fields | Processed; every key field goes to review; re-scan recommended |
-  | U | Unreadable: corrupt, encrypted, blank, nothing legible | Exception: re-scan or maker-checker manual entry |
-
+  | Grade | Meaning                                                       | Effect                                                         |
+  | ----- | ------------------------------------------------------------- | -------------------------------------------------------------- |
+  | A     | Clean                                                         | Normal                                                         |
+  | B     | Degraded (low resolution, skew, blur, noise)                  | Processed; confidence caps apply                               |
+  | C     | Poor: OCR confidence below the floor on pages carrying fields | Processed; every key field goes to review; re-scan recommended |
+  | U     | Unreadable: corrupt, encrypted, blank, nothing legible        | Exception: re-scan or maker-checker manual entry               |
 - **F-07.3** The document grade is the worst grade among its non-blank pages. Page grades are kept, so one bad page raises a page-level exception, not a document rejection.
 - **F-07.4** Grades C and U carry a reason code: resolution, blur, skew, shadow, OCR floor, corrupt, encrypted, blank or missing page. They also produce a plain-language re-scan request that goes onto the query list (F-14).
 - **F-07.5** Grade U is resolved in one of three ways:
+
   - **Better copy:** the new document supersedes the old one and only that document re-runs.
   - **Manual entry, maker-checker:** the entry form is generated from the type's dictionary. Values are marked as manual everywhere, and are excluded from C3.
   - **Waive:** only for a non-mandatory item, with a reason.
 - **F-07.6** Classification is still attempted on grades C and U (F-09).
 
 **Acceptance (TC-05)**
+
 - The flags on blurred, skewed, shadowed and low-resolution scans agree with the RBL reviewer's view of legibility.
 
 ### F-08. Splitting merged documents
@@ -702,6 +718,7 @@ F-07 to F-09, F-11 and F-15 are implemented in the document-processing service (
 - **F-08.6** An uncertain split point goes to the review queue.
 
 **Acceptance (TC-04)**
+
 - For each merged PDF, the split points and the classification of each part are correct.
 
 ### F-09. Classification by content, and the unclassified route
@@ -731,6 +748,7 @@ flowchart TD
 - **F-09.2** Classification is per page, not per file. A page may carry several types (the end of the balance sheet and the start of the profit and loss), and one document may have several types when it satisfies several requirements (a combined ITR acknowledgement and computation). A page whose title matches many types is treated as an index or cover page, not as each type.
 - **F-09.3** A page is placed by the keyword lists of its type (title words, content words and warning words for look-alikes, each with a weight), matched by zone and with fuzzy matching for longer phrases; short words such as PAN or GST match exactly. A warning word in the title rules a type out; one in the body only lowers its score. A page is placed when its best type clears the threshold by the configured margin over the next. This guards against false positives such as a bank narration reading "GST PAYMENT" or a covering letter that lists every document.
 - **F-09.4** Every page's classification records:
+
   - the keywords found, by zone;
   - how it was placed: keywords, the all-types fallback, neighbour fill, continued table, or the model;
   - the confidence;
@@ -745,6 +763,7 @@ flowchart TD
 - **F-09.10** Every case document type is listed under Administration › Document types as a proposal, with the cases that use it. The Administrator may publish it as a type in the closed list (with its group, signals, fields and checklist mapping) in a new configuration version. Only then do later documents get classified as it. Documents already assigned to a case document type keep that assignment.
 
 **Acceptance**
+
 - **TC-06:** each document in each case is identified by type and mapped to its checklist item, irrespective of file name. Target C1 of at least 90%. Documents routed for human confirmation are reported separately.
 - **TC-09:** a document outside the checklist is routed for review with suggested types, and is not assigned incorrectly.
 
@@ -777,6 +796,7 @@ flowchart LR
 
 - **F-10.1** A label hint is parsed from the file name and archive path (type words, person and entity names). The hint is stored, never used to classify, and compared with the classified type. A mismatch is reported on the Documents screen.
 - **F-10.2** The case party set is built from:
+
   - constitution documents;
   - the application or message;
   - the bureau report;
@@ -784,12 +804,14 @@ flowchart LR
 
   Each party carries a source.
 - **F-10.3** KYC and other personal documents are attributed to a party by PAN or DIN first, then by normalised name.
+
   - If the label names a different party, the document is re-filed and the mismatch is flagged.
   - A document matching no party is flagged as possibly not belonging to the case.
 - **F-10.4** KYC completeness: the parties that need KYC are compared with the KYC received. Gaps go to the checklist (F-13).
 - **F-10.5** A person can confirm or override every attribution, with a reason.
 
 **Acceptance**
+
 - **TC-07:** a balance sheet named as a bank statement is classified correctly and the mismatch is reported.
 - **TC-08:** one director's KYC filed under another director's name is attributed to the right person and flagged.
 
@@ -806,14 +828,14 @@ flowchart LR
 - **F-11.1** The partner GST report, partner bank-statement analysis report and bureau reports are document types with their own signals and dictionaries. They are recognised in whatever format RBL supplies: PDF or spreadsheet.
 - **F-11.2** A partner report satisfies the same checklist item as the underlying documents: the GST report satisfies GST returns, and the analysis report satisfies bank statements. Where both are present, both are sources for F-19.
 - **F-11.3** Fields extracted:
-
-  | Report | Fields |
-  |---|---|
-  | GST report | Turnover by period, filing dates, periods missing |
+  | Report          | Fields                                                                                 |
+  | --------------- | -------------------------------------------------------------------------------------- |
+  | GST report      | Turnover by period, filing dates, periods missing                                      |
   | Analysis report | Credits, debits and balances by account and month; EMIs; cheque returns; cash deposits |
-  | Bureau | Score, facilities with lender, amount and EMI, overdue status, key observations |
+  | Bureau          | Score, facilities with lender, amount and EMI, overdue status, key observations        |
 
 **Acceptance (TC-10)**
+
 - Each partner output is recognised and its key fields extracted, measured under C3.
 
 ---
@@ -836,6 +858,7 @@ flowchart LR
 - **F-12.4** Each item shows why it is required and its basis, both from configuration.
 
 **Acceptance (TC-15)**
+
 - The correct checklist is applied in every case of the set, across the constitutions and facility types present.
 
 ### F-13. Document sufficiency: satisfied, insufficient, missing
@@ -872,15 +895,15 @@ flowchart LR
 
 - **F-13.1** Each item has one of these statuses:
 
-  | Status | When |
-  |---|---|
-  | Satisfied | Present and valid |
+  | Status       | When                                                                               |
+  | ------------ | ---------------------------------------------------------------------------------- |
+  | Satisfied    | Present and valid                                                                  |
   | Insufficient | Present, but incomplete, outdated, unsigned or unstamped. The deficiency is stated |
-  | Missing | Absent. The specific document needed is stated |
-  | In review | Waiting for a type assignment or quality resolution |
-  | Waived | Non-mandatory only, with a reason |
-
+  | Missing      | Absent. The specific document needed is stated                                     |
+  | In review    | Waiting for a type assignment or quality resolution                                |
+  | Waived       | Non-mandatory only, with a reason                                                  |
 - **F-13.2** Checks for document defects:
+
   - **Pages absent:** broken pagination, or a statement section missing (for example provisional financials without balance-sheet pages).
   - **Period gaps:** GST months, bank statement months, or ITR years missing against the required coverage.
   - **Unsigned or unstamped,** where the type requires a signature or stamp.
@@ -892,6 +915,7 @@ flowchart LR
 - **F-13.6** **Document and required-field check.** Before an application becomes a case (F-04.10), two checks run on its documents: the **document check** (every mandatory checklist item has a classified document, F-13.1) and the **required-field check** (every field marked required in the global field list, F-15.10, has a value; the list says which fields, including inputs of derived figures, are required). Each gap is listed by name, with the derived figures it stops (for example "EBITDA cannot be calculated: finance cost missing"), and goes onto the query list (F-14). A late document re-runs both checks.
 
 **Acceptance**
+
 - **TC-11:** a complete file shows all items satisfied and is marked ready for credit, as confirmed by the reviewer.
 - **TC-12:** every missing item is identified, with a specific request.
 - **TC-13:** each incomplete document is identified with its specific deficiency.
@@ -935,6 +959,7 @@ flowchart LR
 - **F-14.4** The list refreshes as items are resolved. Resolved items are shown as resolved, not deleted.
 
 **Acceptance (TC-16)**
+
 - For any case with gaps, a single list is produced. C6: at least 80% of the document and data queries RBL credit raised on the case appear in it.
 
 ---
@@ -952,32 +977,35 @@ flowchart LR
 **Requirements**
 
 - **F-15.1** Extraction runs per document instance, against that type's dictionary. Every field returns one of:
+
   - a value, with the raw text as printed, the page (and region where available), the method, and confidence components;
   - **missing**, with a reason.
 - **F-15.2** Deterministic methods run first; the model fills only what remains:
+
   - identifiers by pattern, validated by checksum or format;
   - labels anchored to values on the same row;
   - table cells by row and column;
   - known positions.
 - **F-15.3** Tables:
+
   - **Bank statements:** rows and columns are reconstructed from word positions. The running balance is the check: single-cell errors are repaired arithmetically before any model call, and every repair is recorded.
   - **Financial statements:** rows and columns are read by keywords (F-15.13) and mapped to lines by wording and section (F-15.14). Where the model reads a table, it returns line references, never numbers of its own; numbers come from the page.
 - **F-15.4** Every value is checked against the page's word index. **A value that cannot be found on its page is rejected** and shown as missing.
 - **F-15.5** Identifiers are attributed to the right party: the borrower's GSTIN, not a customer's GSTIN printed on the same invoice.
 - **F-15.6** Key fields are the section 5.3 list, to be finalised with RBL:
 
-  | Area | Key fields | Sources |
-  |---|---|---|
-  | Identity | Legal name, constitution, PAN, GSTIN, CIN or Udyam, promoters / directors / partners | Constitution, registration and KYC documents; ITR; bureau |
-  | Request | Facility type, amount requested | Message, application |
-  | Financials | Turnover per audited statements (each year); EBITDA, PAT, net worth, total borrowings, current assets, current liabilities | Audited and provisional statements |
-  | GST | Turnover by period, filing dates, periods missing | GSTR-3B, GSTR-1, partner GST report |
-  | Banking | Credits, debits, balances by account and month; EMIs; cheque returns; cash deposits; the bank accounts held | Bank statements, analysis report |
-  | Obligations | Existing monthly obligations; facilities with lender and amount | Declaration, sanction letters, bureau, bank statements |
-  | Bureau | Score, key observations | Bureau reports |
-
+  | Area        | Key fields                                                                                                                 | Sources                                                   |
+  | ----------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+  | Identity    | Legal name, constitution, PAN, GSTIN, CIN or Udyam, promoters / directors / partners                                       | Constitution, registration and KYC documents; ITR; bureau |
+  | Request     | Facility type, amount requested                                                                                            | Message, application                                      |
+  | Financials  | Turnover per audited statements (each year); EBITDA, PAT, net worth, total borrowings, current assets, current liabilities | Audited and provisional statements                        |
+  | GST         | Turnover by period, filing dates, periods missing                                                                          | GSTR-3B, GSTR-1, partner GST report                       |
+  | Banking     | Credits, debits, balances by account and month; EMIs; cheque returns; cash deposits; the bank accounts held                | Bank statements, analysis report                          |
+  | Obligations | Existing monthly obligations; facilities with lender and amount                                                            | Declaration, sanction letters, bureau, bank statements    |
+  | Bureau      | Score, key observations                                                                                                    | Bureau reports                                            |
 - **F-15.7** Accuracy is measured separately for digital documents and for scanned or photographed documents.
 - **F-15.8** A document of a case document type (F-09.8) is read by the model:
+
   - if the person named fields, it reads exactly those;
   - if not, it proposes the document's key fields itself, up to a configured number, each with a label and a value. These are marked **discovered**, not configured.
 
@@ -991,6 +1019,7 @@ flowchart LR
 - **F-15.15** **Evidence check for model values** (F-15.4): numbers match their line by digits and sign, dates by their parsed value, text by a fuzzy ratio above a configured threshold. The value kept is always the text as printed.
 
 **Acceptance**
+
 - **TC-17:** identifiers, names, dates and the promoter set are extracted with evidence.
 - **TC-18:** P&L and balance-sheet items are extracted for each year.
 - **TC-19:** GST turnover by period and filing dates are extracted, and missing periods identified.
@@ -1026,6 +1055,7 @@ flowchart LR
 - **F-16.3** The viewer shows the document type, file name, page number, grade, and the value's confidence and method.
 
 **Acceptance (TC-21, C7)**
+
 - At least 90% of figures, extracted fields and flags link to the correct document and page.
 - An automated click test samples values on every screen.
 
@@ -1083,6 +1113,7 @@ flowchart LR
 - **F-17.7** Every discovered value and every gap-field value (F-15.8, F-15.9) opens a review item and is carried as awaiting review (F-17.2) until a person confirms, corrects or rejects it. A named field of a case document type follows the normal confidence routing.
 
 **Acceptance (TC-21)**
+
 - Every field carries a confidence score and a page link.
 - Low-confidence key fields are routed for review.
 - A correction is used downstream, and both values are shown.
@@ -1109,6 +1140,7 @@ flowchart LR
 - **F-18.6** Every aligned fact keeps links to the field values it came from, so evidence survives to the finding.
 
 **Acceptance**
+
 - For each case, aligned turnover by period, cleansed credits, inferred obligations and the account set are inspectable, each with its evidence.
 
 ### F-19. Cross-checks: identity, turnover, bank accounts, obligations
@@ -1178,35 +1210,33 @@ Existing obligations — …
 
 **Requirements**
 
-- **F-19.1** Each rule is configuration: a variable, the sources it compares, the comparison type, a tolerance key, a severity, whether it blocks, and a plain-language explanation template. Comparison types are exact, within tolerance, set equality, set containment, and presence. A rule can be switched off: it stays in configuration, and is still validated, but is not run, so it gives no finding. The board-resolution and financial-statement rules (BR-01 to BR-04, FS-01, FS-02) are switched off, so the board covers this minimum set's four areas; the income-tax rules (TX-01 to TX-05, including the turnover in the tax return against audited, GST and bank turnover) run under turnover.
-- **F-19.2** Minimum rule set:
-
-  | ID | Check | Sources | Comparison | Test |
-  |---|---|---|---|---|
-  | ID-01 | Entity PAN | PAN document, GST registration, ITR, financials, bureau | Exact | TC-22 |
-  | ID-02 | GSTIN | Registration, returns, partner GST report | Exact | TC-22 |
-  | ID-03 | Legal name | All identity-bearing documents | Normalised match | TC-22 |
-  | ID-04 | Promoter set | Constitution documents, KYC received, application, bureau | Set equality | TC-22 |
-  | ID-09 | Names of people in full: first, middle and last name; a part missing, an initial or a different spelling is flagged as a partial match (mild) | KYC, constitution documents, bureau | Exact, part by part | TC-22 |
-  | TO-01 | Audited turnover vs GST outward supplies, same year | Financials, GST | Within tolerance | TC-23 |
-  | TO-02 | GST vs cleansed bank credits, same period | GST, bank | Within tolerance | TC-23 |
-  | TO-03 | Audited turnover vs cleansed bank credits | Financials, bank | Within tolerance | TC-23 |
-  | TO-04 | RM-declared vs evidenced turnover | Message, financials | Within tolerance | TC-23 |
-  | BA-01 | Declared accounts have statements | Application or declaration, statements | Containment | TC-24 |
-  | BA-02 | Accounts evidenced elsewhere are declared | Account set (F-18.5), declaration | Containment | TC-24 |
-  | OB-01 | Declared facilities reconcile with sanction letters and bureau | Declaration, sanction letters, bureau | Set equality | TC-25 |
-  | OB-02 | EMIs in bank statements go to declared lenders | Inferred obligations, declaration | Containment | TC-25 |
-
+- **F-19.1** Each rule is configuration: a variable, the sources it compares, the comparison type, a tolerance key, a severity, whether it blocks, and a plain-language explanation template. Comparison types are exact, within tolerance, set equality, set containment, and presence. A rule can be switched off: it stays in configuration, and is still validated, but is not run, so it gives no finding. The board-resolution and financial-statement rules (BR-01 to BR-04, FS-01, FS-02) are switched off, so the board covers this minimum set's four areas; the income-tax rules (TX-01 to TX-05, including the turnover in the tax return against audited, GST and bank turnover) run under turnover
+- **F-19.2** Minimum rule set:| ID    | Check                                                                                                                                         | Sources                                                   | Comparison          | Test  |
+  | ----- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------- | ----- |
+  | ID-01 | Entity PAN                                                                                                                                    | PAN document, GST registration, ITR, financials, bureau   | Exact               | TC-22 |
+  | ID-02 | GSTIN                                                                                                                                         | Registration, returns, partner GST report                 | Exact               | TC-22 |
+  | ID-03 | Legal name                                                                                                                                    | All identity-bearing documents                            | Normalised match    | TC-22 |
+  | ID-04 | Promoter set                                                                                                                                  | Constitution documents, KYC received, application, bureau | Set equality        | TC-22 |
+  | ID-09 | Names of people in full: first, middle and last name; a part missing, an initial or a different spelling is flagged as a partial match (mild) | KYC, constitution documents, bureau                       | Exact, part by part | TC-22 |
+  | TO-01 | Audited turnover vs GST outward supplies, same year                                                                                           | Financials, GST                                           | Within tolerance    | TC-23 |
+  | TO-02 | GST vs cleansed bank credits, same period                                                                                                     | GST, bank                                                 | Within tolerance    | TC-23 |
+  | TO-03 | Audited turnover vs cleansed bank credits                                                                                                     | Financials, bank                                          | Within tolerance    | TC-23 |
+  | TO-04 | RM-declared vs evidenced turnover                                                                                                             | Message, financials                                       | Within tolerance    | TC-23 |
+  | BA-01 | Declared accounts have statements                                                                                                             | Application or declaration, statements                    | Containment         | TC-24 |
+  | BA-02 | Accounts evidenced elsewhere are declared                                                                                                     | Account set (F-18.5), declaration                         | Containment         | TC-24 |
+  | OB-01 | Declared facilities reconcile with sanction letters and bureau                                                                                | Declaration, sanction letters, bureau                     | Set equality        | TC-25 |
+  | OB-02 | EMIs in bank statements go to declared lenders                                                                                                | Inferred obligations, declaration                         | Containment         | TC-25 |
 - **F-19.3** Every rule outcome is one of pass, fail, incomplete (with the missing coverage named) or not applicable. A failure records both sides' values, each with evidence, plus the tolerance and the explanation.
 - **F-19.4** A finding that relies on a manually entered or corrected value says so.
 - **F-19.5** Findings needing the customer's explanation feed the query list (F-14). Blocking findings are shown on the checklist and block submission until accepted or dismissed (F-19.8).
 - **F-19.6** Changing one tolerance and re-running changes exactly the findings that depend on it.
-- **F-19.7** The Cross-checks tab is a board of four areas (identity consistency, turnover, bank accounts, existing obligations): an overview card per area (open discrepancies by severity, whether one blocks, checks that could not run or passed, the top finding, and up to three key-figure lines such as the differing PANs, the turnover figures in crores, the accounts or lenders concerned), then a section per area with its discrepancies ranked by credit impact (severity, then the size of the gap in rupees), its checks that could not run, its passed checks and its facts. Each discrepancy shows the sources it compared side by side (two to four), each with its provenance (declared, borrower-supplied or independent), headline value, coverage, and the rows extracted behind it with the page each came from; the gap on each leg against the configured tolerance, or for a check without amounts the difference in words. Each discrepancy keeps a reference (XV-<case number>-<sequence>) across re-runs. Everything shown comes from the rule results; the screen recomputes nothing.
+- **F-19.7** The Cross-checks tab is a board of four areas (identity consistency, turnover, bank accounts, existing obligations): an overview card per area (open discrepancies by severity, whether one blocks, checks that could not run or passed, the top finding, and up to three key-figure lines such as the differing PANs, the turnover figures in crores, the accounts or lenders concerned), then a section per area with its discrepancies ranked by credit impact (severity, then the size of the gap in rupees), its checks that could not run, its passed checks and its facts. Each discrepancy shows the sources it compared side by side (two to four), each with its provenance (declared, borrower-supplied or independent), headline value, coverage, and the rows extracted behind it with the page each came from; the gap on each leg against the configured tolerance, or for a check without amounts the difference in words. Each discrepancy keeps a reference (XV-<case number></case>-<sequence></sequence>) across re-runs. Everything shown comes from the rule results; the screen recomputes nothing.
 - **F-19.8** A person accepts a discrepancy (valid; it stays on the query list), dismisses it (not valid) or escalates it to the Credit Manager, who alone then decides it; an escalation stays with the discrepancy across re-runs. A comment is required for every decision, on the board and in the review queue, and the user, time, decision and comment are kept. While a blocking discrepancy is not accepted or dismissed, submission is blocked: the board says so, and the draft memo cannot be started from it.
 - **F-19.9** A check that could not run says what would complete it (a document, months of returns or statements), and a person can put that request on the query list (F-14) until the check completes.
 - **F-19.10** An identity rule (one value across sources) may list `case_documents` among its sources in `config/crosschecks.yaml`. A confirmed value from a document of a case document type then counts as a source, labelled with that type's name. Turnover, financial, bank and obligation facts read only the published types.
 
 **Acceptance**
+
 - **TC-22:** mismatches in PAN, GSTIN, names or the promoter set are flagged with their sources.
 - **TC-23:** turnover is compared across sources; variances beyond tolerance are flagged with their values; incomplete coverage is stated.
 - **TC-24:** accounts without statements, and undeclared accounts, are identified.
@@ -1239,6 +1269,7 @@ Existing obligations — …
 - **F-20.4** The deviation list feeds the CAM summary (F-23).
 
 **Acceptance (TC-26)**
+
 - Norms are assessed and deviations listed with norm, actual value and source. The list agrees with RBL's deviation record.
 
 ### F-21. Approving authority
@@ -1255,6 +1286,7 @@ Existing obligations — …
 - **F-21.2** It is compared with the approval in RBL's reference record. A difference is shown with the rule applied.
 
 **Acceptance (TC-27)**
+
 - The required authority agrees with the matrix for every case.
 
 ---
@@ -1279,6 +1311,7 @@ Existing obligations — …
 - **F-22.4** Export to `.xlsx` in RBL's template structure.
 
 **Acceptance (TC-18)**
+
 - The spread structure matches RBL's format.
 - Populated figures meet C3.
 - The reviewer rates it usable as a first draft (C8).
@@ -1313,6 +1346,7 @@ flowchart LR
 - **F-23.6** Model-drafted text is recorded and replayed (principle 6).
 
 **Acceptance (TC-28)**
+
 - The reviewer rates the draft usable with minor edits (C8, at least 75% of cases).
 - Citations resolve under C7.
 
@@ -1331,6 +1365,7 @@ flowchart LR
 - **F-24.3** The note is viewable and downloads alongside the CAM, as Word (.docx) and PDF, with space to record each answer.
 
 **Acceptance (TC-29)**
+
 - The reviewer confirms the questions are relevant.
 
 ---
@@ -1377,6 +1412,7 @@ flowchart TD
 **Requirements**
 
 - **F-25.1** Each case's reference record is captured in a baseline workbook: an Excel template with one sheet per area. Areas:
+
   - document classification;
   - key-field values;
   - discrepancies and observations;
@@ -1394,6 +1430,7 @@ flowchart TD
 **Status (8 Oct 2026).** The deviations and approving-authority areas are built: `creditiq reference template | import | show` writes, validates and stores the workbook (or its JSON form), and the Comparison tab marks each item and takes the reviewer's decisions. The record is confirmed by the RBL reviewer, never by the person who imported it, before anything is adjudicated. The other five areas' sheets are accepted and reported as not compared yet. No processing module can read the record or the decisions (import-linter contract 2).
 
 **Acceptance (TC-30)**
+
 - For every case, the comparison is complete, with agreement, differences and new findings marked.
 
 ### F-26. Scorecard and test log
@@ -1408,19 +1445,19 @@ flowchart TD
 
 - **F-26.1** The scorecard shows each criterion per case and across the set:
 
-  | Criterion | Target | Computed from |
-  |---|---|---|
-  | C1 Classification | At least 90% (routed documents reported separately) | F-09 vs baseline |
-  | C2 Completeness | At least 90% | F-13 vs reviewer |
-  | C3 Key fields | At least 90% digital, at least 80% scanned | F-15 vs baseline, split by grade |
-  | C4 Discrepancy identification | At least 85% | F-19, F-20 and F-21 vs record |
-  | C5 Flag validity | At least 85% | Adjudications |
-  | C6 Query coverage | At least 80% | F-14 vs record |
-  | C7 Traceability | 90% | F-16 click test |
-  | C8 Output fitness | At least 75% of cases | Reviewer rating per case |
-  | C9 Processing time | Baseline | F-02.4 timings |
-
+  | Criterion                     | Target                                              | Computed from                    |
+  | ----------------------------- | --------------------------------------------------- | -------------------------------- |
+  | C1 Classification             | At least 90% (routed documents reported separately) | F-09 vs baseline                 |
+  | C2 Completeness               | At least 90%                                        | F-13 vs reviewer                 |
+  | C3 Key fields                 | At least 90% digital, at least 80% scanned          | F-15 vs baseline, split by grade |
+  | C4 Discrepancy identification | At least 85%                                        | F-19, F-20 and F-21 vs record    |
+  | C5 Flag validity              | At least 85%                                        | Adjudications                    |
+  | C6 Query coverage             | At least 80%                                        | F-14 vs record                   |
+  | C7 Traceability               | 90%                                                 | F-16 click test                  |
+  | C8 Output fitness             | At least 75% of cases                               | Reviewer rating per case         |
+  | C9 Processing time            | Baseline                                            | F-02.4 timings                   |
 - **F-26.2** Reported indicators:
+
   - new findings;
   - issues caught at login that the record shows were raised later;
   - review items per case.
@@ -1429,6 +1466,7 @@ flowchart TD
 - **F-26.5** The scorecard reconciles to the items in the comparison view. It can be exported.
 
 **Acceptance**
+
 - The scorecard computes every criterion for the case set and reconciles to the comparison items.
 
 ### F-27. Live run
@@ -1456,6 +1494,7 @@ flowchart TD
 - **F-27.4** A rehearsal script covers the same path. It is run in full before each session, together with a link crawl (no dead links) and the excluded-terms sweep.
 
 **Acceptance (TC-31)**
+
 - Jointly agreed cases are created, processed and output on screen, and their times are recorded.
 
 ---
@@ -1464,85 +1503,85 @@ flowchart TD
 
 ## C.1 Test traceability
 
-| TC | Test | Features | Criteria |
-|---|---|---|---|
-| TC-01 | Case from RM email or notes | F-04 | C3 |
-| TC-02 | Mobile access | F-06 (with F-04, F-05) | Functional |
-| TC-03 | Bulk and ZIP upload | F-05, F-02 | C1 |
-| TC-04 | Merged documents | F-08 | C1 |
-| TC-05 | Poor-quality documents | F-07 | C1 |
-| TC-06 | Classification by content | F-09 | C1 |
-| TC-07 | Mislabelled file | F-10 | C1 |
-| TC-08 | Document attributed to the wrong person | F-10 | C1 |
-| TC-09 | Unrecognised document | F-09, F-17 | C1 |
-| TC-10 | Partner outputs | F-11 | C1, C3 |
-| TC-11 | Complete file | F-13 | C2 |
-| TC-12 | Missing documents | F-13, F-14 | C2, C6 |
-| TC-13 | Incomplete documents | F-13 | C2 |
-| TC-14 | Outdated documents | F-13 | C2 |
-| TC-15 | Checklist by constitution and product | F-12 | C2 |
-| TC-16 | Consolidated pre-login query list | F-14 | C6 |
-| TC-17 | Identity and registration | F-15 | C3 |
-| TC-18 | Financial statements and spread | F-15, F-22 | C3, C8 |
-| TC-19 | GST | F-15 | C3 |
-| TC-20 | Banking | F-15 | C3 |
-| TC-21 | Confidence and evidence | F-16, F-17 | C7 |
-| TC-22 | Identity consistency | F-19 | C4, C5 |
-| TC-23 | Turnover | F-18, F-19 | C4, C5 |
-| TC-24 | Bank accounts | F-18, F-19 | C4, C5 |
-| TC-25 | Existing obligations | F-18, F-19 | C4, C5 |
-| TC-26 | Policy norms and deviations | F-20 | C4, C5 |
-| TC-27 | Approving authority | F-21 | C4 |
-| TC-28 | Draft CAM | F-23 | C7, C8 |
-| TC-29 | PD question note | F-24 | C8 |
-| TC-30 | Comparison with RBL's record | F-25 | All |
-| TC-31 | End-to-end live run | F-27 | C9 |
+| TC    | Test                                    | Features               | Criteria   |
+| ----- | --------------------------------------- | ---------------------- | ---------- |
+| TC-01 | Case from RM email or notes             | F-04                   | C3         |
+| TC-02 | Mobile access                           | F-06 (with F-04, F-05) | Functional |
+| TC-03 | Bulk and ZIP upload                     | F-05, F-02             | C1         |
+| TC-04 | Merged documents                        | F-08                   | C1         |
+| TC-05 | Poor-quality documents                  | F-07                   | C1         |
+| TC-06 | Classification by content               | F-09                   | C1         |
+| TC-07 | Mislabelled file                        | F-10                   | C1         |
+| TC-08 | Document attributed to the wrong person | F-10                   | C1         |
+| TC-09 | Unrecognised document                   | F-09, F-17             | C1         |
+| TC-10 | Partner outputs                         | F-11                   | C1, C3     |
+| TC-11 | Complete file                           | F-13                   | C2         |
+| TC-12 | Missing documents                       | F-13, F-14             | C2, C6     |
+| TC-13 | Incomplete documents                    | F-13                   | C2         |
+| TC-14 | Outdated documents                      | F-13                   | C2         |
+| TC-15 | Checklist by constitution and product   | F-12                   | C2         |
+| TC-16 | Consolidated pre-login query list       | F-14                   | C6         |
+| TC-17 | Identity and registration               | F-15                   | C3         |
+| TC-18 | Financial statements and spread         | F-15, F-22             | C3, C8     |
+| TC-19 | GST                                     | F-15                   | C3         |
+| TC-20 | Banking                                 | F-15                   | C3         |
+| TC-21 | Confidence and evidence                 | F-16, F-17             | C7         |
+| TC-22 | Identity consistency                    | F-19                   | C4, C5     |
+| TC-23 | Turnover                                | F-18, F-19             | C4, C5     |
+| TC-24 | Bank accounts                           | F-18, F-19             | C4, C5     |
+| TC-25 | Existing obligations                    | F-18, F-19             | C4, C5     |
+| TC-26 | Policy norms and deviations             | F-20                   | C4, C5     |
+| TC-27 | Approving authority                     | F-21                   | C4         |
+| TC-28 | Draft CAM                               | F-23                   | C7, C8     |
+| TC-29 | PD question note                        | F-24                   | C8         |
+| TC-30 | Comparison with RBL's record            | F-25                   | All        |
+| TC-31 | End-to-end live run                     | F-27                   | C9         |
 
 ## C.2 Criteria traceability
 
-| Criterion | Produced by | Measured by | Must meet target (test plan 5.5) |
-|---|---|---|---|
-| C1 Classification | F-05, F-07 to F-11 | F-26 | Yes |
-| C2 Completeness | F-12, F-13 | F-26 | Or shortfall explained |
-| C3 Key fields | F-04, F-11, F-15 | F-26 | Yes |
-| C4 Discrepancies found | F-19, F-20, F-21 | F-26 | Yes |
-| C5 Flag validity | F-19, F-20 | F-25, F-26 | Yes |
-| C6 Query coverage | F-14 | F-26 | Or shortfall explained |
-| C7 Traceability | F-15, F-16 | F-26 | Yes |
-| C8 Output fitness | F-22 to F-24 | F-26 | Or shortfall explained |
-| C9 Processing time | F-02, F-27 | F-26 | Baseline only |
+| Criterion              | Produced by        | Measured by | Must meet target (test plan 5.5) |
+| ---------------------- | ------------------ | ----------- | -------------------------------- |
+| C1 Classification      | F-05, F-07 to F-11 | F-26        | Yes                              |
+| C2 Completeness        | F-12, F-13         | F-26        | Or shortfall explained           |
+| C3 Key fields          | F-04, F-11, F-15   | F-26        | Yes                              |
+| C4 Discrepancies found | F-19, F-20, F-21   | F-26        | Yes                              |
+| C5 Flag validity       | F-19, F-20         | F-25, F-26  | Yes                              |
+| C6 Query coverage      | F-14               | F-26        | Or shortfall explained           |
+| C7 Traceability        | F-15, F-16         | F-26        | Yes                              |
+| C8 Output fitness      | F-22 to F-24       | F-26        | Or shortfall explained           |
+| C9 Processing time     | F-02, F-27         | F-26        | Baseline only                    |
 
 ## C.3 Inputs required from RBL
 
-| Input | Needed by | Interim until received |
-|---|---|---|
-| BBG document checklist by product and constitution | F-12, F-13 | Published-policy checklist (exists) |
-| CAM template (blank) and two or three completed examples | F-23 | Interim section list |
-| Spread template (Excel) | F-22 | Interim spread on screen, no export (decision C.4-8) |
-| Key BBG policy norms: eligibility, ratios, security cover, documentation, deviation categories | F-20 | Published-policy ratios (exist, provisional) |
-| Approval and delegation matrix | F-21 | Delivery-team provisional matrix (C.4-9); TC-27 not scored |
-| Credit tolerances (for example turnover variance) | F-19 | Delivery-team proposal, marked provisional |
-| Permitted document ages | F-13 | Delivery-team proposal, marked provisional |
-| Samples of partner GST, bank-statement analysis and bureau outputs | F-11 | None: F-11 waits |
-| The case set (seven to eight cases): source documents **and** credit record | F-25 to F-27; all testing | Development uses controlled variants as they become available |
-| Final key-field list and tolerances (open points 2 and 3) | F-15, F-19 | Section 5.3 list |
+| Input                                                                                          | Needed by                 | Interim until received                                        |
+| ---------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------- |
+| BBG document checklist by product and constitution                                             | F-12, F-13                | Published-policy checklist (exists)                           |
+| CAM template (blank) and two or three completed examples                                       | F-23                      | Interim section list                                          |
+| Spread template (Excel)                                                                        | F-22                      | Interim spread on screen, no export (decision C.4-8)          |
+| Key BBG policy norms: eligibility, ratios, security cover, documentation, deviation categories | F-20                      | Published-policy ratios (exist, provisional)                  |
+| Approval and delegation matrix                                                                 | F-21                      | Delivery-team provisional matrix (C.4-9); TC-27 not scored    |
+| Credit tolerances (for example turnover variance)                                              | F-19                      | Delivery-team proposal, marked provisional                    |
+| Permitted document ages                                                                        | F-13                      | Delivery-team proposal, marked provisional                    |
+| Samples of partner GST, bank-statement analysis and bureau outputs                             | F-11                      | None: F-11 waits                                              |
+| The case set (seven to eight cases): source documents **and** credit record              | F-25 to F-27; all testing | Development uses controlled variants as they become available |
+| Final key-field list and tolerances (open points 2 and 3)                                      | F-15, F-19                | Section 5.3 list                                              |
 
 ## C.4 Decisions
 
-| # | Decision | Needed before | Status |
-|---|---|---|---|
-| 1 | Who implements F-07 to F-11 and F-15 | Phase 2 | **Decided 29 Sep 2026:** the vendored ingest engine, as a Node sidecar (AD-2). **Superseded 6 Oct 2026:** the Python service `services/ingestion` (AD-2a); the sidecar is removed |
-| 2 | Constitutions: the checklist covers private limited, partnership and proprietorship. Add LLP and public limited? | F-12 | Open. Add them if the case set includes either |
-| 3 | Development data before RBL's cases arrive | Phase 2 | **Decided 29 Sep 2026:** controlled test documents under `tests/fixtures/TC-xx/`, each with its expected result (AD-6) |
-| 4 | Where the model runs for RBL data, and which provider | Phase 2 | Open for RBL data. For development, no model key yet: a stub provider plus recorded responses (AD-5) |
-| 5 | CAM export format (Word, PDF, or both) | F-23 | Match RBL's template's native format. **Decided 30 Sep 2026:** on screen only until the template arrives. **Revised 13 Oct 2026:** the draft CAM and the PD note download as Word (.docx, editable) and PDF in an assumed layout (`docs/outputs-cam-pd.md`) until RBL's template arrives; the layout then follows the template |
-| 6 | Evidence region: page is mandatory (C7). Should the region on the page be shown too? | F-16 | Page for every value; region where cheaply available |
-| 7 | Screen structure: the prototype's two case workspaces and 12 case screens, or one workspace in processing order | Screens | **Decided 30 Sep 2026:** one case workspace whose tabs follow §5; the prototype's visual style is kept; the DocReady and Appraisal workspace names are dropped; screens call the record an appraisal (§6) |
-| 8 | Spread before RBL's template arrives | F-22 | **Decided 30 Sep 2026:** an interim spread on screen (statement lines, ratios and the working-capital assessment with workings, every figure cited), marked interim; re-mapped to RBL's rows and exported to Excel (F-22.4) when the template arrives |
-| 9 | Approving authority before RBL's approval and delegation matrix arrives | F-21 | **Decided 8 Oct 2026:** F-21 is built against an interim matrix proposed by the delivery team (`config/approval_matrix.yaml`). Every authority, band and deviation rule is tagged provisional and the screens show "Provisional matrix". Authorities are generic roles and committees, never people. TC-27 (test plan TC-25) is not included in C4 while the matrix is provisional. The recorded approval comes from the F-25 approving-authority sheet. The matrix is replaced as a whole when RBL supplies its own (source `rbl_supplied`, status active), published with `--private-config` |
-| 10 | Where the spread is shown | F-22, §6 | **Decided 19 Oct 2026:** the spread moved from a view of the Outputs tab to the Financials section of the Policy tab, renamed **Financials and Policy** (`/appraisals/$caseId/policy#financials`). It sits after the overview and before the norm families, with turnover by year from every source and the working-capital assessment. The ratios are shown once, as the financial-ratio norms, each with its band against the configured acceptable and marginal values (the engine's `band`; a marginal result is still a deviation). The Outputs tab keeps the draft CAM and the PD note; `/appraisals/$caseId/spread` and `?view=spread` links open the Financials section. The processing stages (§5) are unchanged |
-| 11 | The draft CAM's sections and its review | F-23 | **Decided 19 Oct 2026:** the assumed layout is eight sections (`config/cam.yaml`): Borrower and Group Profile, Facility Requested and Purpose, Banking Conduct, Financial Analysis and Ratios, GST and Bureau Findings, Cross-Verification Results (each drafted from parts that keep their earlier ids), then Risk Assessment and Rating (the summary, stated as not rated while no rating model is configured) and Recommendation; the screen, Word and PDF follow it. The Outputs tab's CAM view reviews it a section at a time: Edit in my words, Regenerate with copilot, Override a figure (with the value drafted and the reason) and Request more data (on the query list), each kept with who and when in the decision log; or reads it whole. The copilot is the model named in the configuration (only its temperature and seed are sent), its key read from `workflow/private/openai.env`; every answer is recorded and replayed for the same request, an answer bringing in a figure the section does not hold is refused, and nothing is kept until a person keeps it |
-| 12 | CAM templates | F-23 | **Decided 21 Oct 2026:** the eight sections of decision 11 are the default template (`config/cam.yaml`). Analysts may make further templates from the draft screen: a name, a description and its sections in order, each drafted from the same parts of the file (each part in one section at most) or left blank for the analyst to write; the risk assessment and the recommendation always close the memo. Each appraisal follows the default until a template is chosen for it; the choice is saved with the case and the screen, the Word and PDF downloads and the PD note's section numbers follow it; edits stay with their sections across a switch. **An exception to rule 4, recorded here:** templates are made at runtime and kept bank-wide in the case store (`cam_templates`), not published as configuration, because a template only arranges what the engine drafts and changes no rule, figure or outcome. A template is never edited in place (a change is a new template), and every template made and every choice of one is kept with who and when, in the decision log |
+| #  | Decision                                                                                                         | Needed before | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -- | ---------------------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1  | Who implements F-07 to F-11 and F-15                                                                             | Phase 2       | **Decided 29 Sep 2026:** the vendored ingest engine, as a Node sidecar (AD-2). **Superseded 6 Oct 2026:** the Python service `services/ingestion` (AD-2a); the sidecar is removed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 2  | Constitutions: the checklist covers private limited, partnership and proprietorship. Add LLP and public limited? | F-12          | Open. Add them if the case set includes either                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 3  | Development data before RBL's cases arrive                                                                       | Phase 2       | **Decided 29 Sep 2026:** controlled test documents under `tests/fixtures/TC-xx/`, each with its expected result (AD-6)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 4  | Where the model runs for RBL data, and which provider                                                            | Phase 2       | Open for RBL data. For development, no model key yet: a stub provider plus recorded responses (AD-5)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 5  | CAM export format (Word, PDF, or both)                                                                           | F-23          | Match RBL's template's native format. **Decided 30 Sep 2026:** on screen only until the template arrives. **Revised 13 Oct 2026:** the draft CAM and the PD note download as Word (.docx, editable) and PDF in an assumed layout (`docs/outputs-cam-pd.md`) until RBL's template arrives; the layout then follows the template                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 6  | Evidence region: page is mandatory (C7). Should the region on the page be shown too?                             | F-16          | Page for every value; region where cheaply available                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 7  | Screen structure: the prototype's two case workspaces and 12 case screens, or one workspace in processing order  | Screens       | **Decided 30 Sep 2026:** one case workspace whose tabs follow §5; the prototype's visual style is kept; the DocReady and Appraisal workspace names are dropped; screens call the record an appraisal (§6)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 8  | Spread before RBL's template arrives                                                                             | F-22          | **Decided 30 Sep 2026:** an interim spread on screen (statement lines, ratios and the working-capital assessment with workings, every figure cited), marked interim; re-mapped to RBL's rows and exported to Excel (F-22.4) when the template arrives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 9  | Approving authority before RBL's approval and delegation matrix arrives                                          | F-21          | **Decided 8 Oct 2026:** F-21 is built against an interim matrix proposed by the delivery team (`config/approval_matrix.yaml`). Every authority, band and deviation rule is tagged provisional and the screens show "Provisional matrix". Authorities are generic roles and committees, never people. TC-27 (test plan TC-25) is not included in C4 while the matrix is provisional. The recorded approval comes from the F-25 approving-authority sheet. The matrix is replaced as a whole when RBL supplies its own (source `rbl_supplied`, status active), published with `--private-config`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 10 | Where the spread is shown                                                                                        | F-22, §6     | **Decided 19 Oct 2026:** the spread moved from a view of the Outputs tab to the Financials section of the Policy tab, renamed **Financials and Policy** (`/appraisals/$caseId/policy#financials`). It sits after the overview and before the norm families, with turnover by year from every source and the working-capital assessment. The ratios are shown once, as the financial-ratio norms, each with its band against the configured acceptable and marginal values (the engine's `band`; a marginal result is still a deviation). The Outputs tab keeps the draft CAM and the PD note; `/appraisals/$caseId/spread` and `?view=spread` links open the Financials section. The processing stages (§5) are unchanged                                                                                                                                                                                                                                                                                                                                                                   |
+| 11 | The draft CAM's sections and its review                                                                          | F-23          | **Decided 19 Oct 2026:** the assumed layout is eight sections (`config/cam.yaml`): Borrower and Group Profile, Facility Requested and Purpose, Banking Conduct, Financial Analysis and Ratios, GST and Bureau Findings, Cross-Verification Results (each drafted from parts that keep their earlier ids), then Risk Assessment and Rating (the summary, stated as not rated while no rating model is configured) and Recommendation; the screen, Word and PDF follow it. The Outputs tab's CAM view reviews it a section at a time: Edit in my words, Regenerate with copilot, Override a figure (with the value drafted and the reason) and Request more data (on the query list), each kept with who and when in the decision log; or reads it whole. The copilot is the model named in the configuration (only its temperature and seed are sent), its key read from `workflow/private/openai.env`; every answer is recorded and replayed for the same request, an answer bringing in a figure the section does not hold is refused, and nothing is kept until a person keeps it                    |
+| 12 | CAM templates                                                                                                    | F-23          | **Decided 21 Oct 2026:** the eight sections of decision 11 are the default template (`config/cam.yaml`). Analysts may make further templates from the draft screen: a name, a description and its sections in order, each drafted from the same parts of the file (each part in one section at most) or left blank for the analyst to write; the risk assessment and the recommendation always close the memo. Each appraisal follows the default until a template is chosen for it; the choice is saved with the case and the screen, the Word and PDF downloads and the PD note's section numbers follow it; edits stay with their sections across a switch. **An exception to rule 4, recorded here:** templates are made at runtime and kept bank-wide in the case store (`cam_templates`), not published as configuration, because a template only arranges what the engine drafts and changes no rule, figure or outcome. A template is never edited in place (a change is a new template), and every template made and every choice of one is kept with who and when, in the decision log |
 
 | 13 | Unclassified documents a person cannot place in the published list | F-09, F-15, F-17, F-19 | **Decided 17 Nov 2026:** a person may assign any published type from the Documents row, or add a case document type (F-09.8 to F-09.10) whose fields are read by the model, named or discovered (F-15.8), and which is also read for the published gap fields (F-15.9). Discovered and gap-field values wait for a person's confirmation (F-17.7) before any check, norm or output uses them. **An exception to rule 4, recorded here:** a case document type is made at runtime and kept with the case, not published as configuration, because it applies to one case, is never used by the classifier, and changes a checklist outcome only through a recorded decision (maker-checker for a mandatory item). It becomes configuration only when the Administrator publishes it (F-09.10) |
 | 14 | Classification and extraction restructure | F-08, F-09, F-13, F-15, F-04 | **Decided 23 Nov 2026:** classification moves from the file to the page: categories first (Identity, Financials and Banking; GST returns under Financials), then page types by keyword score, neighbour fill and the model for pages still unplaced, then each table on a page (F-09). Extraction adds the global field list, the leftover sweep, additional information, table fallbacks, and line mapping by section with a tie-out (F-15.10 to F-15.15). Nine further types (provisional and projected statements, CMA data, stock statement, GSTR-9, Form 26AS, ITR acknowledgement, partnership deed, Udyam registration) are added, each switched on or off in configuration. Similarity search is not used. Confirming the message creates an application; it becomes a case once its document and required-field check passes, or when a person creates it anyway with a recorded reason (F-04.10) |
@@ -1554,6 +1593,7 @@ flowchart TD
 **Kept**
 
 - **Frontend:**
+
   - the application shell (top bar, role-gated side navigation, sign-out);
   - the design system (`src/styles.css` and 25 shadcn primitives in `src/components/ui`);
   - `PageHeader` and `EmptyState`;
@@ -1561,6 +1601,7 @@ flowchart TD
   - the workbench case list (`/`), with loading, empty and service-down states;
   - terminology (`terminology/rbl.yaml`, trimmed to PoC vocabulary).
 - **Engine:**
+
   - FastAPI service: health, cases, published configuration (version, policy, checklist taxonomy), sign-in;
   - the case model reduced to the workbench view (F-01.4), with the section 7 case stages;
   - the configuration store: validate, publish, version, diff;
@@ -1569,13 +1610,16 @@ flowchart TD
   - the excluded-terms sweep;
   - the command line.
 - **Configuration:**
+
   - `checklist_taxonomy.yaml`;
   - `policy.yaml` (seven ratios, all marked provisional until RBL's norms arrive);
   - `roles.yaml` (RM, Credit Analyst, Credit Manager; one user each).
 - **Tests:**
+
   - identifiers, checklist and config store (15 pytest tests);
   - the import-linter contract, which now also covers the config reader, identifiers and config loader.
 - **Data root** (`workflow/data`, never committed):
+
   - `cases/` at mode 700 for RBL case files;
   - `config_store/` (the published versions);
   - `audit/`.
@@ -1585,6 +1629,7 @@ flowchart TD
 **Removed, as out of scope or not functional**
 
 - **Screens:**
+
   - admin: templates, policy, connectors, users;
   - Account Aggregator data and consent;
   - rating;
@@ -1605,10 +1650,12 @@ flowchart TD
 - **Sample data:** the synthetic sample-case generator (`engine/samplegen`), the two sample case descriptors and their per-case dictionaries, and the legacy document generator (`scripts/docgen`, which depended on an AGPL library).
 - **Endpoints:** the users, roles and per-case dictionary endpoints, which were unauthenticated and unused.
 - **Configuration:**
+
   - the internal rating grid (rating is out of scope);
   - narrative policy notes not sourced from RBL;
   - the Chief Credit Officer, Administrator and Compliance roles and their users.
 - **Dependencies:**
+
   - Python: `reportlab`, `pypdf` and `jsonschema` (lockfile recompiled);
   - npm: 21 packages used only by the removed primitives, charts and the viewer.
 - **Leftover references:** code comments that cited the superseded plans and stages, and fixed identifier tables used only for generating fictional cases.
@@ -1617,16 +1664,16 @@ flowchart TD
 
 Decided 29 September 2026. A change to any of these is recorded here with its date and reason.
 
-| # | Decision | Reason |
-|---|---|---|
-| AD-1 | **Screens keep the prototype's visual style, re-fed with real data; the structure follows §6** (amended 30 Sep 2026, decision C.4-7). Screen content is restored from the prototype source (git `6014167`) where it exists, keeping its components and look, and placed in the tab of the stage it belongs to. Its seeded data module is replaced by typed hooks over the engine API. Seeded values never return; every screen has designed loading, empty and error states. | RBL has seen this design. The test plan measures behaviour, so reusing the layout costs nothing and keeps the demo continuity. |
-| AD-2 | **Document processing (F-07 to F-09, F-11, F-15) is the vendored ingest engine** (`services/ingest-engine`, a Node/TypeScript sidecar), extended per its `VENDORED.md`. The CreditIQ engine calls it over HTTP through one client module and never parses documents itself. The sidecar reads the published CreditIQ configuration (document types, dictionaries, thresholds) and echoes the version it used. | The user chose to vendor rather than port. One client module keeps the boundary narrow and testable. |
-| AD-2a | **Amendment, 6 October 2026:** AD-2 is superseded in implementation. Document processing is the Python 3.12 service `services/ingestion`, a rewrite that replaces the vendored Node sidecar. The boundary is unchanged: the CreditIQ engine calls it over HTTP through one client module and never parses documents itself; it reads published configuration and echoes the version used. The result contract is redefined (`contracts/ingest-result.v2`). | PaddleOCR is Python; the rewrite makes every threshold, signal, alias, validator and prompt published configuration. Plan: `workflow/docs/plans/2026-10-05-ingestion-rebuild.md`. |
-| AD-3 | **SQLite (Python standard library) under the data root** holds cases, the document register, jobs, evidence, findings, queries, review decisions and the decision log. Files are stored by SHA-256 under `cases/<id>/files/`. | Simple and inspectable; survives restarts; no server to run. |
-| AD-4 | **The API contract is defined first and generated.** Pydantic models in `engine/contracts/` are the single source. The sidecar's result schema is `contracts/ingest-result.schema.json`, generated from the same models. TypeScript types are generated from the engine's OpenAPI into `src/api/schema.gen.ts` (`npm run gen:api`). Hand-written mirrors are removed. | Parallel streams build against one fixed interface and cannot drift. |
-| AD-2b | **Amendment, 6 October 2026:** the closed list of document types is the nine types of the supplied schema (`config/ingestion/document_types.json`) plus the RM's sourcing message. The engine's checklist, completeness, party attribution, fact alignment, cross-checks, policy and spread are built on those nine; the thirty types of the earlier catalogue are removed, and with them the rules and checklist items whose only evidence they were (declared accounts and facilities, instalments to declared lenders, collateral, bureau, registrations). A type is added by configuration: its schema, signals, field rules and validators in `config/ingestion/`, and its entry and the checklist items it satisfies in `config/document_types.yaml` and `config/checklist_taxonomy.yaml`. One published version carries both the engine's sections and the service's (`ingestion.<section>`). | The PoC's documents are these nine. Financial figures are read from the printed statement rows by label (`config/statements.yaml`), so the policy norms, the spread and the turnover facts share one source. | one provider interface with Anthropic (default) and Gemini, both native. Every call is recorded, and replayed by the hash of its canonical request. No sampling parameters are sent. Until a key is supplied, a stub provider serves recorded responses, and a miss is an explicit error, never a guess. | Deterministic re-runs (principle 6) and a reproducible scorecard. |
-| AD-5a | **Amendment, 6 October 2026:** the model layer is provider-agnostic behind one interface; the first adapter is OpenAI-compatible (GPT-5.4 nano, model id in configuration), Anthropic and Gemini follow behind the same interface. Recordings and replay live in the service's SQLite database (`llm_calls`), keyed as before. Sampling: `temperature: 0` and `seed: 1`, set in `config/ingestion/llm.yaml`; no other parameter is sent. | Model choice is configuration, not code. |
-| AD-6 | **Every feature ships with fixtures and tests tagged by test case.** Fixtures live in `tests/fixtures/TC-xx/`, each with an expected result. There are pytest suites for the engine, `node:test` for the sidecar, and Playwright (including 375 px) for screens. The scorecard (F-26) runs from the first extraction. `npm run check` gates every merge. | Keeps every wave measured against C1 to C9. |
+| #     | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Reason                                                                                                                                                                                                         |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AD-1  | **Screens keep the prototype's visual style, re-fed with real data; the structure follows §6** (amended 30 Sep 2026, decision C.4-7). Screen content is restored from the prototype source (git `6014167`) where it exists, keeping its components and look, and placed in the tab of the stage it belongs to. Its seeded data module is replaced by typed hooks over the engine API. Seeded values never return; every screen has designed loading, empty and error states.                                                                                                                                                                                                                                                                                                                                                                                                                                | RBL has seen this design. The test plan measures behaviour, so reusing the layout costs nothing and keeps the demo continuity.                                                                                 |
+| AD-2  | **Document processing (F-07 to F-09, F-11, F-15) is the vendored ingest engine** (`services/ingest-engine`, a Node/TypeScript sidecar), extended per its `VENDORED.md`. The CreditIQ engine calls it over HTTP through one client module and never parses documents itself. The sidecar reads the published CreditIQ configuration (document types, dictionaries, thresholds) and echoes the version it used.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The user chose to vendor rather than port. One client module keeps the boundary narrow and testable.                                                                                                           |
+| AD-2a | **Amendment, 6 October 2026:** AD-2 is superseded in implementation. Document processing is the Python 3.12 service `services/ingestion`, a rewrite that replaces the vendored Node sidecar. The boundary is unchanged: the CreditIQ engine calls it over HTTP through one client module and never parses documents itself; it reads published configuration and echoes the version used. The result contract is redefined (`contracts/ingest-result.v2`).                                                                                                                                                                                                                                                                                                                                                                                                                                                 | PaddleOCR is Python; the rewrite makes every threshold, signal, alias, validator and prompt published configuration. Plan: `workflow/docs/plans/2026-10-05-ingestion-rebuild.md`.                            |
+| AD-3  | **SQLite (Python standard library) under the data root** holds cases, the document register, jobs, evidence, findings, queries, review decisions and the decision log. Files are stored by SHA-256 under `cases/<id>/files/`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Simple and inspectable; survives restarts; no server to run.                                                                                                                                                   |
+| AD-4  | **The API contract is defined first and generated.** Pydantic models in `engine/contracts/` are the single source. The sidecar's result schema is `contracts/ingest-result.schema.json`, generated from the same models. TypeScript types are generated from the engine's OpenAPI into `src/api/schema.gen.ts` (`npm run gen:api`). Hand-written mirrors are removed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Parallel streams build against one fixed interface and cannot drift.                                                                                                                                           |
+| AD-2b | **Amendment, 6 October 2026:** the closed list of document types is the nine types of the supplied schema (`config/ingestion/document_types.json`) plus the RM's sourcing message. The engine's checklist, completeness, party attribution, fact alignment, cross-checks, policy and spread are built on those nine; the thirty types of the earlier catalogue are removed, and with them the rules and checklist items whose only evidence they were (declared accounts and facilities, instalments to declared lenders, collateral, bureau, registrations). A type is added by configuration: its schema, signals, field rules and validators in `config/ingestion/`, and its entry and the checklist items it satisfies in `config/document_types.yaml` and `config/checklist_taxonomy.yaml`. One published version carries both the engine's sections and the service's (`ingestion.<section>`). | The PoC's documents are these nine. Financial figures are read from the printed statement rows by label (`config/statements.yaml`), so the policy norms, the spread and the turnover facts share one source. |
+| AD-5a | **Amendment, 6 October 2026:** the model layer is provider-agnostic behind one interface; the first adapter is OpenAI-compatible (GPT-5.4 nano, model id in configuration), Anthropic and Gemini follow behind the same interface. Recordings and replay live in the service's SQLite database (`llm_calls`), keyed as before. Sampling: `temperature: 0` and `seed: 1`, set in `config/ingestion/llm.yaml`; no other parameter is sent.                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Model choice is configuration, not code.                                                                                                                                                                       |
+| AD-6  | **Every feature ships with fixtures and tests tagged by test case.** Fixtures live in `tests/fixtures/TC-xx/`, each with an expected result. There are pytest suites for the engine, `node:test` for the sidecar, and Playwright (including 375 px) for screens. The scorecard (F-26) runs from the first extraction. `npm run check` gates every merge.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Keeps every wave measured against C1 to C9.                                                                                                                                                                    |
 
 **Build organisation.**
 

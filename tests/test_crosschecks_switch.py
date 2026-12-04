@@ -17,6 +17,9 @@ from engine.configstore import reader, writer
 from tests.conftest import ANALYST, make_case, sign_in
 from tests.triangulation import add_doc, audited, bank, gstr, months
 
+# The rules in config/crosschecks.yaml, which the published verification_fields section switches off.
+pytestmark = pytest.mark.usefixtures("legacy_rules")
+
 ROOT = Path(__file__).resolve().parents[1]
 SWITCHED_OFF = {"BR-01", "BR-02", "BR-03", "BR-04", "FS-01", "FS-02"}
 SHORTFALL = "The board resolution authorises borrowing up to INR 2.00 cr; the amount requested is INR 6.50 cr."

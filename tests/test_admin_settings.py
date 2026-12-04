@@ -122,7 +122,7 @@ def test_a_preview_lists_each_change_and_publishes_nothing(client, admin, publis
     assert reader.published_version(published_data_root)["version"] == before
 
 
-def test_publishing_creates_a_version_from_the_app_and_reruns_every_case(client, admin, published_data_root):
+def test_publishing_creates_a_version_from_the_app_and_reruns_every_case(legacy_rules, client, admin, published_data_root):
     root = published_data_root
     analyst = sign_in(client, ANALYST)
     case_id = _gst_and_bank_four_percent_apart(client, analyst, root)
@@ -152,7 +152,7 @@ def test_publishing_creates_a_version_from_the_app_and_reruns_every_case(client,
     assert entry["detail"]["version"] == published["version"] and entry["detail"]["note"] == "Back to 10% for the pilot"
 
 
-def test_a_rule_switched_off_on_the_screen_stops_running(client, admin, published_data_root):
+def test_a_rule_switched_off_on_the_screen_stops_running(legacy_rules, client, admin, published_data_root):
     analyst = sign_in(client, ANALYST)
     case_id = make_case(client, analyst, published_data_root, borrower="Kestrel Tools Pvt Ltd")
     response = _publish(client, admin, {"rules": {"TO-04": {"enabled": False}}}, note="TO-04 paused")

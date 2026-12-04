@@ -81,17 +81,17 @@ def file_page_image(conn: sqlite3.Connection, root: Path, case_id: str, file_id:
 def _render_pdf(data: bytes, page: int) -> bytes:
     import pypdfium2 as pdfium
 
-    pdf = pdfium.PdfDocument(data)
-    try:
-        if not 1 <= page <= len(pdf):
-            raise PageError(f"page {page} is outside 1-{len(pdf)}")
-        bitmap = pdf[page - 1].render(scale=RENDER_DPI / 72)
-        image = bitmap.to_pil()
-        out = io.BytesIO()
-        image.save(out, format="PNG")
-        return out.getvalue()
-    finally:
-        pdf.close()
+    with filetypes.PDFIUM:
+        pdf = pdfium.PdfDocument(data)
+        try:
+            if not 1 <= page <= len(pdf):
+                raise PageError(f"page {page} is outside 1-{len(pdf)}")
+            # The image may share the bitmap's memory, so it is encoded before PDFium is let go.
+            out = io.BytesIO()
+            pdf[page - 1].render(scale=RENDER_DPI / 72).to_pil().save(out, format="PNG")
+            return out.getvalue()
+        finally:
+            pdf.close()
 
 
 def _render_tiff(data: bytes, page: int) -> bytes:

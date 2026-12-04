@@ -117,5 +117,5 @@ gst_outward: {table: outward_supplies, wordings: [outward taxable supplies, othe
 # The lines of an income tax return's computation compared with the books
 # (TX-02 book profit, TX-03 turnover). Rows found by their printed label.
 itr_lines:
-  profit_before_tax: {table: income_computation, wordings: [profit as per profit and loss, profit as per statement of profit and loss, profit before tax as per profit and loss, profit before tax as per statement of profit and loss, profit as per p and l], column: amount}
+  profit_before_tax: {table: income_computation, wordings: [profit as per profit and loss, profit as per statement of profit and loss, profit before tax as per profit and loss, profit before tax as per statement of profit and loss, profit as per p and l, profit before tax as per p and l], column: amount}
   turnover:          {table: income_computation, wordings: [revenue from operations, gross receipts, turnover, sales turnover, total sales], column: amount}

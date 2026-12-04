@@ -77,7 +77,7 @@ ENTITY = {
 AREAS = {
     "identity": "Identity consistency",
     "authority": "Borrowing authority",
-    "turnover": "Turnover",
+    "turnover": "Financial consistency",
     "tax": "Income tax",
     "financials": "Financial statements",
     "accounts": "Bank accounts",

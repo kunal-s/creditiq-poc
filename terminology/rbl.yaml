@@ -500,42 +500,41 @@ crossCheck:
 crossVerification:
   kicker: "Appraisal {id} · Cross-verification"
   summary:
-    none: Every source lined up against every other. No discrepancy found for this borrower.
-    noneNotRun: "No discrepancy found, but {n} check(s) could not run: see what would complete them below."
-    one: Every source lined up against every other. One discrepancy found for this borrower, with its evidence attached and a decision required from you.
-    many: "Every source lined up against every other. {n} discrepancies found for this borrower, ranked by credit impact, each with its evidence attached and a decision required from you."
-    decidedOne: Every source lined up against every other. One discrepancy found for this borrower, decided and recorded.
-    decidedMany: "Every source lined up against every other. {n} discrepancies found for this borrower, each decided and recorded."
-    notRun: No checks have run yet for this borrower.
-  meta:
-    adjudicated: "{adjudicated} of {total} adjudicated"
-    run: "Checked {at} · {rules} checks across {sources} documents"
-    runId: "Cross-check run {id}"
-  # Keyed by the area the engine sends. The board shows the areas the enabled rules cover
-  # (identity, turnover, bank accounts, existing obligations); the others are worded for the day
-  # their rules are switched back on in configuration.
+    none: No discrepancies found.
+    noneNotRun: "No discrepancies found; {n} check(s) could not run."
+    one: 1 discrepancy needs a decision.
+    many: "{n} discrepancies need a decision."
+    decided: Every discrepancy has been decided.
+    notRun: No checks have run yet.
   area:
     identity:
       title: Identity consistency
       purpose: Whether PAN, GSTIN, CIN, name and directors agree across every document.
+      rowLabel: Checked
     turnover:
-      title: Turnover
-      purpose: Whether audited, GST, banked and declared turnover agree within tolerance.
+      title: Financial consistency
+      purpose: Whether audited statements, income tax returns, GST returns and bank credits agree on each year's turnover and profit.
+      rowLabel: Period
     accounts:
       title: Bank accounts
       purpose: Whether every declared account has a statement, and every account on file was declared.
+      rowLabel: Account
     obligations:
       title: Existing obligations
       purpose: Whether declared facilities agree with sanction letters, the bureau and the bank.
+      rowLabel: Lender
     authority:
       title: Borrowing authority
       purpose: Whether the board resolution covers the borrowing, from this bank, by its directors.
+      rowLabel: Checked
     tax:
       title: Income tax
       purpose: Whether each audited year has its income tax return, and its profit agrees with the books.
+      rowLabel: Year
     financials:
       title: Financial statements
       purpose: Whether each year's statements agree with the previous audit and the bank balances.
+      rowLabel: Year
   overview:
     label: The areas checked
   status:
@@ -548,64 +547,36 @@ crossVerification:
     openMany: open discrepancies
     blocking: Blocking
     decided: "{adjudicated} of {total} decided"
-    noDiscrepancy: No discrepancy
-    notFullyChecked: "Not fully checked: {n} of {total} checks could not run"
+    noDiscrepancy: All checks agree
     allDecided: Every discrepancy decided
     keyFigures: Key figures
   # The severity tiles at the head of the board: the open discrepancies by credit impact, and
   # how many of all of them have been decided. Ranked by impact, not by the area they fall in.
-  tiles:
-    serious: Serious
-    moderate: Moderate
-    mild: Mild
-    adjudicated: Adjudicated
-    outOf: "of {total}"
-    blocking: Blocking
-    noneSerious: No serious discrepancy
-    noneModerate: No moderate discrepancy
-    noneMild: No mild discrepancy
-    allDecided: Every discrepancy decided
-    noneToDecide: Nothing to decide
   count:
     serious: "{n} serious"
     moderate: "{n} moderate"
     mild: "{n} mild"
-    ruleOne: 1 rule
-    ruleMany: "{n} rules"
-    discrepancyOne: 1 discrepancy
-    discrepancyMany: "{n} discrepancies"
     incomplete: "{n} could not be checked"
-    passed: "{n} passed"
-    notApplicable: "{n} not applicable"
-  section:
-    none: No discrepancy in this area.
   emptyTitle: No checks yet
   emptyDescription: The cross-checks run once documents have been read and their values extracted.
-  header:
-    spread: Spread
-    queue: Review queue
-    continue: Continue to draft
-    continueBlocked: Submission is blocked until every blocking discrepancy is accepted or dismissed.
   banner:
-    seriousOne: Submission blocked — 1 serious discrepancy unadjudicated
-    seriousMany: "Submission blocked — {n} serious discrepancies unadjudicated"
-    blockingOne: Submission blocked — 1 blocking discrepancy unadjudicated
-    blockingMany: "Submission blocked — {n} blocking discrepancies unadjudicated"
-    adjudicateNow: Adjudicate now
+    seriousOne: "Submission blocked: 1 serious discrepancy needs a decision"
+    seriousMany: "Submission blocked: {n} serious discrepancies need a decision"
+    blockingOne: "Submission blocked: 1 blocking discrepancy needs a decision"
+    blockingMany: "Submission blocked: {n} blocking discrepancies need a decision"
+    review: Review
   card:
     blocksSubmission: Blocks submission
-    ruleLine: "Rule {rule} — {compares}, tolerance {tolerance} · owner {owner}"
-    ruleLineNoTolerance: "Rule {rule} — {compares} · owner {owner}"
     compare: Compare the pages side by side
-  ownerUnassigned: not yet assigned
   decided:
     accept: Accepted
     dismiss: Dismissed
     escalate: Escalated
   column:
-    openEvidence: Open the evidence
-    hideEvidence: Hide the evidence
-    trace: Trace to the source
+    rows: "Rows ({n})"
+    hideRows: Hide rows
+    page: "Page {page}"
+    pages: "{n} pages"
     differs: Differs
     manual: Relies on a person's entry
     awaitingReview: Waiting for review
@@ -617,8 +588,7 @@ crossVerification:
   gap:
     pctOf: "{pct}% of {base}"
     pct: "{pct}%"
-    tolerance: "{bank} tolerance"
-    breachedOn: "{tolerance} — breached on {legs}"
+    limit: "limit {tolerance}"
   join: "{head} and {last}"
   evidence:
     excluded: Excluded from the count
@@ -626,15 +596,19 @@ crossVerification:
     openPage: "Open page {page}"
     close: Close
   lineByLine: "Line by line ({n})"
+  detail:
+    openLine: "Open the pages for {label}"
+    openCell: "Open {source} for {label}"
+    openList: "Open {source}: it does not name {label}"
   decision:
-    title: Adjudicate — a decision is required on every discrepancy
+    title: Decision
     accept: Accept
     acceptHelp: A valid finding; it stays on the query list
     dismiss: Dismiss
     dismissHelp: Not a valid finding
     escalate: Escalate
     escalateHelp: Hand to the Credit Manager; stays open and blocking
-    comment: Comment, recorded with the appraisal
+    comment: Comment
     commentPlaceholder: What you concluded, and on what evidence
     commentHint: A comment of at least 3 characters is required.
     save: Record decision
@@ -654,54 +628,31 @@ crossVerification:
     title: "Passed ({n})"
     notApplicableCount: "Not applicable ({n})"
     notApplicable: Not applicable
-  facts:
-    title: Facts behind these checks
-  # Every pair of figures an area's checks compared, discrepancy or not, at the head of the
-  # area's section; coloured by the outcome the check reached.
-  figures:
-    title: Figures compared
-    note: Every comparison the checks made, within tolerance or not
-    matches: Within tolerance
-    differs: Outside tolerance
+  # What a check that could not compare did find: the values its sources gave.
+  stated: "Found:"
+  # The comparison tables on each area: a check's sources across, a row per period, lender or account.
+  table:
+    unit: (INR)
+    result: Result
+    check: Check
+    found: Values found, and the documents stating each
+    notOnFile: Not stated by this document
+    openPage: "Open page {page}"
     agrees: Agrees
-    exactDiffers: Differs
+    apart: "{pct}% apart"
+    period: Period
+    latestYear: "{period} · latest completed year"
+    otherPeriods: Other periods
+    discrepancyIn: "Discrepancy in {period}"
+  # Over a discrepancy's sources: the reference it keeps across re-runs, quoted by the draft memo.
+  reference: "Reference {ref}"
+  figures:
     incomplete: Not compared
     notApplicable: Not applicable
-    select: Select a comparison to see its sources and evidence beside it.
-    tolerance: "tolerance {tolerance}"
-    openEvidence: "Open {label} at page {page}"
 
 facts:
-  purpose: What the checks compared, each with the pages it came from.
-  turnover: Turnover by financial year
-  turnoverHelp: Audited statements, GST returns, business credits in the bank and the declared figure.
-  months: "{n} of 12 months"
-  credits: Bank credits
-  creditsHelp: Credits less transfers between own accounts, loan disbursals, reversals and returned cheques.
-  creditsLine: "Credits {gross} · excluded {excluded} · business inflow {net}"
-  obligations: Obligations
-  obligationsHelp: Regular instalments seen in the bank statements, and existing facilities as each source records them.
-  emiLine: "{amount} a month · {n} months"
-  accounts: Bank accounts
-  accountsHelp: Every account seen in any document, whether it is declared and whether statements were received.
-  declared: Declared
-  notDeclared: Not declared
-  statement: Statements received
-  noStatement: No statements
-  none: Nothing on file yet.
-  noTransactions: No bank transactions have been read yet.
-  identity: Identifiers by document
-  identityHelp: Each identifier with every document that states it; a second value is highlighted.
-  identifier:
-    entity_pan: PAN
-    gstin: GSTIN
-    cin: CIN
-    legal_name: Legal name
-  people: Directors and promoters
-  peopleHelp: Each person and the sources that name them, with the DIN and PAN printed there.
-  person: Person
-  din: DIN
-  pan: PAN
+  # The eye that opens every page a value rests on (EvidenceLinks).
+  openEvidenceTypes: "Open the evidence ({count} document types, {pages} pages)"
 
 # Policy norms and deviations (F-20): the Policy checks tab, an overview card per family of norms
 # and one for the approving authority, then a section per family with its norms, then the
@@ -1111,7 +1062,7 @@ page:
     checklistSub: Read from the appraisal as it stands.
     advisory: advisory
     check:
-      serious: All blocking cross-verification findings adjudicated
+      serious: All blocking cross-verification findings decided
       advisory: Other findings dealt with
       readiness: Readiness gate met
       recommendation: Recommendation written
@@ -2744,7 +2695,7 @@ identity:
   identifiersHelp: Each value with where it came from. Where a person changed a proposed value, both are kept.
   notOnRecord: Not on record
   notOnDocuments: Not on any document
-  documentsAgree: "same on {n} document(s)"
+  documentsAgree: "same on {n} document type(s)"
   documentsDisagree: The documents disagree
   useValue: Use this value
   useFailed: Could not record the value. Open Cross-verification to see what the documents say.
@@ -2883,6 +2834,7 @@ viewer:
   pageAlt: "Page {page}"
   evidenceOf: "Evidence {n} of {total}"
   evidenceOption: "{n}. {type} · page {page}"
+  evidenceTypeOption: "{n}. {type} · {count} pages"
   chooseEvidence: Choose the evidence to view
   previousEvidence: Previous evidence
   nextEvidence: Next evidence

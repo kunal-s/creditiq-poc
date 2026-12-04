@@ -400,6 +400,12 @@ parts:
       - refund due
       - {phrase: assessment year, weight: 1}
       - name of assessee
+      # A CA's computation sheet headed "Statement of Income" (not a title here: a non-profit's statement of income and
+      # expenditure has the same words), which prints neither gross total income nor chapter VI-A.
+      - {phrase: profits and gains of business or profession, weight: 2}
+      - {phrase: net profit before tax as per p & l, weight: 2}
+      - income chargeable under the head
+      - tax on total income
   itr_form:
     title:
       - form itr-6

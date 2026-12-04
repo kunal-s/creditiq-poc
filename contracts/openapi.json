@@ -6599,6 +6599,16 @@
       },
       "FindingDetailRow": {
         "properties": {
+          "cell_evidence": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/Evidence"
+              },
+              "type": "array"
+            },
+            "title": "Cell Evidence",
+            "type": "array"
+          },
           "cells": {
             "items": {
               "anyOf": [
@@ -6614,6 +6624,13 @@
               ]
             },
             "title": "Cells",
+            "type": "array"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
             "type": "array"
           },
           "flagged": {
@@ -14978,6 +14995,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateCaseRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -15034,23 +15068,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/CreateCaseRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "content": {

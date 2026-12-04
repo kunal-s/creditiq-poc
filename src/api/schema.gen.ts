@@ -3994,8 +3994,12 @@ export interface components {
     };
     /** FindingDetailRow */
     FindingDetailRow: {
+      /** Cell Evidence */
+      cell_evidence?: components["schemas"]["Evidence"][][];
       /** Cells */
       cells: (string | number | null)[];
+      /** Evidence */
+      evidence?: components["schemas"]["Evidence"][];
       /**
        * Flagged
        * @default false
@@ -7320,7 +7324,11 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["CreateCaseRequest"] | null;
+      };
+    };
     responses: {
       /** @description Successful Response */
       200: {
@@ -7353,11 +7361,7 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: {
-      content: {
-        "application/json": components["schemas"]["CreateCaseRequest"] | null;
-      };
-    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {

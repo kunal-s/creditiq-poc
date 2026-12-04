@@ -75,6 +75,14 @@ source_modules =
     engine.xlsx
     engine.xv
     engine.xv_cards
+    engine.xv_collect
+    engine.xv_combine
+    engine.xv_compare
+    engine.xv_config
+    engine.xv_evaluate
+    engine.xv_runner
+    engine.xv_sets
+    engine.xv_window
     engine.configstore.reader
 forbidden_modules =
     engine.configstore.writer
@@ -107,6 +115,14 @@ source_modules =
     engine.workings
     engine.xv
     engine.xv_cards
+    engine.xv_collect
+    engine.xv_combine
+    engine.xv_compare
+    engine.xv_config
+    engine.xv_evaluate
+    engine.xv_runner
+    engine.xv_sets
+    engine.xv_window
 forbidden_modules =
     engine.comparison
     engine.reference

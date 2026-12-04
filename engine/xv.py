@@ -49,6 +49,10 @@ from .contracts import (
 from .db import log_decision, transaction
 from .review_items import keep_escalation
 from .util import now_iso
+from .xv_config import VerificationField
+
+BoardRule = CrossCheckRule | VerificationField
+"""Either kind of check the board lists: both carry an id and an area."""
 
 SEVERITY_ORDER = {"serious": 0, "moderate": 1, "mild": 2}
 OUTCOME_ORDER = {"fail": 0, "incomplete": 1, "pass": 2, "not_applicable": 3}
@@ -71,7 +75,15 @@ def case_number(case_id: str) -> str:
     return found[-1] if found else case_id
 
 
-def rank_key(rules: Iterable[CrossCheckRule]) -> Callable[[Finding], tuple]:
+def active_rules(root: Path) -> list[BoardRule]:
+    """The checks a run evaluates and the board lists, in configured order: the verification
+    fields switched on, after the rules in crosschecks.yaml when legacy_rules is true."""
+    fields = reader.load_verification_fields(root)
+    legacy: list[BoardRule] = list(reader.load_crosschecks(root).enabled_rules) if fields.legacy_rules else []
+    return legacy + list(fields.enabled_fields)
+
+
+def rank_key(rules: Iterable[BoardRule]) -> Callable[[Finding], tuple]:
     """Credit impact: severity, then the size of the gap in rupees (findings with no amount after
     those with one), then the rules' configured order."""
     order = {r.id: i for i, r in enumerate(rules)}
@@ -79,7 +91,7 @@ def rank_key(rules: Iterable[CrossCheckRule]) -> Callable[[Finding], tuple]:
                       order.get(f.rule_id, 999), f.scope or "")
 
 
-def assign_refs(conn: sqlite3.Connection, case_id: str, findings: list[Finding], rules: Iterable[CrossCheckRule]) -> None:
+def assign_refs(conn: sqlite3.Connection, case_id: str, findings: list[Finding], rules: Iterable[BoardRule]) -> None:
     """Give each failed finding its reference the first time it fails, in ranked order; a
     finding keeps its reference on every later run, whatever its outcome."""
     rules = list(rules)
@@ -100,7 +112,7 @@ def assign_refs(conn: sqlite3.Connection, case_id: str, findings: list[Finding],
         f.ref = f"XV-{number}-{n:02d}" if n else None
 
 
-def record_run(conn: sqlite3.Connection, case_id: str, findings: list[Finding], rules: Iterable[CrossCheckRule],
+def record_run(conn: sqlite3.Connection, case_id: str, findings: list[Finding], rules: Iterable[BoardRule],
                types: Iterable[str]) -> None:
     """Record this run: its number, when, how many rules, and how many source documents it compared:
     the configured document types (`types`, by id) among its findings' sides and columns. A source
@@ -164,7 +176,7 @@ def view(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> CrossVerific
     checks that could not run, the passed ones and those that did not apply."""
     from . import reads
 
-    rules = reader.load_crosschecks(root).enabled_rules
+    rules = active_rules(root)
     order = {r.id: i for i, r in enumerate(rules)}
     area_of = {r.id: r.area for r in rules}
     # A switched-off rule's last findings stay until the next run; the board leaves them out.

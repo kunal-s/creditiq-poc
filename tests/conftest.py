@@ -89,6 +89,24 @@ def all_rules_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture()
+def legacy_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rules in config/crosschecks.yaml alone: legacy_rules set and every verification field switched
+    off, for the tests of those rules, which config switches off but keeps so that they can be switched
+    back on."""
+    from engine.configstore import reader
+
+    published = reader.load_verification_fields
+
+    def with_legacy_rules(data_root: Path):
+        section = published(data_root)
+        return section.model_copy(update={
+            "legacy_rules": True,
+            "verification_fields": [f.model_copy(update={"enabled": False}) for f in section.verification_fields]})
+
+    monkeypatch.setattr(reader, "load_verification_fields", with_legacy_rules)
+
+
+@pytest.fixture()
 def published_data_root(tmp_path: Path) -> Path:
     """A data root with the current authored config published into it."""
     writer.publish(data_root=tmp_path, author="test-fixture", note="test publish")

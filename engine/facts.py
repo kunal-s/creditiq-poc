@@ -943,7 +943,7 @@ def _months(b: Build, credits_by_month: dict, coverage: dict[str, set[tuple[int,
             month=f"{ym[0]}-{ym[1]:02d}", label=month_label(ym),
             gst=g[0] if g else None, bank=credits_by_month["net"].get(ym, 0.0) if ym in covered else None,
             gst_evidence=g[2].evidence[:1] if g else [],
-            bank_evidence=credits_by_month["evidence"].get(ym, [])[:1] if ym in covered else [],
+            bank_evidence=credits_by_month["evidence"].get(ym, []) if ym in covered else [],
             awaiting_review=bool(g and g[2].pending),
             gst_filed=str(g[1].get("filing_date").value) if g and g[1].get("filing_date") else None))
     return out
@@ -989,7 +989,8 @@ def _turnover(b: Build, credits_by_month: dict, coverage: dict[str, set[tuple[in
             years[fy].append(TurnoverFigure(
                 source="bank", label="Business credits in bank statements", value=sum(net.get(m, 0.0) for m in present),
                 months_covered=len(present), months_missing=[month_label(m) for m in months if m not in covered],
-                evidence=[e for m in present for e in credits_by_month["evidence"].get(m, [])[:1]][:12]))
+                # Every credit the figure sums, so each can be traced on its page.
+                evidence=[e for m in present for e in credits_by_month["evidence"].get(m, [])]))
 
     # The RM's declared turnover: taken as the latest financial year ended before as_of.
     declared = b.message_value("declared_turnover_inr")

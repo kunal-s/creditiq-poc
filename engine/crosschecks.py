@@ -1337,19 +1337,23 @@ CARD_FIELDS = {"ref", "finding_title", "compares", "policy_ref", "columns", "gap
 
 
 def run(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> list[Finding]:
-    """Evaluate every rule switched on and replace the case's findings. A failure
+    """Evaluate every verification field switched on (and the rules here too, when the published
+    verification_fields section sets legacy_rules) and replace the case's findings. A failure
     raises a finding review item (F-17.4); an open item whose finding no longer
     fails, or whose rule was switched off, is withdrawn. Decided items stay, as
     the record of the decision. An escalation to the Credit Manager outlives a
     withdrawn item (engine/review_items.py): the item raised when the discrepancy
     fails again carries it, so it is still the Credit Manager's to decide."""
-    from . import xv
+    from . import xv, xv_runner
     from .review_items import unresolved_escalations
 
-    found = evaluate(root, case, facts_module.compute(conn, root, case))
+    facts = facts_module.compute(conn, root, case)
+    docs = facts_module.load_documents(conn, root, case.id)
+    found = evaluate(root, case, facts) if reader.load_verification_fields(root).legacy_rules else []
+    found += xv_runner.evaluate(root, case, facts, docs)
     failing = {f"finding:{f.id}" for f in found if f.outcome == "fail"}
     with transaction(conn):
-        rules = reader.load_crosschecks(root).enabled_rules
+        rules = xv.active_rules(root)
         xv.assign_refs(conn, case.id, found, rules)
         xv.record_run(conn, case.id, found, rules, [t.id for t in reader.load_document_types(root).types])
         escalated = unresolved_escalations(conn, case.id)

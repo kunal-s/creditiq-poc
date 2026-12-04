@@ -7,6 +7,7 @@ import type {
   FindingArea,
   FindingOutcome,
   FindingSeverity,
+  FindingSide,
   SourceColumn,
   XvArea,
   XvDecisionRequest,
@@ -210,7 +211,7 @@ export function isIdentifier(fact: XvFact): boolean {
 /** The columns whose pages the viewer shows side by side (F-16.2): those with a page, at most
  * three (the viewer's limit), the differing ones kept first, in the card's order. */
 export function comparedColumns(f: Finding): SourceColumn[] {
-  const traced = (f.columns ?? []).filter((c) => (c.evidence?.length ?? 0) > 0);
+  const traced = sourceColumns(f).filter((c) => (c.evidence?.length ?? 0) > 0);
   const kept = [...traced.filter((c) => c.differs), ...traced.filter((c) => !c.differs)].slice(
     0,
     3,
@@ -300,15 +301,161 @@ export function diffSegments(value: string, reference: string): Segment[] {
   return segments;
 }
 
-/** The checks of an area that compared two figures or more, discrepancy or not: the Figures
- * compared list (passed, failed, or not compared for want of months), in the engine's order. */
-export function comparedItems(items: XvItem[]): XvItem[] {
-  return items.filter(
-    (i) =>
-      (i.finding.outcome === "pass" ||
-        i.finding.outcome === "fail" ||
-        i.finding.outcome === "incomplete") &&
-      i.finding.sides.filter((s) => s.value !== null && s.value !== undefined && s.value !== "")
-        .length >= 2,
+// --- The comparison tables: every check's figures side by side ---
+
+const stated = (s: FindingSide) => s.value !== null && s.value !== undefined && s.value !== "";
+
+/** Whether a check stated any figure to compare, so it has a row in a comparison table. A check
+ * with none (a set check such as directors and promoters, or one with nothing on file) is shown
+ * as a card or a list row instead. */
+export function inComparison(item: XvItem): boolean {
+  return item.finding.sides.some(stated);
+}
+
+/** One row of a comparison table: a check's finding for one year, lender or account, with the
+ * side each source gave (undefined where that source states nothing for it). */
+export type CompareRow = { item: XvItem; label: string; cells: (FindingSide | undefined)[] };
+
+/** One check laid out as a table: its sources across, its years, lenders or accounts down. */
+export type CompareTable = {
+  key: string;
+  title: string;
+  columns: string[];
+  rows: CompareRow[];
+  /** Every figure is an amount, so the cells read as amounts. */
+  amounts: boolean;
+};
+
+/** One value a check found, with the sources that state it, for the agreement table. */
+export type AgreementGroup = { value: string; sides: FindingSide[]; differs: boolean };
+
+/** A check with a single value to agree on (an identifier, the company's name): each distinct
+ * value it found and the sources stating each. */
+export type AgreementRow = { item: XvItem; label: string; groups: AgreementGroup[] };
+
+const scopeOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+/** An area's checks laid out for reading side by side. A check run once per year, lender or
+ * account becomes a table (in the engine's order of checks, so one with a discrepancy comes
+ * first; rows by year, lender or account); a check run once for the whole case (an identifier, the
+ * company's name) becomes a row of the area's agreement table, its values grouped. Layout only:
+ * every value, outcome and gap is the engine's. */
+export function comparisonTables(items: XvItem[]): {
+  tables: CompareTable[];
+  agreement: AgreementRow[];
+} {
+  const byCheck = new Map<string, XvItem[]>();
+  for (const item of items.filter(inComparison)) {
+    const key = item.finding.rule_id;
+    byCheck.set(key, [...(byCheck.get(key) ?? []), item]);
+  }
+  const tables: CompareTable[] = [];
+  const agreement: AgreementRow[] = [];
+  for (const [key, group] of byCheck) {
+    const only = group[0]!;
+    if (group.length === 1 && !only.finding.scope) {
+      agreement.push({ item: only, label: comparesText(only.finding), groups: groupsOf(only) });
+      continue;
+    }
+    const columns = [...new Set(group.flatMap((i) => i.finding.sides.map((s) => s.label)))];
+    const rows = [...group]
+      .sort((a, b) => scopeOrder.compare(a.finding.scope ?? "", b.finding.scope ?? ""))
+      .map((item) => ({
+        item,
+        label: item.finding.scope || comparesText(item.finding),
+        cells: columns.map((c) => item.finding.sides.find((s) => s.label === c && stated(s))),
+      }));
+    const amounts = group.every((i) =>
+      i.finding.sides.filter(stated).every((s) => typeof s.value === "number"),
+    );
+    tables.push({ key, title: comparesText(only.finding), columns, rows, amounts });
+  }
+  return { tables, agreement };
+}
+
+/** A check's distinct values, each with the sources stating it, the differing ones last. */
+function groupsOf(item: XvItem): AgreementGroup[] {
+  const groups = new Map<string, FindingSide[]>();
+  for (const side of item.finding.sides.filter(stated)) {
+    const value = String(side.value).trim();
+    groups.set(value, [...(groups.get(value) ?? []), side]);
+  }
+  return [...groups]
+    .map(([value, sides]) => ({ value, sides, differs: sides.some((s) => s.differs) }))
+    .sort((a, b) => Number(a.differs) - Number(b.differs));
+}
+
+/** A figure in a comparison table: an amount without its currency (the table's title names it),
+ * anything else as stated. */
+export function cellText(value: FindingSide["value"]): string {
+  if (value === null || value === undefined || value === "") return "";
+  return typeof value === "number" ? formatInr(value).replace(/^INR /, "") : String(value);
+}
+
+/** The widest gap the engine measured on a discrepancy, as a percentage, for its result. */
+export function widestGap(f: Finding): number | null {
+  const pcts = (f.gaps ?? []).flatMap((g) =>
+    g.pct === null || g.pct === undefined ? [] : [g.pct],
   );
+  return pcts.length > 0 ? Math.max(...pcts) : null;
+}
+
+/** The rank of the most serious discrepancy among `items` (the engine's, within the area), to
+ * place a table or card in its area's section; one without a discrepancy follows every one with. */
+export function blockRank(items: XvItem[]): number {
+  return Math.min(
+    ...items.map((i) => (i.finding.outcome === "fail" ? (i.rank ?? Infinity) : Infinity)),
+  );
+}
+
+/** The sources a finding compared, as the blocks its card shows side by side: the engine's columns,
+ * or, for a finding stored before it built them, one block per stated amount (its value, whether it
+ * differs and its page; no provenance or rows). Text values have no blocks of their own: the
+ * agreement table lists them. */
+export function sourceColumns(f: Finding): SourceColumn[] {
+  if ((f.columns ?? []).length > 0) return f.columns ?? [];
+  const amounts = f.sides.filter(stated);
+  if (amounts.length === 0 || !amounts.every((s) => typeof s.value === "number")) return [];
+  return amounts.map((s, i) => ({
+    key: `side-${i}`,
+    label: s.label,
+    sources: s.sources ?? [],
+    provenance: [],
+    value: s.value ?? null,
+    unit: "inr" as const,
+    coverage: null,
+    differs: s.differs ?? false,
+    relies_on_manual: s.relies_on_manual ?? false,
+    awaiting_review: s.awaiting_review ?? false,
+    field_ids: s.field_ids ?? [],
+    evidence: s.evidence ?? [],
+    row_columns: [],
+    rows: [],
+  }));
+}
+
+/** A completed financial year's scope, as the checks write it ("2025-26", "FY 2025-26"): its
+ * starting year, else null. */
+function completedYear(scope: string): number | null {
+  const m = scope.match(/^(?:FY\s+)?(\d{4})-\d{2}$/);
+  return m ? Number(m[1]) : null;
+}
+
+/** A period as the bank reads it: "FY 2025-26" for a completed year, the window as written
+ * otherwise. */
+export function periodLabel(scope: string): string {
+  const year = completedYear(scope);
+  return year === null || scope.startsWith("FY") ? scope : `FY ${scope}`;
+}
+
+/** A check's periods in reading order: the latest completed year first, shown in full; then the
+ * others: windows that are not a completed year (the year to date), then the earlier years,
+ * latest first. Layout only: which periods there are and their results are the engine's. */
+export function periodsInOrder(rows: CompareRow[]): { headline: CompareRow; others: CompareRow[] } {
+  const years = rows
+    .filter((r) => completedYear(r.label) !== null)
+    .sort((a, b) => completedYear(b.label)! - completedYear(a.label)!);
+  const windows = rows.filter((r) => completedYear(r.label) === null);
+  const ordered = [...years.slice(0, 1), ...windows, ...years.slice(1)];
+  return { headline: ordered[0]!, others: ordered.slice(1) };
 }

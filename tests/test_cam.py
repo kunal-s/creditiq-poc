@@ -358,7 +358,7 @@ def test_the_snapshot_states_the_proposal_at_a_glance(client: TestClient, publis
     assert facts["Case ID"]["text"] == case_id
 
 
-def test_the_snapshot_says_where_the_checks_stand_accepted_meaning_a_valid_finding(client, published_data_root):
+def test_the_snapshot_says_where_the_checks_stand_accepted_meaning_a_valid_finding(legacy_rules, client, published_data_root):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id, _ = _full_case(client, analyst, root)
@@ -377,7 +377,7 @@ def test_the_snapshot_says_where_the_checks_stand_accepted_meaning_a_valid_findi
         + (f"; {incomplete} could not be completed" if incomplete else ""))
 
 
-def test_the_borrower_profile_reads_the_certificate_and_points_to_the_identity_discrepancies(client, published_data_root):
+def test_the_borrower_profile_reads_the_certificate_and_points_to_the_identity_discrepancies(legacy_rules, client, published_data_root):
     analyst = sign_in(client, ANALYST)
     case_id, docs = _full_case(client, analyst, published_data_root)
     cam = _cam(client, analyst, published_data_root, case_id)
@@ -406,7 +406,7 @@ def test_the_vintage_sentence_never_rounds_up(client: TestClient, published_data
     assert "incorporated on 17 Oct 2023, 2 years 11 months in business." in _paragraphs(profile)[0]
 
 
-def test_promoters_are_grouped_as_the_cross_checks_group_people_with_each_kyc_gap(client, published_data_root):
+def test_promoters_are_grouped_as_the_cross_checks_group_people_with_each_kyc_gap(legacy_rules, client, published_data_root):
     analyst = sign_in(client, ANALYST)
     case_id, docs = _full_case(client, analyst, published_data_root)
     promoters = _section(_cam(client, analyst, published_data_root, case_id), "promoters")
@@ -474,7 +474,7 @@ def test_two_similar_names_in_a_list_typed_on_the_case_are_two_people(published_
         ("Ramesh Shah", False, ["application_message"])]
 
 
-def test_the_memo_counts_people_as_the_cross_checks_do(client: TestClient, published_data_root: Path):
+def test_the_memo_counts_people_as_the_cross_checks_do(legacy_rules, client: TestClient, published_data_root: Path):
     """The promoters typed on the case name Ramesh Shah beside Rajesh Shah: the memo lists him with his
     KYC gap, as the promoter check finds him."""
     analyst = sign_in(client, ANALYST)
@@ -606,7 +606,7 @@ def test_without_the_previous_years_statements_their_comparatives_give_the_trend
                                           "INR 10.03 cr in FY 2024-25 (the comparatives in the FY 2025-26 statements).")
 
 
-def test_statements_in_another_name_are_noted_beside_the_figures_and_the_years_counted(client, published_data_root):
+def test_statements_in_another_name_are_noted_beside_the_figures_and_the_years_counted(legacy_rules, client, published_data_root):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id = make_case(client, analyst, root, facilities=["cash_credit"], amount_inr=40_000_000)
@@ -650,7 +650,7 @@ def test_the_working_capital_assessment_and_the_term_loan(client: TestClient, pu
     assert term == "DSCR could not be assessed: the proposed term loan's instalment is not on file."
 
 
-def test_turnover_across_sources_by_year_with_partial_months_and_the_filing_position(client, published_data_root):
+def test_turnover_across_sources_by_year_with_partial_months_and_the_filing_position(legacy_rules, client, published_data_root):
     analyst = sign_in(client, ANALYST)
     case_id, docs = _full_case(client, analyst, published_data_root)
     cam = _cam(client, analyst, published_data_root, case_id)
@@ -681,7 +681,7 @@ def test_turnover_across_sources_by_year_with_partial_months_and_the_filing_posi
                       "due); the checklist asks for it.")
 
 
-def test_business_credits_over_two_accounts_cite_both_statements(client: TestClient, published_data_root: Path):
+def test_business_credits_over_two_accounts_cite_both_statements(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id = make_case(client, analyst, root, borrower="Kestrel Tools Pvt Ltd")
@@ -820,7 +820,7 @@ def test_short_term_borrowings_without_a_working_capital_facility_on_file_are_no
             in paragraphs)
 
 
-def test_cross_verification_by_area_and_each_discrepancy_with_its_decision(client: TestClient, published_data_root: Path):
+def test_cross_verification_by_area_and_each_discrepancy_with_its_decision(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id, _ = _full_case(client, analyst, root)
@@ -835,7 +835,7 @@ def test_cross_verification_by_area_and_each_discrepancy_with_its_decision(clien
                                        f"{board['run']['rules']} checks to {board['run']['sources']} types of source document.")
     areas = _table(section, "Checks by area")
     assert areas["columns"] == ["Area", "Checks", "Discrepancies", "Accepted as valid", "Open", "Could not be completed"]
-    names = {"identity": "Identity consistency", "turnover": "Turnover", "accounts": "Bank accounts",
+    names = {"identity": "Identity consistency", "turnover": "Financial consistency", "accounts": "Bank accounts",
              "obligations": "Existing obligations"}
     assert _rows(areas) == [
         [names[a["area"]], str(a["rules"]), str(a["discrepancies"]), str(1 if a["area"] == "obligations" else 0),
@@ -861,7 +861,7 @@ def test_cross_verification_by_area_and_each_discrepancy_with_its_decision(clien
     assert not any(dismissed["explanation"] in p for p in _paragraphs(_section(cam, "turnover")))
 
 
-def test_the_checks_not_completed_are_listed_with_what_would_complete_them(client: TestClient, published_data_root: Path):
+def test_the_checks_not_completed_are_listed_with_what_would_complete_them(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id = make_case(client, analyst, root, header={"promoters": {"value": "Tarun Velankar", "source": "person"}})
@@ -888,7 +888,7 @@ def test_the_checks_not_completed_are_listed_with_what_would_complete_them(clien
     assert facts["Cross-checks"]["text"].endswith(f"; {len(incomplete)} could not be completed")
 
 
-def test_the_summary_lists_findings_not_dismissed_as_a_register(client, published_data_root):
+def test_the_summary_lists_findings_not_dismissed_as_a_register(legacy_rules, client, published_data_root):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id, _ = _full_case(client, analyst, root)
@@ -934,7 +934,7 @@ def test_each_finding_is_explained_once_in_the_memo(client: TestClient, publishe
         assert sum(t.count(f["explanation"]) for t in texts) == 1, f["rule_id"]
 
 
-def test_finding_citations_follow_the_rows_the_finding_is_about(client: TestClient, published_data_root: Path):
+def test_finding_citations_follow_the_rows_the_finding_is_about(legacy_rules, client: TestClient, published_data_root: Path):
     """ID-06 cites the flagged director's KYC, not the first KYC; BA-01 the sourcing message that
     declares the account; a query raised by a finding cites the finding's pages; DOC-02 both years."""
     analyst = sign_in(client, ANALYST)
@@ -961,7 +961,7 @@ def test_finding_citations_follow_the_rows_the_finding_is_about(client: TestClie
     assert _cited(years[2]) == {docs["fy25"], docs["fy26"]}
 
 
-def test_an_undeclared_account_is_cited_to_its_own_statement(client: TestClient, published_data_root: Path):
+def test_an_undeclared_account_is_cited_to_its_own_statement(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id = make_case(client, analyst, root, header={
@@ -1075,7 +1075,7 @@ def test_documentation_states_readiness_and_each_open_item_with_what_is_missing(
     assert not any(p.startswith("Outdated documents: ") for p in _paragraphs(section))
 
 
-def test_every_figure_in_the_memo_is_cited(client: TestClient, published_data_root: Path):
+def test_every_figure_in_the_memo_is_cited(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     case_id, _ = _full_case(client, analyst, published_data_root)
     cam = _cam(client, analyst, published_data_root, case_id)
@@ -1166,7 +1166,7 @@ def test_several_statements_returns_and_letters_are_told_apart(client: TestClien
                                                         "Sanction letter · Tidewater Finance Limited"]
 
 
-def test_the_complete_file_drafts_every_section(client: TestClient, published_data_root: Path):
+def test_the_complete_file_drafts_every_section(legacy_rules, client: TestClient, published_data_root: Path):
     """The complete fixture file, read by the document-processing service (stub)."""
     rm = sign_in(client, RM)
     case_id = make_case(client, rm, published_data_root, borrower="Kestrel Fabricators Pvt Ltd", facilities=["cash_credit"],
@@ -1230,7 +1230,7 @@ def test_without_the_previous_years_statements_the_turnover_table_takes_their_co
                         r"INR 4\.00 cr is above it", eligible)
 
 
-def test_turnover_sources_that_agree_are_said_to_with_each_figure(client: TestClient, published_data_root: Path):
+def test_turnover_sources_that_agree_are_said_to_with_each_figure(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id = make_case(client, analyst, root, facilities=["cash_credit"], amount_inr=40_000_000)
@@ -1255,7 +1255,7 @@ def test_turnover_sources_apart_are_not_said_to_agree(client: TestClient, publis
     assert not any(p.startswith("All sources agree") for p in paragraphs)
 
 
-def test_a_check_for_a_year_still_in_progress_with_nothing_to_ask_is_left_out(client, published_data_root):
+def test_a_check_for_a_year_still_in_progress_with_nothing_to_ask_is_left_out(legacy_rules, client, published_data_root):
     """GST returns and statements for April to August 2026: the FY 2026-27 checks wait for months still
     to come, and the memo neither lists nor counts them."""
     analyst = sign_in(client, ANALYST)
@@ -1281,7 +1281,7 @@ def test_a_check_for_a_year_still_in_progress_with_nothing_to_ask_is_left_out(cl
     assert snapshot.endswith(f"; {counted} could not be completed") if counted else "could not be completed" not in snapshot
 
 
-def test_a_check_waiting_for_review_names_the_value_in_review(client: TestClient, published_data_root: Path):
+def test_a_check_waiting_for_review_names_the_value_in_review(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id = make_case(client, analyst, root)
@@ -1329,7 +1329,7 @@ def test_people_the_sourcing_message_alone_names_are_stated_once(client: TestCli
     assert "Income tax return with computation, last three assessment years" in rows
 
 
-def test_a_person_missing_from_a_source_is_cited_where_they_are_named(client: TestClient, published_data_root: Path):
+def test_a_person_missing_from_a_source_is_cited_where_they_are_named(legacy_rules, client: TestClient, published_data_root: Path):
     """Sunil Karve has no KYC: the finding cites the documents that name him, never another director's KYC."""
     analyst = sign_in(client, ANALYST)
     case_id, docs = _full_case(client, analyst, published_data_root)

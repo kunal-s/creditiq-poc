@@ -247,32 +247,34 @@
     width: 100%;
     min-width: 0 !important;
   }
-  .table-stack thead {
+  /* The table's own rows and cells only (child combinators): a table nested in one of its cells,
+     such as the detail a row opens, keeps its own layout. */
+  .table-stack > thead {
     display: none;
   }
-  .table-stack tbody,
-  .table-stack tr,
-  .table-stack td,
-  .table-stack tbody th {
+  .table-stack > tbody,
+  .table-stack > tbody > tr,
+  .table-stack > tbody > tr > td,
+  .table-stack > tbody > tr > th {
     display: block;
     width: 100%;
   }
-  .table-stack tr {
+  .table-stack > tbody > tr {
     padding: 0.5rem 0;
   }
-  .table-stack td,
-  .table-stack tbody th {
+  .table-stack > tbody > tr > td,
+  .table-stack > tbody > tr > th {
     padding: 0.3rem 1rem !important;
     text-align: left !important;
   }
   /* Each value beside its column's name, the names in a narrow column on the left: half the
      height of a name above every value. */
-  .table-stack td[data-label] {
+  .table-stack > tbody > tr > td[data-label] {
     position: relative;
     min-height: 1.9rem;
     padding-left: 7.75rem !important;
   }
-  .table-stack td[data-label]::before {
+  .table-stack > tbody > tr > td[data-label]::before {
     content: attr(data-label);
     position: absolute;
     left: 1rem;
@@ -284,6 +286,11 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--color-muted-foreground);
+  }
+  /* A table whose column names run to three lines (document names: "Audited financial
+     statements") gives each its height, so a name never runs into the next. */
+  .table-stack.stack-long-labels > tbody > tr > td[data-label] {
+    min-height: 3rem;
   }
   /* A table that opts in (stack-skip-empty) leaves out the cells that hold nothing, so a card does
      not list column names with no value beside them. */

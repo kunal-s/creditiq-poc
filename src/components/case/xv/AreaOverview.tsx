@@ -78,26 +78,18 @@ function AreaCard({
   const Icon = status.icon;
   const breakdown = severityBreakdown(area);
   const lines = areaHighlights(area);
-  // The open discrepancy of greatest credit impact; once every one is decided, or when there is
-  // none, the card says so.
-  const caption =
+  // Where the area stands in one line, when nothing is open: every discrepancy decided, checks
+  // that could not run, or everything agreeing. While a discrepancy is open, the count says it and
+  // the caption names the one of greatest credit impact.
+  const standing =
     area.open > 0
-      ? top && findingTitle(top)
+      ? null
       : area.discrepancies > 0
         ? t("crossVerification.areaCard.allDecided")
         : area.incomplete > 0
-          ? t("crossVerification.areaCard.notFullyChecked", {
-              n: area.incomplete,
-              total: area.incomplete + area.passed + area.discrepancies,
-            })
+          ? t("crossVerification.count.incomplete", { n: area.incomplete })
           : t("crossVerification.areaCard.noDiscrepancy");
-  const others = [
-    t("crossVerification.count.incomplete", { n: area.incomplete }),
-    t("crossVerification.count.passed", { n: area.passed }),
-    ...(area.not_applicable > 0
-      ? [t("crossVerification.count.notApplicable", { n: area.not_applicable })]
-      : []),
-  ];
+  const caption = area.open > 0 && top ? findingTitle(top) : null;
   return (
     <div
       className={cn(
@@ -120,6 +112,7 @@ function AreaCard({
               aria-controls={areaSectionId(area.area)}
               aria-pressed={active}
               aria-describedby={`${id}-counts${caption ? ` ${id}-top` : ""}`}
+              id={`xv-area-select-${area.area}`}
               className="min-w-0 break-words text-left text-[13.5px] font-semibold leading-snug text-foreground after:absolute after:inset-0 after:rounded-sm after:transition-colors hover:after:bg-foreground/[0.03] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
               data-testid="xv-area-open-section"
             >
@@ -136,63 +129,65 @@ function AreaCard({
             </span>
           )}
         </div>
-        <p className="mt-0.5 break-words text-[11.5px] leading-snug text-muted-foreground">
-          {t(`crossVerification.area.${area.area}.purpose`)}
-        </p>
       </div>
 
-      <div id={`${id}-counts`} className="min-w-0 px-3 pt-3">
-        <p className="flex flex-wrap items-baseline gap-x-1.5">
-          <span
-            className={cn(
-              "tabular text-[26px] font-semibold leading-none",
-              area.open > 0 ? "text-foreground" : "text-muted-foreground",
-            )}
-            data-testid="xv-area-open"
-          >
-            {area.open}
-          </span>{" "}
-          <span className="text-[12px] text-muted-foreground">
-            {area.open === 1
-              ? t("crossVerification.areaCard.openOne")
-              : t("crossVerification.areaCard.openMany")}
-          </span>
-        </p>
-        {breakdown && (
-          <p
-            className="mt-1 text-[12px] font-medium text-foreground"
-            data-testid="xv-area-severity"
-          >
-            {breakdown}
+      <div id={`${id}-counts`} className="min-w-0 px-3 pt-2">
+        {standing ? (
+          <p className="text-[12.5px] text-muted-foreground" data-testid="xv-area-standing">
+            {standing}
           </p>
+        ) : (
+          <>
+            <p className="flex flex-wrap items-baseline gap-x-1.5">
+              <span
+                className="tabular text-[26px] font-semibold leading-none text-foreground"
+                data-testid="xv-area-open"
+              >
+                {area.open}
+              </span>{" "}
+              <span className="text-[12px] text-muted-foreground">
+                {area.open === 1
+                  ? t("crossVerification.areaCard.openOne")
+                  : t("crossVerification.areaCard.openMany")}
+              </span>
+            </p>
+            {breakdown && (
+              <p
+                className="mt-1 text-[12px] font-medium text-foreground"
+                data-testid="xv-area-severity"
+              >
+                {breakdown}
+              </p>
+            )}
+          </>
         )}
-        {area.discrepancies > 0 && (
+        {(area.adjudicated > 0 && area.open > 0) || (area.incomplete > 0 && area.open > 0) ? (
           <p
             className="tabular mt-1 text-[11.5px] text-muted-foreground"
-            data-testid="xv-area-decided"
+            data-testid="xv-area-others"
           >
-            {t("crossVerification.areaCard.decided", {
-              adjudicated: area.adjudicated,
-              total: area.discrepancies,
-            })}
+            {[
+              ...(area.adjudicated > 0
+                ? [
+                    t("crossVerification.areaCard.decided", {
+                      adjudicated: area.adjudicated,
+                      total: area.discrepancies,
+                    }),
+                  ]
+                : []),
+              ...(area.incomplete > 0
+                ? [t("crossVerification.count.incomplete", { n: area.incomplete })]
+                : []),
+            ].join(" · ")}
           </p>
-        )}
-        <p
-          className="tabular mt-1 break-words text-[11.5px] text-muted-foreground"
-          data-testid="xv-area-others"
-        >
-          {others.join(" · ")}
-        </p>
+        ) : null}
       </div>
 
       <div className="min-w-0 px-3 pt-3">
         {caption && (
           <p
             id={`${id}-top`}
-            className={cn(
-              "break-words border-t border-border pt-2 text-[12px] leading-snug",
-              area.open > 0 ? "font-medium text-foreground" : "text-muted-foreground",
-            )}
+            className="break-words border-t border-border pt-2 text-[12px] font-medium leading-snug text-foreground"
             data-testid="xv-area-top"
           >
             {caption}

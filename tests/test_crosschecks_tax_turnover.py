@@ -10,6 +10,9 @@ from engine import db, pipeline
 from tests.conftest import ANALYST, make_case, sign_in
 from tests.triangulation import add_doc, audited, bank, gstr, months
 
+# The rules in config/crosschecks.yaml, which the published verification_fields section switches off.
+pytestmark = pytest.mark.usefixtures("legacy_rules")
+
 MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                "November", "December"]
 FY26 = months((2025, 4), 12)  # April 2025 to March 2026

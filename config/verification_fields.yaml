@@ -1,0 +1,201 @@
+# Verification fields: the declarative definitions the XV engine evaluates.
+# Schema: docs/cross-verification-schema.md. Build order: docs/functional-requirements.md F-24.
+# Every field runs the same four steps: Collect → Combine → Window → Compare.
+#
+# Defaults (§3): grain: document  |  combine: each  |  compare: {method: exact}
+# A source not marked optional: true is required; its absence is a missing_document finding.
+
+# true: the rules in crosschecks.yaml run as well, and their findings sit beside these on the board.
+legacy_rules: false
+
+verification_fields:
+
+  # ------------------------------ Identity ------------------------------
+
+  - id: VF-01
+    title: Entity PAN
+    area: identity
+    severity: serious
+    blocking: true
+    sources:
+      - from: company_pan.pan
+      - {from: certificate_of_incorporation.pan,          optional: true}
+      - from: income_tax_return.pan
+      - {from: itr_acknowledgement.pan,                   optional: true}
+      - {from: form_26as.pan,                             optional: true}
+      - {from: gstr_3b.gstin,                             derive: pan_from_gstin}
+      - {from: gstr_9.gstin,                              derive: pan_from_gstin, optional: true}
+      - from: commercial_bureau_report.pan
+      - {from: commercial_bureau_report.gstin,            derive: pan_from_gstin}
+      - from: existing_facilities_declaration.pan
+      - {from: existing_facilities_declaration.gstin,     derive: pan_from_gstin}
+      - {from: case_documents.pan,                        optional: true}
+
+  - id: VF-02
+    title: GSTIN
+    area: identity
+    severity: serious
+    blocking: true
+    sources:
+      - from: gstr_3b.gstin
+      - {from: gstr_9.gstin,                              optional: true}
+      - from: commercial_bureau_report.gstin
+      - from: existing_facilities_declaration.gstin
+      - {from: case_documents.gstin,                      optional: true}
+
+  - id: VF-03
+    title: CIN
+    area: identity
+    severity: moderate
+    blocking: true
+    sources:
+      - from: certificate_of_incorporation.cin
+      - from: memorandum_articles_of_association.cin
+      - from: commercial_bureau_report.cin
+      - from: existing_facilities_declaration.cin
+      - {from: case_documents.cin,                        optional: true}
+
+  - id: VF-04
+    title: Legal name
+    area: identity
+    severity: serious
+    blocking: true
+    compare: {method: name, tolerance: name_match}
+    sources:
+      - from: certificate_of_incorporation.company_name
+      - from: memorandum_articles_of_association.company_name
+      - from: board_resolution_borrowing.company_name
+      - from: company_pan.company_name
+      - from: income_tax_return.taxpayer_name
+      - {from: itr_acknowledgement.name,                  optional: true}
+      - from: gstr_3b.legal_name
+      - {from: gstr_9.legal_name,                         optional: true}
+      - from: audited_financial_statements.company_name
+      - from: bank_statement.account_holder_name
+      - from: commercial_bureau_report.company_name
+      - from: existing_facilities_declaration.company_name
+      - from: sanction_letter.borrower_name
+      - {from: case_documents.legal_name,                 optional: true}
+
+  # ------------------------------ Financial consistency: turnover, profit ------------------------------
+
+  - id: VF-05
+    title: Turnover
+    area: turnover
+    severity: serious
+    blocking: true
+    windows:
+      completed_years: {count: 2,
+                        compare: {method: amount, tolerance: turnover_variance}}
+      year_to_date:    {to: last_full_month, snap: coarsest_grain,
+                        compare: {method: none}}
+    sources:
+      - {from: audited_financial_statements.line:revenue_from_operations, grain: year, combine: as_is}
+      - {from: income_tax_return.line:turnover,                           grain: year, combine: as_is}
+      - {from: gstr_9.total_outward_taxable_value,                        grain: year, combine: as_is, optional: true}
+      - {from: gstr_3b.outward_supplies.taxable_value, rows: gst_outward, grain: return_period, combine: sum}
+      - {derive: cleansed_credits,                      grain: month, combine: sum, coverage: every_account}
+
+  - id: VF-07
+    title: Profit before tax
+    area: turnover
+    severity: moderate
+    blocking: false
+    windows:
+      completed_years: {count: 2,
+                        compare: {method: amount, tolerance: profit_variance}}
+    sources:
+      - {from: audited_financial_statements.line:profit_before_tax, grain: year, combine: as_is}
+      - {from: income_tax_return.line:profit_before_tax,            grain: year, combine: as_is}
+      - {from: income_tax_return.gross_total_income,                grain: year, combine: as_is, role: reference}
+      - {from: itr_acknowledgement.total_income,                    grain: year, combine: as_is, role: reference, optional: true}
+
+  - id: VF-08
+    title: Prior-year figures
+    area: turnover
+    enabled: false
+    lines: [revenue_from_operations, profit_after_tax, net_worth, total_borrowings]
+    windows:
+      completed_years: {count: 2,
+                        compare: {method: amount, tolerance: comparatives_variance}}
+    sources:
+      - {from: "audited_financial_statements.line:{line}", column: current_period,  grain: year, combine: as_is}
+      - {from: "audited_financial_statements.line:{line}", column: previous_period, grain: year, combine: as_is}
+
+  # ------------------------------ Sets ------------------------------
+
+  - id: VF-09
+    title: Directors and promoters
+    area: identity
+    kind: set
+    severity: serious
+    blocking: true
+    members:
+      match_on: [din, pan, name]
+      lists:
+        - from: director_kyc.person_name
+        - from: memorandum_articles_of_association.directors.name
+        - {from: commercial_bureau_report.related_parties.name, only: directors_and_promoters}
+        - {from: board_resolution_borrowing.authorized_persons, enabled: false}
+      report: missing_from_a_list
+    attributes:
+      din:
+        sources: [director_kyc.din, memorandum_articles_of_association.directors.din]
+      pan:
+        sources: [director_kyc.pan, commercial_bureau_report.related_parties.pan]
+      name:
+        compare: {method: name_parts, tolerance: name_match}
+        sources: [director_kyc.person_name,
+                  memorandum_articles_of_association.directors.name,
+                  commercial_bureau_report.related_parties.name]
+
+  - id: VF-10
+    title: Bank accounts
+    area: accounts
+    kind: set
+    severity: moderate
+    blocking: false
+    members:
+      match_on: [account_number, bank_and_last4]
+      lists:
+        - {from: bank_statement.account_number,                                side: evidenced}
+        - {from: existing_facilities_declaration.bank_accounts.account_number, side: declared}
+        - {derive: own_accounts_in_narration, side: evidenced, enabled: false}
+      report: [declared_without_statement, statement_not_declared]
+      per_member: true
+
+  - id: VF-11
+    title: Existing obligations
+    area: obligations
+    kind: set
+    severity: moderate
+    blocking: false
+    members:
+      match_on: [lender]
+      lists:
+        - from: existing_facilities_declaration.facilities.lender
+        - from: sanction_letter.lender_name
+        - from: commercial_bureau_report.credit_facilities.lender
+        # A facility without instalments (a cash credit, an overdraft) is not missing from the bank;
+        # a lender paid by instalment but named nowhere else is.
+        - {derive: recurring_instalments, complete: false}
+      report: missing_from_a_list
+      per_member: true
+    attributes:
+      sanctioned_amount:
+        combine: sum
+        compare: {method: amount, tolerance: facility_amount_match}
+        sources: [existing_facilities_declaration.facilities.sanctioned_amount,
+                  sanction_letter.facilities.sanctioned_amount,
+                  commercial_bureau_report.credit_facilities.sanctioned_amount]
+      outstanding:
+        combine: sum
+        compare: {method: none}
+        sources: [existing_facilities_declaration.facilities.outstanding,
+                  commercial_bureau_report.credit_facilities.outstanding]
+      instalment:
+        combine: sum
+        compare: {method: amount, tolerance: emi_amount_match}
+        sources: [existing_facilities_declaration.facilities.emi,
+                  sanction_letter.facilities.emi,
+                  {derive: recurring_instalments.typical_amount}]

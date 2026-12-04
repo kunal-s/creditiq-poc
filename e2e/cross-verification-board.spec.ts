@@ -25,6 +25,7 @@ import {
   xvDecision,
   xvFinding,
   xvItem,
+  xvRow,
   xvSide,
   xvView,
 } from "./fixtures/data";
@@ -38,7 +39,19 @@ const AREAS = ["identity", "turnover", "accounts", "obligations"];
 const decisionPath = (id: string) =>
   `/api/cases/${KESTREL}/cross-verification/findings/${id}/decision`;
 
-const card = (page: Page, id: string) => page.getByTestId(`xv-card-${id}`);
+/** A discrepancy on the board: its row in a comparison table, or its card where it has no figures
+ * to set side by side (a set of people, a check with columns alone). */
+const card = (page: Page, id: string) =>
+  page.locator(
+    `[data-testid="xv-compare-row"][data-finding="${id}"], [data-testid="xv-compare-block"][data-finding="${id}"], [data-testid="xv-card-${id}"]`,
+  );
+/** What a discrepancy opens: the detail under its row, or its card. */
+const detail = (page: Page, id: string) =>
+  page.locator(
+    `[data-testid="xv-compare-detail"][data-finding="${id}"], [data-testid="xv-compare-block"][data-finding="${id}"], [data-testid="xv-card-${id}"]`,
+  );
+/** The control that opens or closes a discrepancy: its row's or its card's. */
+const toggle = (c: Locator) => c.getByTestId(/^xv-(compare|card)-toggle$|^xv-block-heading$/);
 const areaCard = (page: Page, area: string) => page.getByTestId(`xv-area-card-${area}`);
 const section = (page: Page, area: string) => page.getByTestId(`xv-area-${area}`);
 const rules = (rows: Locator) => rows.evaluateAll((els) => els.map((e) => e.dataset["rule"]));
@@ -59,24 +72,15 @@ async function openBoard(page: Page, api = new MockApi(), user: SessionUser = AN
   return api;
 }
 
-/** Select a turnover comparison: its card or check shows beside the Figures compared list. */
-async function pick(page: Page, id: string): Promise<void> {
-  const row = page.locator(`[data-testid="xv-figure-row"][data-finding="${id}"]`);
-  await showAreaOf(page, row);
-  if ((await row.getAttribute("data-selected")) !== "true")
-    await row.getByTestId("xv-figure-select").click();
-}
-
+/** Open a discrepancy, in its area, and return what it opened: the detail under its row, or its
+ * card. */
 async function expand(page: Page, id: string): Promise<Locator> {
   const c = card(page, id);
   await expect(page.getByTestId("xv-overview")).toBeVisible();
-  // A turnover discrepancy's card is beside the figures only while its comparison is selected.
-  if ((await c.count()) === 0) await pick(page, id);
   await showAreaOf(page, c);
-  if ((await c.getAttribute("data-expanded")) !== "true")
-    await c.getByTestId("xv-card-toggle").click();
+  if ((await c.getAttribute("data-expanded")) !== "true") await toggle(c).click();
   await expect(c).toHaveAttribute("data-expanded", "true");
-  return c;
+  return detail(page, id);
 }
 
 async function decide(
@@ -98,7 +102,7 @@ function boardWith(change: (items: XvItem[]) => XvItem[]) {
   return xvView(KESTREL, change(kestrelBoard().items));
 }
 
-test("the header sums up the board, the decisions made and the run, and locks the draft while submission is blocked", async ({
+test("the header says how many discrepancies need a decision, and nothing about the run", async ({
   page,
 }) => {
   await openBoard(page);
@@ -107,27 +111,22 @@ test("the header sums up the board, the decisions made and the run, and locks th
   await expect(
     header.getByRole("heading", { name: "Cross-verification", exact: true }),
   ).toBeVisible();
-  await expect(page.getByTestId("xv-summary-line")).toHaveText(
-    "Every source lined up against every other. 7 discrepancies found for this borrower, ranked by credit impact, each with its evidence attached and a decision required from you.",
-  );
-  // Under the summary: the decisions made, then the run the board shows.
-  await expect(page.getByTestId("xv-meta-line")).toHaveText(
-    "1 of 7 adjudicated · Checked 09 Oct 2026, 14:00 · 18 checks across 9 documents",
-  );
-  // With something to decide, the Review queue; the way on is the step's Next bar.
-  await expect(page.getByTestId("xv-exception-queue")).toHaveText("Review queue");
-  await expect(page.getByTestId("xv-exception-queue")).toHaveAttribute("href", "/review");
+  // Seven discrepancies, one decided: six still need a decision.
+  await expect(page.getByTestId("xv-summary-line")).toHaveText("6 discrepancies need a decision.");
+  // No run line: its id, its time and how many checks ran are audit detail, not the header's.
+  await expect(page.getByTestId("xv-meta-line")).toHaveCount(0);
+  await expect(header).not.toContainText("checks across");
+  // No way off to the review queue: the case's discrepancies are decided here. The way on is the
+  // step's Next bar.
+  await expect(page.getByTestId("xv-exception-queue")).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "Review queue" })).toHaveCount(0);
   await expect(page.getByTestId("next-step-link")).toHaveAttribute("data-to", "policy");
 
   // No severity band and no board-wide lists: everything sits in its area.
   await expect(page.getByTestId("xv-band-serious")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Ranked discrepancies" })).toHaveCount(0);
-  await expect(page.getByTestId("xv-board").locator("details[data-testid='xv-facts']")).toHaveCount(
-    4,
-  );
-
-  await page.getByTestId("xv-exception-queue").click();
-  await expect(page).toHaveURL(/\/review$/);
+  // No facts panels either: each check carries its own figures, rows and pages.
+  await expect(page.getByTestId("xv-facts")).toHaveCount(0);
 });
 
 test("the overview has a card per area, in the engine's order, each saying where the area stands", async ({
@@ -143,17 +142,16 @@ test("the overview has a card per area, in the engine's order, each saying where
       purpose: "Whether PAN, GSTIN, CIN, name and directors agree across every document.",
       open: "2",
       severity: "2 serious",
-      decided: "0 of 2 decided",
-      others: "1 could not be checked · 4 passed · 1 not applicable",
+      others: "1 could not be checked",
       top: "Entity PAN differs between documents",
     },
     turnover: {
-      title: "Turnover",
-      purpose: "Whether audited, GST, banked and declared turnover agree within tolerance.",
+      title: "Financial consistency",
+      purpose:
+        "Whether audited statements, income tax returns, GST returns and bank credits agree on each year's turnover and profit.",
       open: "1",
       severity: "1 moderate",
-      decided: "1 of 2 decided",
-      others: "3 could not be checked · 0 passed",
+      others: "1 of 2 decided · 3 could not be checked",
       top: "GST and bank credits diverge over the months both cover",
     },
     accounts: {
@@ -162,8 +160,7 @@ test("the overview has a card per area, in the engine's order, each saying where
         "Whether every declared account has a statement, and every account on file was declared.",
       open: "1",
       severity: "1 moderate",
-      decided: "0 of 1 decided",
-      others: "0 could not be checked · 1 passed",
+      others: null,
       top: "Declared account without a statement",
     },
     obligations: {
@@ -171,8 +168,7 @@ test("the overview has a card per area, in the engine's order, each saying where
       purpose: "Whether declared facilities agree with sanction letters, the bureau and the bank.",
       open: "2",
       severity: "2 serious",
-      decided: "0 of 2 decided",
-      others: "0 could not be checked · 1 passed",
+      others: null,
       top: "Instalments to a lender that was not declared",
     },
   };
@@ -180,11 +176,14 @@ test("the overview has a card per area, in the engine's order, each saying where
     const c = areaCard(page, area);
     await expect(c).toHaveAttribute("data-status", "open");
     await expect(c).toContainText(want.title);
-    await expect(c).toContainText(want.purpose);
+    // The purpose is the section's, not repeated on the card.
+    await expect(c).not.toContainText(want.purpose);
     await expect(c.getByTestId("xv-area-open")).toHaveText(want.open);
     await expect(c.getByTestId("xv-area-severity")).toHaveText(want.severity);
-    await expect(c.getByTestId("xv-area-decided")).toHaveText(want.decided);
-    await expect(c.getByTestId("xv-area-others")).toHaveText(want.others);
+    // Decisions made and checks that could not run, only when there are any; never zero counts.
+    if (want.others) await expect(c.getByTestId("xv-area-others")).toHaveText(want.others);
+    else await expect(c.getByTestId("xv-area-others")).toHaveCount(0);
+    await expect(c).not.toContainText(/\b0 (could not|passed|of)/);
     await expect(c.getByTestId("xv-area-top")).toHaveText(want.top);
   }
   await expect(areaCard(page, "turnover")).toContainText("1 open discrepancy");
@@ -318,15 +317,15 @@ test("a key figure opens its finding: the card of a discrepancy, the row of any 
   page,
 }) => {
   await openBoard(page);
-  // A discrepancy's line scrolls to its card and opens it, as Adjudicate now does.
+  // A discrepancy's line scrolls to its card, open as every discrepancy's card is.
   const ob1 = card(page, "fnd-ob1");
-  await expect(ob1).toHaveAttribute("data-expanded", "false");
+  await expect(ob1).toHaveAttribute("data-expanded", "true");
   await expect(ob1).not.toBeInViewport();
   await keyFigures(page, "obligations").nth(2).click();
   await expect(ob1).toHaveAttribute("data-expanded", "true");
   await expect(ob1).toBeInViewport();
-  await expect(ob1.getByTestId("xv-card-toggle")).toBeFocused();
-  await expect(section(page, "obligations").getByTestId("xv-card-fnd-ob1")).toHaveCount(1);
+  await expect(toggle(ob1)).toBeFocused();
+  await expect(section(page, "obligations").locator(card(page, "fnd-ob1"))).toHaveCount(1);
 
   // A check that could not run: its row, focused.
   await page.getByTestId("xv-overview").scrollIntoViewIfNeeded();
@@ -364,14 +363,14 @@ test("a link to a finding opens the board at it: a discrepancy's card, or any ot
   api.documents.set(KESTREL, [...DOCUMENTS, ...XV_DOCUMENTS]);
   api.documentTypes = XV_DOCUMENT_TYPES;
   await signedIn(page, api);
-  // By its XV reference (the draft CAM's summary): its card open and focused, the board's top
-  // card left closed.
+  // By its XV reference (the draft CAM's summary): its card open and focused, the other
+  // discrepancies' cards open too.
   await page.goto(`${BOARD}?finding=XV-000021-02`);
   const ob1 = card(page, "fnd-ob1");
   await expect(ob1).toHaveAttribute("data-expanded", "true");
   await expect(ob1).toBeInViewport();
-  await expect(ob1.getByTestId("xv-card-toggle")).toBeFocused();
-  await expect(card(page, "fnd-id1")).toHaveAttribute("data-expanded", "false");
+  await expect(toggle(ob1)).toBeFocused();
+  await expect(card(page, "fnd-id1")).toHaveAttribute("data-expanded", "true");
 
   // By its finding id (the PD note), a passed check: the passed list opens at its row.
   await page.goto(`${BOARD}?finding=fnd-id2`);
@@ -392,7 +391,7 @@ test("a link to a finding opens the board at it: a discrepancy's card, or any ot
 test("the key figures follow the decisions, the open discrepancies' first", async ({ page }) => {
   await openBoard(page);
   await decide(page, "fnd-id1", "accept", "The bureau report is wrong; a correction is requested.");
-  await expect(card(page, "fnd-id1")).toHaveAttribute("data-adjudicated", "true");
+  await expect(card(page, "fnd-id1")).toContainText("Accepted");
   // The PAN, decided, now follows the CIN, still open.
   const identity = keyFigures(page, "identity");
   await expect(identity.getByTestId("xv-highlight-label")).toHaveText(["CIN", "PAN", "GSTIN"]);
@@ -437,35 +436,31 @@ test("the decided, could-not-be-checked and clear areas read as such", async ({ 
   );
   await openBoard(page, api);
 
+  // Nothing open: one line on where the area stands, no zero count.
   const accounts = areaCard(page, "accounts");
   await expect(accounts).toHaveAttribute("data-status", "decided");
-  await expect(accounts.getByTestId("xv-area-open")).toHaveText("0");
+  await expect(accounts.getByTestId("xv-area-open")).toHaveCount(0);
   await expect(accounts.getByTestId("xv-area-severity")).toHaveCount(0);
-  await expect(accounts.getByTestId("xv-area-decided")).toHaveText("1 of 1 decided");
-  await expect(accounts.getByTestId("xv-area-top")).toHaveText("Every discrepancy decided");
+  await expect(accounts.getByTestId("xv-area-standing")).toHaveText("Every discrepancy decided");
+  await expect(accounts.getByTestId("xv-area-top")).toHaveCount(0);
 
+  // Checks that could not run: never "all checks agree" on their own.
   const turnover = areaCard(page, "turnover");
   await expect(turnover).toHaveAttribute("data-status", "incomplete");
-  await expect(turnover.getByTestId("xv-area-decided")).toHaveCount(0);
-  await expect(turnover.getByTestId("xv-area-others")).toHaveText(
-    "3 could not be checked · 0 passed",
-  );
-  // Checks that could not run: never "no discrepancy" on their own.
-  await expect(turnover.getByTestId("xv-area-top")).toHaveText(
-    "Not fully checked: 3 of 3 checks could not run",
-  );
+  await expect(turnover.getByTestId("xv-area-standing")).toHaveText("3 could not be checked");
+  await expect(turnover.getByTestId("xv-area-others")).toHaveCount(0);
 
   const obligations = areaCard(page, "obligations");
   await expect(obligations).toHaveAttribute("data-status", "clear");
-  await expect(obligations.getByTestId("xv-area-top")).toHaveText("No discrepancy");
+  await expect(obligations.getByTestId("xv-area-standing")).toHaveText("All checks agree");
   await expect(areaCard(page, "identity")).toHaveAttribute("data-status", "open");
 
-  // A section without discrepancies says so quietly; the rest of it stays.
+  // A section without discrepancies adds no sentence to say so; the rest of it stays.
   for (const area of ["turnover", "obligations"]) {
-    await expect(section(page, area).getByTestId("xv-area-none")).toHaveText(
-      "No discrepancy in this area.",
-    );
-    await expect(section(page, area).locator("[data-rank]")).toHaveCount(0);
+    await expect(section(page, area).getByTestId("xv-area-none")).toHaveCount(0);
+    await expect(
+      section(page, area).locator('[data-testid="xv-compare-row"][data-outcome="fail"]'),
+    ).toHaveCount(0);
   }
   await expect(section(page, "turnover").getByTestId("xv-incomplete-row")).toHaveCount(3);
   await expect(section(page, "accounts").getByTestId("xv-area-none")).toHaveCount(0);
@@ -520,13 +515,76 @@ test("a name's line by line marks the part that differs", async ({ page }) => {
   api.boards.set(KESTREL, board);
   await openBoard(page, api);
   const lines = (await expand(page, "fnd-id9")).getByTestId("xv-line-by-line");
-  await lines.locator("summary").click();
   const table = lines.getByTestId("xv-detail-table");
   await expect(table.locator('[data-flagged-cell="true"]')).toHaveText(["Missing"]);
   await expect(table.locator('[data-flagged-cell="true"]')).toHaveClass(/text-critical-text/);
   const none = table.locator("tbody tr").nth(2).locator("td").nth(4);
   await expect(none).toHaveText("—");
   await expect(none).not.toHaveClass(/text-critical-text/);
+});
+
+test("a member table opens the page behind each name and each tick or dash", async ({ page }) => {
+  // VF-09: a director named by one list and not the other. The name opens every page naming
+  // them; the tick opens where that list names them; the dash opens the other list's page, with
+  // nobody's line boxed, so the reader sees the name is not on it.
+  const api = new MockApi();
+  api.xvRules = [...XV_RULES.slice(0, 8), ["VF-09", "identity"], ...XV_RULES.slice(8)];
+  const board = kestrelBoard();
+  const kyc = {
+    document_id: "doc-bank",
+    page: 6,
+    bbox: [0.1, 0.3, 0.6, 0.32] as [number, number, number, number],
+  };
+  const list = { document_id: "doc-bs", page: 3 };
+  board.items.push(
+    xvItem(
+      xvFinding({
+        id: "fnd-vf9",
+        rule_id: "VF-09",
+        title: "Directors and promoters",
+        area: "identity",
+        outcome: "fail",
+        severity: "serious",
+        blocking: false,
+        ref: "XV-000021-09",
+        explanation: "Directors and promoters: 1 member with discrepancies.",
+        detail: {
+          columns: ["DIN", "Director KYC", "Memorandum and articles of association", "Status"],
+          rows: [
+            {
+              label: "Kiran Kumar Veluri",
+              cells: ["08350172", "✓", "—", "missing from a list"],
+              flagged: true,
+              flagged_cells: [2],
+              evidence: [kyc],
+              cell_evidence: [[kyc], [kyc], [list], []],
+            },
+          ],
+        },
+      }),
+      { review_item_id: "r-vf9" },
+    ),
+  );
+  api.boards.set(KESTREL, board);
+  await openBoard(page, api);
+  const table = (await expand(page, "fnd-vf9")).getByTestId("xv-detail-table");
+  const viewer = page.getByTestId("evidence-viewer");
+  // Three cells with a page; the status has none.
+  await expect(table.getByTestId("xv-detail-cell")).toHaveText(["08350172", "✓", "—"]);
+  await table.getByTestId("xv-detail-label").click();
+  await expect(viewer.getByTestId("viewer-page")).toContainText("Page 6");
+  await expect(viewer.getByTestId("viewer-bbox")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await table.getByTestId("xv-detail-cell").nth(1).click();
+  await expect(viewer.getByTestId("viewer-page")).toContainText("Page 6");
+  await page.keyboard.press("Escape");
+  const dash = table.getByTestId("xv-detail-cell").nth(2);
+  await expect(dash).toHaveAccessibleName(
+    "Open Memorandum and articles of association: it does not name Kiran Kumar Veluri",
+  );
+  await dash.click();
+  await expect(viewer.getByTestId("viewer-page")).toContainText("Page 3");
+  await expect(viewer.getByTestId("viewer-bbox")).toHaveCount(0);
 });
 
 test("the cards and sections follow the areas the engine sends", async ({ page }) => {
@@ -584,47 +642,48 @@ test("the cards and sections follow the areas the engine sends", async ({ page }
     "xv-area-accounts",
     "xv-area-obligations",
   ]);
-  await expect(section(page, "authority").getByTestId("xv-rank")).toHaveText(["1"]);
-  // No facts panel serves that area on this screen.
-  await expect(section(page, "authority").getByTestId("xv-facts")).toHaveCount(0);
-  // The greatest blocking gap in rupees now heads the banner.
-  await expect(page.getByTestId("xv-banner")).toContainText("XV-000021-08");
-  await expect(page.getByTestId("xv-adjudicate-now")).toHaveAttribute("data-target", "fnd-br1");
-  // The card open by default is still the first on the board, not the banner's.
+  // No figures to set side by side: a card of its own in its section.
+  await expect(section(page, "authority").getByTestId("xv-card-fnd-br1")).toHaveCount(1);
+  // The greatest blocking gap in rupees now heads the banner, named, not by its reference.
+  await expect(page.getByTestId("xv-banner")).toContainText(
+    "Board resolution does not cover the amount requested",
+  );
+  await expect(page.getByTestId("xv-banner")).not.toContainText("XV-000021-08");
+  await expect(page.getByTestId("xv-review-now")).toHaveAttribute("data-target", "fnd-br1");
+  // Every discrepancy's card is open by default, the banner's among them.
   await expect(card(page, "fnd-id1")).toHaveAttribute("data-expanded", "true");
-  await expect(card(page, "fnd-br1")).toHaveAttribute("data-expanded", "false");
+  await expect(card(page, "fnd-br1")).toHaveAttribute("data-expanded", "true");
 });
 
-test("the banner points at the engine's first blocking discrepancy, and Adjudicate now opens it", async ({
+test("the banner names the engine's first blocking discrepancy, and Review opens it", async ({
   page,
 }) => {
   await openBoard(page);
   const banner = page.getByTestId("xv-banner");
-  await expect(banner).toContainText("Submission blocked — 2 serious discrepancies unadjudicated");
-  // The engine's first_blocking: its reference, explanation and policy.
-  await expect(banner).toContainText("XV-000021-03");
-  await expect(banner).toContainText(
-    "The entity PAN differs between documents: AAACK1234K (Company PAN, GSTR-3B (PAN within the GSTIN), Income tax return, Declaration of existing facilities, Sourcing message) · AAACK1243K (Commercial bureau report).",
+  await expect(banner).toHaveText(
+    /Submission blocked: 2 serious discrepancies need a decision\s*Entity PAN differs between documents\s*Review/,
   );
-  await expect(banner).toContainText("Credit policy 3.2: identity of the borrower");
-  const now = page.getByTestId("xv-adjudicate-now");
+  // The engine's first_blocking, by what it is: no reference, explanation or policy here.
+  await expect(banner).not.toContainText("XV-000021-03");
+  await expect(banner).not.toContainText("Credit policy");
+  const now = page.getByTestId("xv-review-now");
   await expect(now).toHaveAttribute("data-target", "fnd-id1");
 
   const id1 = card(page, "fnd-id1");
-  // It is the first card, so it opens by default: close it and move away, then let the banner bring it back.
+  // Every discrepancy opens by default: close it and move away, then let the banner bring it back.
   await expect(id1).toHaveAttribute("data-expanded", "true");
-  await id1.getByTestId("xv-card-toggle").click();
+  await toggle(id1).click();
   await expect(id1).toHaveAttribute("data-expanded", "false");
-  // Another area's tab hides it; Adjudicate now switches back to its area.
+  // Another area's card hides it; Review switches back to its area.
   await showArea(page, "obligations");
   await expect(id1).not.toBeInViewport();
   await now.click();
   await expect(id1).toHaveAttribute("data-expanded", "true");
   await expect(id1).toBeInViewport();
-  await expect(id1.getByTestId("xv-card-toggle")).toBeFocused();
-  await expect(id1.getByTestId("xv-adjudication")).toBeVisible();
-  // The card it opened sits in its area.
-  await expect(section(page, "identity").getByTestId("xv-card-fnd-id1")).toHaveCount(1);
+  await expect(toggle(id1)).toBeFocused();
+  await expect(detail(page, "fnd-id1").getByTestId("xv-adjudication")).toBeVisible();
+  // The row it opened sits in its area.
+  await expect(section(page, "identity").locator(card(page, "fnd-id1"))).toHaveCount(1);
 });
 
 test("the banner says blocking when an open blocking discrepancy is not serious", async ({
@@ -646,132 +705,341 @@ test("the banner says blocking when an open blocking discrepancy is not serious"
   );
   await openBoard(page, api);
   const banner = page.getByTestId("xv-banner");
-  await expect(banner).toContainText("Submission blocked — 1 blocking discrepancy unadjudicated");
-  await expect(banner).toContainText("XV-000021-06");
-  await expect(page.getByTestId("xv-adjudicate-now")).toHaveAttribute("data-target", "fnd-ba1");
+  await expect(banner).toContainText("Submission blocked: 1 blocking discrepancy needs a decision");
+  await expect(banner).toContainText("Declared account without a statement");
+  await expect(page.getByTestId("xv-review-now")).toHaveAttribute("data-target", "fnd-ba1");
   await expect(card(page, "fnd-ba1")).toContainText("Blocks submission");
   await expect(card(page, "fnd-id1")).not.toContainText("Blocks submission");
   await expect(areaCard(page, "accounts").getByTestId("xv-area-blocking")).toBeVisible();
   await expect(areaCard(page, "identity").getByTestId("xv-area-blocking")).toHaveCount(0);
   await expect(areaCard(page, "identity")).toHaveAttribute("data-status", "decided");
-  // Three different cards: the banner's (BA-01), the first rendered (ID-01, decided), and the one
-  // open by default, the top of the first area with an open discrepancy (TO-05).
-  await expect(card(page, "fnd-to5")).toHaveAttribute("data-expanded", "true");
-  await expect(card(page, "fnd-ba1")).toHaveAttribute("data-expanded", "false");
-  await expect(card(page, "fnd-id1")).toHaveAttribute("data-expanded", "false");
-  expect(await testIds(page.locator("[data-testid^='xv-card-'][data-rank]").first())).toEqual([
-    "xv-card-fnd-id1",
-  ]);
+  // Every discrepancy opens by default, decided or not: the banner's (BA-01), the first on the
+  // board (ID-01, decided) and the turnover one (TO-05).
+  for (const id of ["fnd-to5", "fnd-ba1", "fnd-id1"])
+    await expect(card(page, id)).toHaveAttribute("data-expanded", "true");
+  await expect(
+    page.locator('[data-testid="xv-compare-row"][data-outcome="fail"]').first(),
+  ).toHaveAttribute("data-finding", "fnd-id1");
 });
 
-test("each section ranks its discrepancies within the area, the top one on the board open", async ({
+test("each section lists its discrepancies in the engine's order, every one open", async ({
   page,
 }) => {
   await openBoard(page);
   const sections = page.locator("section[data-testid^='xv-area-']");
   expect(await testIds(sections)).toEqual(AREAS.map((a) => `xv-area-${a}`));
 
-  const expected: Record<string, { heading: string; counts: string; ranked: string[] }> = {
-    identity: {
-      heading: "Identity consistency",
-      counts: "8 rules · 2 discrepancies · 1 could not be checked · 4 passed · 1 not applicable",
-      ranked: ["ID-01", "ID-05"],
-    },
-    turnover: {
-      heading: "Turnover",
-      counts: "5 rules · 2 discrepancies · 3 could not be checked",
-      ranked: ["TO-05", "TO-04"],
-    },
-    accounts: {
-      heading: "Bank accounts",
-      counts: "2 rules · 1 discrepancy · 1 passed",
-      ranked: ["BA-01"],
-    },
-    obligations: {
-      heading: "Existing obligations",
-      counts: "3 rules · 2 discrepancies · 1 passed",
-      ranked: ["OB-02", "OB-01"],
-    },
+  // Each section: its heading, and its discrepancies in the engine's order within the area, in
+  // the tables of the checks that found them. No counts line under the heading.
+  const expected: Record<string, { heading: string; ranked: string[] }> = {
+    identity: { heading: "Identity consistency", ranked: ["ID-01", "ID-05"] },
+    turnover: { heading: "Financial consistency", ranked: ["TO-05", "TO-04"] },
+    accounts: { heading: "Bank accounts", ranked: ["BA-01"] },
+    obligations: { heading: "Existing obligations", ranked: ["OB-02", "OB-01"] },
   };
   for (const [area, want] of Object.entries(expected)) {
     const s = section(page, area);
     await showArea(page, area);
     await expect(s.getByRole("heading", { level: 2 })).toHaveText(want.heading);
-    await expect(s.getByTestId("xv-area-counts")).toHaveText(want.counts);
-    // The engine's order within the area, each card numbered by its rank there. Turnover lists its
-    // discrepancies among the figures compared, the selected one's card beside them.
-    if (area === "turnover") {
-      const fails = s.locator('[data-testid="xv-figure-row"][data-outcome="fail"]');
-      expect(await rules(fails)).toEqual(want.ranked);
-      await expect(s.getByTestId("xv-figure-panel").getByTestId("xv-rank")).toHaveText("1");
-    } else {
-      expect(await rules(s.locator("[data-rank]"))).toEqual(want.ranked);
-      await expect(s.getByTestId("xv-rank")).toHaveText(want.ranked.map((_, i) => String(i + 1)));
-    }
+    await expect(s.getByTestId("xv-area-counts")).toHaveCount(0);
+    const fails = s.locator(
+      '[data-testid="xv-compare-row"][data-outcome="fail"], [data-testid="xv-compare-block"][data-outcome="fail"]',
+    );
+    expect(await rules(fails)).toEqual(want.ranked);
   }
   await expect(section(page, "identity")).toContainText(
     "Whether PAN, GSTIN, CIN, name and directors agree across every document.",
   );
 
-  // The first card on the board (the top of the first area with an open discrepancy) is open;
-  // every other is closed, the greatest on the board (OB-02, further down) included.
-  await expect(card(page, "fnd-id1")).toHaveAttribute("data-expanded", "true");
-  for (const id of ["fnd-ob2", "fnd-ob1", "fnd-id5", "fnd-ba1"])
-    await expect(card(page, id)).toHaveAttribute("data-expanded", "false");
-  // So is the discrepancy beside the turnover figures, the area's first; its second is not shown.
-  await expect(card(page, "fnd-to5")).toHaveAttribute("data-expanded", "true");
-  await expect(card(page, "fnd-to4")).toHaveCount(0);
+  // Every discrepancy is open, its evidence and decision under its row.
+  for (const id of ["fnd-id1", "fnd-id5", "fnd-to5", "fnd-to4", "fnd-ba1", "fnd-ob2", "fnd-ob1"])
+    await expect(card(page, id)).toHaveAttribute("data-expanded", "true");
 
-  // Collapsed: what it is, how serious, and whether it blocks or is decided.
+  // A row: what was checked, how serious, whether it blocks or is decided; what was found is in
+  // its detail. No reference or rule code anywhere on it.
   const id1 = card(page, "fnd-id1");
-  await expect(id1).toHaveAttribute("data-severity", "serious");
-  await expect(id1).toHaveAttribute("data-rank", "1");
-  await expect(id1).toContainText("Serious");
-  await expect(id1).toContainText("Blocks submission");
-  await expect(id1).toContainText("XV-000021-03 · ID-01");
-  await expect(id1).toContainText("Entity PAN differs between documents");
+  await expect(id1).toContainText("Entity PAN consistent across documents");
+  await expect(id1.getByTestId("xv-compare-result")).toContainText("Serious");
+  await expect(id1.getByTestId("xv-compare-result")).toContainText("Blocks submission");
+  await expect(id1).not.toContainText("XV-000021-03");
+  await expect(id1).not.toContainText("ID-01");
+  await expect(detail(page, "fnd-id1")).toContainText("Entity PAN differs between documents");
   await expect(card(page, "fnd-ob2")).not.toContainText("Blocks submission");
   await expect(card(page, "fnd-ob1")).toContainText("Escalated");
-  await expect(card(page, "fnd-to5")).toContainText("XV-000021-05 · TO-05 · Aug 2025 to Mar 2026");
-  await pick(page, "fnd-to4");
+  await expect(card(page, "fnd-to5")).toContainText("Aug 2025 to Mar 2026");
+  await expect(card(page, "fnd-to5")).not.toContainText("TO-05");
   const to4 = card(page, "fnd-to4");
-  await expect(card(page, "fnd-to5")).toHaveCount(0);
-  await expect(to4).toHaveAttribute("data-rank", "2");
-  await expect(to4).toHaveAttribute("data-adjudicated", "true");
-  await expect(to4).toContainText("Dismissed");
-  await expect(to4).toContainText("Mild");
+  await expect(to4.getByTestId("xv-compare-result")).toContainText("Dismissed");
+  await expect(to4.getByTestId("xv-compare-result")).toContainText("Mild");
 });
 
-test("a collapsed card with amounts shows its figures large, the differing one marked", async ({
+test("a check of amounts is a block a year, its sources side by side, a sum's months a click away", async ({
   page,
 }) => {
-  await openBoard(page);
-  // Turnover: the two figures the engine's key-figure line gives, then how far apart they are.
-  const to5 = card(page, "fnd-to5");
-  // It opens beside the turnover figures; closed, it shows its figures.
-  await showArea(page, "turnover");
-  await to5.getByTestId("xv-card-toggle").click();
-  await expect(to5).toHaveAttribute("data-expanded", "false");
-  const figures = to5.getByTestId("xv-card-figures");
-  const values = figures.getByTestId("xv-card-figure");
-  await expect(values).toHaveCount(2);
-  await expect(values.nth(0)).toHaveText(/INR 14\.80 cr\s*Differs\s*GST outward supplies/);
-  await expect(values.nth(0)).toHaveAttribute("data-differs", "true");
-  await expect(values.nth(1)).toHaveText(/INR 17\.19 cr\s*Bank credits/);
-  await expect(values.nth(1)).toHaveAttribute("data-differs", "false");
-  await expect(figures.getByTestId("xv-card-figures-note")).toHaveText(
-    "13.9% apart · tolerance 10%",
+  // As the engine now writes a turnover year: a block per source, with its provenance and what it
+  // covers; the GSTR-3B and bank figures each the sum of twelve months, every month with its page.
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const m = (i + 3) % 12;
+    return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m]} ${i < 9 ? 2025 : 2026}`;
+  });
+  const monthly = (base: number, doc: string) =>
+    months.map((m, i) => xvRow([m, base + i * 100_000], [{ document_id: doc, page: i + 1 }]));
+  const sum = (rows: ReturnType<typeof monthly>) =>
+    rows.reduce((t, r) => t + (r.cells[1] as number), 0);
+  const gstRows = monthly(14_000_000, "doc-gstr3b");
+  const bankRows = monthly(14_050_000, "doc-bank");
+  // A month of credits is added from every credit counted in it: April from two on one page and
+  // one on the next.
+  bankRows[0] = xvRow(
+    ["Apr 2025", 3, bankRows[0]!.cells[1] as number],
+    [
+      { document_id: "doc-bank", page: 3, bbox: [0.06, 0.2, 0.94, 0.21] },
+      { document_id: "doc-bank", page: 3, bbox: [0.06, 0.3, 0.94, 0.31] },
+      { document_id: "doc-bank", page: 4, bbox: [0.06, 0.4, 0.94, 0.41] },
+    ],
   );
-  // Open, the source columns carry the figures instead.
-  await showAreaOf(page, to5);
-  await to5.getByTestId("xv-card-toggle").click();
-  await expect(to5).toHaveAttribute("data-expanded", "true");
-  await expect(to5.getByTestId("xv-card-figures")).toHaveCount(0);
-  // A check without amounts shows none.
-  await expect(card(page, "fnd-ba1").getByTestId("xv-card-figures")).toHaveCount(0);
+  const gst = sum(gstRows);
+  const bank = sum(bankRows);
+  const vf5 = xvItem(
+    xvFinding({
+      id: "fnd-vf5",
+      rule_id: "VF-05",
+      title: "Turnover · 2025-26",
+      compares: "Turnover",
+      area: "turnover",
+      outcome: "pass",
+      severity: "serious",
+      blocking: true,
+      scope: "2025-26",
+      tolerance: "1%",
+      explanation: "Values are consistent.",
+      sides: [
+        xvSide("Audited financial statements", gst, [{ document_id: "doc-bs", page: 4 }]),
+        xvSide("GSTR-3B", gst, []),
+        xvSide("Bank statement", bank, []),
+      ],
+      columns: [
+        xvColumn("audited_financial_statements", "Audited financial statements", gst, {
+          unit: "inr",
+          coverage: "Year ended 31 Mar 2026",
+          evidence: [{ document_id: "doc-bs", page: 4 }],
+        }),
+        xvColumn("gstr_3b", "GSTR-3B", gst, {
+          unit: "inr",
+          provenance: ["independent"],
+          coverage: "12 monthly returns, Apr 2025 to Mar 2026",
+          // Every line the sum was added from, April first.
+          evidence: gstRows.flatMap((r) => r.evidence ?? []),
+          row_columns: ["Month", "Amount"],
+          rows: [...gstRows, xvRow(["Total 2025-26", gst], [], "total")],
+        }),
+        xvColumn("bank_statement", "Bank statement", bank, {
+          unit: "inr",
+          provenance: ["independent"],
+          coverage: "12 months, Apr 2025 to Mar 2026",
+          evidence: bankRows.flatMap((r) => r.evidence ?? []),
+          row_columns: ["Month", "Amount"],
+          rows: [...bankRows, xvRow(["Total 2025-26", bank], [], "total")],
+        }),
+      ],
+      gaps: [
+        {
+          label: "Gap between GSTR-3B and Bank statement",
+          amount: bank - gst,
+          pct: 0.4,
+          base: "Bank statement",
+          legs: "GSTR-3B against Bank statement",
+          breached: false,
+        },
+      ],
+      gap_tolerance: "1%",
+    }),
+  );
+  const api = new MockApi();
+  // The newer check among the configured rules, in the turnover area.
+  const rules = [...XV_RULES, ["VF-05", "turnover"]] as typeof XV_RULES;
+  api.xvRules = rules;
+  api.boards.set(
+    KESTREL,
+    xvView(
+      KESTREL,
+      [...kestrelBoard().items.filter((i) => i.finding.area !== "turnover"), vf5],
+      undefined,
+      rules,
+    ),
+  );
+  await openBoard(page, api);
+  await showArea(page, "turnover");
+
+  const block = card(page, "fnd-vf5");
+  await expect(block).toHaveAttribute("data-testid", "xv-compare-block");
+  await expect(block.getByTestId("xv-block-heading")).toHaveText(
+    "FY 2025-26 · latest completed year",
+  );
+  await expect(block.getByTestId("xv-compare-result")).toHaveText("Agrees");
+  // Three sources side by side: the same height on the page, left to right.
+  const columns = block.locator('[data-testid^="xv-column-"][data-differs]');
+  await expect(columns).toHaveCount(3);
+  const boxes = await columns.evaluateAll((els) =>
+    els.map((e) => {
+      const b = e.getBoundingClientRect();
+      return { x: Math.round(b.x), y: Math.round(b.y) };
+    }),
+  );
+  expect(new Set(boxes.map((b) => b.y)).size).toBe(1);
+  expect(boxes.map((b) => b.x)).toEqual([...boxes.map((b) => b.x)].sort((x, y) => x - y));
+  const gstBlock = block.getByTestId("xv-column-gstr_3b");
+  await expect(gstBlock).toContainText("GSTR-3B");
+  await expect(gstBlock).toContainText("Independent");
+  await expect(gstBlock).toContainText("12 monthly returns, Apr 2025 to Mar 2026");
+  await expect(block.getByTestId("xv-column-audited_financial_statements")).toContainText(
+    "Year ended 31 Mar 2026",
+  );
+  // The gap within its limit, on one line.
+  await expect(block.getByTestId("xv-gap-row")).toContainText("limit 1%");
+
+  // The months behind the sum, on request: each with its page, then the total the block shows.
+  await expect(block.getByTestId("xv-evidence-panel")).toHaveCount(0);
+  await expect(gstBlock.getByTestId("xv-open-evidence")).toHaveText("Rows (12)");
+  await gstBlock.getByTestId("xv-open-evidence").click();
+  const panel = block.getByTestId("xv-evidence-panel");
+  await expect(panel.locator('[data-kind="row"]')).toHaveCount(12);
+  await expect(panel.locator('[data-kind="row"]').first()).toContainText("Apr 2025");
+  await expect(panel.locator('[data-kind="row"]').last()).toContainText("Mar 2026");
+  await expect(panel.locator('[data-kind="total"]')).toContainText(
+    gst.toLocaleString("en-IN", { maximumFractionDigits: 2 }),
+  );
+  await panel.locator('[data-kind="row"]').nth(2).click();
+  await expect(page.getByTestId("evidence-viewer").getByTestId("viewer-page")).toContainText(
+    "Page 3",
+  );
+  await page.keyboard.press("Escape");
+  // A month added from several credits opens all of them, every line highlighted on its page.
+  await gstBlock.getByTestId("xv-open-evidence").click();
+  await block.getByTestId("xv-column-bank_statement").getByTestId("xv-open-evidence").click();
+  await panel.locator('[data-kind="row"]').first().click();
+  const viewer = page.getByTestId("evidence-viewer");
+  // Every credit highlighted on its page (two on page 3, one on page 4), the viewer stepping
+  // between the pages.
+  await expect(viewer.getByTestId("viewer-evidence-count")).toHaveText("Evidence 1 of 2");
+  await expect(viewer.getByTestId("viewer-page")).toContainText("Page 3");
+  await expect(viewer.getByTestId("viewer-bbox")).toHaveCount(3);
+  await viewer.getByTestId("viewer-evidence-next").click();
+  await expect(viewer.getByTestId("viewer-evidence-count")).toHaveText("Evidence 2 of 2");
+  await expect(viewer.getByTestId("viewer-page")).toContainText("Page 4");
+  await page.keyboard.press("Escape");
+
+  // A sum's page link opens every page it was added from, not the first line.
+  const gstTrace = gstBlock.getByTestId("xv-trace");
+  await expect(gstTrace).toHaveText("12 pages");
+  await gstTrace.click();
+  await expect(viewer.getByTestId("viewer-evidence-count")).toHaveText("Evidence 1 of 12");
+  await page.keyboard.press("Escape");
+  await expect(
+    block.getByTestId("xv-column-audited_financial_statements").getByTestId("xv-trace"),
+  ).toHaveText("Page 4");
+
+  // Side by side, each sum's pane steps through all its pages, every line on each highlighted.
+  await block.getByTestId("xv-compare").click();
+  const panes = page.getByTestId("evidence-compare").getByTestId("compare-pane");
+  await expect(panes).toHaveCount(3);
+  await expect(panes.nth(1).getByTestId("compare-page")).toHaveText("Evidence 1 of 12 · Page 1");
+  const bankPane = panes.nth(2);
+  await expect(bankPane.getByTestId("compare-page")).toContainText("Evidence 1 of");
+  await expect(bankPane.getByTestId("viewer-bbox")).toHaveCount(2);
+  await bankPane.getByTestId("compare-next").click();
+  await expect(bankPane.getByTestId("compare-page")).toContainText("Evidence 2 of");
+  await page.keyboard.press("Escape");
+
+  // On a phone the sources stack, one under another.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const stacked = await columns.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().y));
+  expect(stacked[1]!).toBeGreaterThan(stacked[0]!);
+  expect(stacked[2]!).toBeGreaterThan(stacked[1]!);
 });
 
-test("an open card lines up the sources, the gap on each leg and the tolerance", async ({
+test("a check of amounts is one card: the latest completed year first, its other periods below", async ({
+  page,
+}) => {
+  // The engine's three Turnover windows, oldest first: an earlier year, the latest completed
+  // year, and the year to date; the earlier year a discrepancy.
+  const period = (
+    id: string,
+    scope: string,
+    outcome: XvItem["finding"]["outcome"],
+    a: number | null,
+    b: number,
+  ) =>
+    xvItem(
+      xvFinding({
+        id,
+        rule_id: "VF-05",
+        title: `Turnover · ${scope}`,
+        compares: "Turnover",
+        area: "turnover",
+        outcome,
+        severity: "serious",
+        blocking: true,
+        scope,
+        explanation: outcome === "fail" ? "Turnover (2024-25) gap of 9.0% exceeds tolerance." : "",
+        sides: [
+          xvSide("Audited financial statements", a, [{ document_id: "doc-bs", page: 4 }]),
+          xvSide("GSTR-3B", b, [{ document_id: "doc-gstr3b", page: 1 }]),
+        ],
+      }),
+    );
+  const rules = [...XV_RULES, ["VF-05", "turnover"]] as typeof XV_RULES;
+  const api = new MockApi();
+  api.xvRules = rules;
+  api.boards.set(
+    KESTREL,
+    xvView(
+      KESTREL,
+      [
+        ...kestrelBoard().items.filter((i) => i.finding.area !== "turnover"),
+        period("t-2425", "2024-25", "fail", 200_000_000, 182_000_000),
+        period("t-2526", "2025-26", "pass", 174_340_000, 174_340_000),
+        period("t-ytd", "Apr–Nov 2026", "not_applicable", null, 100_160_000),
+      ],
+      undefined,
+      rules,
+    ),
+  );
+  await openBoard(page, api);
+  await showArea(page, "turnover");
+  const check = section(page, "turnover").locator(
+    '[data-testid="xv-compare-table"][data-rule="VF-05"]',
+  );
+  // The check's name and the sources it compares head the card; a discrepancy in another period
+  // is named there.
+  await expect(check.getByTestId("xv-check-title")).toHaveText("Turnover");
+  await expect(check).toContainText("Audited financial statements, GSTR-3B");
+  await expect(check).toContainText("Discrepancy in FY 2024-25");
+  // The latest completed year in full, first.
+  await expect(check.getByTestId("xv-block-heading")).toHaveText(
+    "FY 2025-26 · latest completed year",
+  );
+  await expect(check.getByTestId("xv-compare-block")).toHaveAttribute("data-finding", "t-2526");
+  // The other periods below: the year to date, then the earlier year.
+  const others = check.getByTestId("xv-other-periods").getByTestId("xv-compare-row");
+  expect(await others.evaluateAll((els) => els.map((e) => e.dataset["finding"]))).toEqual([
+    "t-ytd",
+    "t-2425",
+  ]);
+  await expect(others.nth(0)).toContainText("Apr–Nov 2026");
+  await expect(others.nth(1)).toContainText("FY 2024-25");
+  // The earlier year's discrepancy is open, its decision under it; the year to date opens on
+  // request to its sources as blocks.
+  await expect(others.nth(1)).toHaveAttribute("data-expanded", "true");
+  await expect(detail(page, "t-2425").getByTestId("xv-adjudication")).toBeVisible();
+  await expect(others.nth(0)).toHaveAttribute("data-expanded", "false");
+  await others.nth(0).getByTestId("xv-compare-toggle").click();
+  await expect(
+    detail(page, "t-ytd").locator('[data-testid^="xv-column-"][data-differs]'),
+  ).toHaveCount(1);
+});
+
+test("an open discrepancy lines up the sources, the gap on each leg and the limit", async ({
   page,
 }) => {
   await openBoard(page);
@@ -779,9 +1047,9 @@ test("an open card lines up the sources, the gap on each leg and the tolerance",
 
   // Obligations: an undeclared lender's annual outflow, no percentage tolerance.
   const ob2 = await expand(page, "fnd-ob2");
-  await expect(ob2.getByTestId("xv-rule-line")).toHaveText(
-    "Rule OB-02 — Instalments in bank statements go to declared lenders · owner not yet assigned",
-  );
+  // No rule line: what the rule compares sits, closed, under How this was checked.
+  await expect(ob2.getByTestId("xv-rule-line")).toHaveCount(0);
+  await expect(ob2).not.toContainText("owner");
   await expect(columns(ob2)).toHaveCount(2);
   const instalments = ob2.getByTestId("xv-column-instalments");
   await expect(instalments).toHaveAttribute("data-differs", "true");
@@ -802,9 +1070,6 @@ test("an open card lines up the sources, the gap on each leg and the tolerance",
 
   // Turnover: the gap as a share of the larger figure, and the bank's tolerance it breaches.
   const to5 = await expand(page, "fnd-to5");
-  await expect(to5.getByTestId("xv-rule-line")).toHaveText(
-    "Rule TO-05 — GST outward supplies against bank credits, months both cover, tolerance 10% · owner not yet assigned",
-  );
   await expect(to5.getByTestId("xv-column-gst").getByTestId("xv-column-value")).toHaveText(
     "INR 14.80 cr",
   );
@@ -814,17 +1079,19 @@ test("an open card lines up the sources, the gap on each leg and the tolerance",
   );
   await expect(to5.getByTestId("xv-gap-leg")).toContainText("Gap against GST outward supplies");
   await expect(to5.getByTestId("xv-gap-leg")).toContainText("INR 2.39 cr · 13.9% of bank credits");
-  await expect(to5.getByTestId("xv-tolerance-line")).toContainText("RBL tolerance");
-  await expect(to5.getByTestId("xv-tolerance-line")).toContainText(
-    "10% — breached on GST outward supplies against bank credits",
+  await expect(to5.getByTestId("xv-gap-row")).toHaveText(
+    "Gap against GST outward supplies: INR 2.39 cr · 13.9% of bank credits; limit 10%",
   );
 
   // Identity, more than four documents: a column per group that agrees, the characters that
   // differ from the value most sources give marked, the difference in words, the policy.
   const id1 = await expand(page, "fnd-id1");
-  await expect(id1.getByTestId("xv-rule-line")).toHaveText(
-    "Rule ID-01 — Entity PAN consistent across documents · owner not yet assigned · Credit policy 3.2: identity of the borrower",
+  // One quiet line over its sources: the reference it keeps (the draft memo quotes it) and the
+  // policy it rests on, beside the way to compare the pages. Nothing on how the rule is written.
+  await expect(id1.getByTestId("xv-reference")).toHaveText(
+    "Reference XV-000021-03 · Credit policy 3.2: identity of the borrower",
   );
+  await expect(id1.getByTestId("xv-how-checked")).toHaveCount(0);
   await expect(columns(id1)).toHaveCount(2);
   const group = id1.getByTestId("xv-column-group-0");
   await expect(group).toContainText(
@@ -856,21 +1123,14 @@ test("an open card lines up the sources, the gap on each leg and the tolerance",
     "Memorandum and articles of association gives U28999MH2015PTC123465; the other 3 sources give U28999MH2015PTC123456.",
   );
 
-  // The escalated card: its owner, and the legs breached against the facility tolerance. A lender
-  // not declared at all has no percentage: it stays in the gap row, and the tolerance line names
-  // only the legs measured against the tolerance.
+  // The legs breached against the facility limit, on one line; a lender not declared at all has
+  // no percentage and states its problem in its own words.
   const ob1 = await expand(page, "fnd-ob1");
-  await expect(ob1.getByTestId("xv-rule-line")).toHaveText(
-    "Rule OB-01 — Declared facilities reconcile with sanction letters and the bureau, tolerance 5% · owner Ananya Krishnan",
-  );
   const legs = ob1.getByTestId("xv-gap-leg");
   await expect(legs).toHaveCount(3);
   await expect(legs.nth(2)).toHaveAttribute("data-breached", "true");
-  await expect(legs.nth(2).locator("dt")).toHaveText("Lotuscrest Bank: not declared");
-  await expect(legs.nth(2).locator("dd")).toHaveText("INR 12.00 lakh");
-  await expect(ob1.getByTestId("xv-tolerance-line").locator("dd")).toHaveText(
-    "5% — breached on Tidewater Finance declared against sanction letter and Tidewater Finance declared against bureau",
-  );
+  await expect(legs.nth(2)).toContainText("Lotuscrest Bank: not declared: INR 12.00 lakh");
+  await expect(ob1.getByTestId("xv-tolerance-line")).toHaveText("; limit 5%");
 });
 
 test("a source's evidence lists the rows behind its figure, totals and exclusions apart", async ({
@@ -882,7 +1142,7 @@ test("a source's evidence lists the rows behind its figure, totals and exclusion
   await expect(to5.getByTestId("xv-evidence-panel")).toHaveCount(0);
   await bank.getByTestId("xv-open-evidence").click();
   await expect(bank).toHaveAttribute("data-active", "true");
-  await expect(bank.getByTestId("xv-open-evidence")).toHaveText("Hide the evidence");
+  await expect(bank.getByTestId("xv-open-evidence")).toHaveText("Hide rows");
   const panel = to5.getByTestId("xv-evidence-panel");
   await expect(panel).toHaveAttribute("data-column", "bank");
   await expect(panel.getByRole("columnheader")).toHaveText([
@@ -930,7 +1190,7 @@ test("a source's evidence lists the rows behind its figure, totals and exclusion
   await expect(panel).toHaveCount(0);
 });
 
-test("Trace to the source opens the page a figure was read from", async ({ page }) => {
+test("a source's page link opens the page its figure was read from", async ({ page }) => {
   const api = await openBoard(page);
   const ob2 = await expand(page, "fnd-ob2");
   await ob2.getByTestId("xv-column-instalments").getByTestId("xv-trace").click();
@@ -1062,7 +1322,7 @@ test("accepting, dismissing and escalating update the card, its area, the header
 }) => {
   const api = await openBoard(page);
   const banner = page.getByTestId("xv-banner");
-  const meta = page.getByTestId("xv-meta-line");
+  const summary = page.getByTestId("xv-summary-line");
   const identity = areaCard(page, "identity");
   const progress = () => api.called("GET", `/api/cases/${KESTREL}/progress`).length;
   const progressBefore = progress();
@@ -1076,21 +1336,22 @@ test("accepting, dismissing and escalating update the card, its area, the header
   await expect(recorded).toContainText("Accepted");
   await expect(recorded).toContainText("Ananya Krishnan · 09 Oct 2026, 15:15");
   await expect(recorded).toContainText(accepted);
-  await expect(id1).toHaveAttribute("data-adjudicated", "true");
-  await expect(id1).not.toContainText("Blocks submission");
-  await expect(id1.getByTestId("xv-rule-line")).toContainText("owner Ananya Krishnan");
+  await expect(card(page, "fnd-id1")).not.toContainText("Blocks submission");
+  await expect(card(page, "fnd-id1").getByTestId("xv-compare-result")).toContainText("Accepted");
   expect(api.called("POST", decisionPath("fnd-id1")).map((c) => c.body)).toEqual([
     { decision: "accept", comment: accepted },
   ]);
   await expect(identity.getByTestId("xv-area-open")).toHaveText("1");
   await expect(identity.getByTestId("xv-area-severity")).toHaveText("1 serious");
-  await expect(identity.getByTestId("xv-area-decided")).toHaveText("1 of 2 decided");
+  await expect(identity.getByTestId("xv-area-others")).toHaveText(
+    "1 of 2 decided · 1 could not be checked",
+  );
   await expect(identity.getByTestId("xv-area-top")).toHaveText("CIN differs between documents");
-  await expect(meta).toContainText("2 of 7 adjudicated");
+  await expect(summary).toHaveText("5 discrepancies need a decision.");
   // The banner moves on to the next blocking discrepancy.
-  await expect(banner).toContainText("Submission blocked — 1 serious discrepancy unadjudicated");
-  await expect(banner).toContainText("XV-000021-04");
-  await expect(page.getByTestId("xv-adjudicate-now")).toHaveAttribute("data-target", "fnd-id5");
+  await expect(banner).toContainText("Submission blocked: 1 serious discrepancy needs a decision");
+  await expect(banner).toContainText("CIN differs between documents");
+  await expect(page.getByTestId("xv-review-now")).toHaveAttribute("data-target", "fnd-id5");
   // The stage progress refreshes with it, without reloading the page.
   await expect.poll(progress).toBeGreaterThan(progressBefore);
 
@@ -1102,29 +1363,27 @@ test("accepting, dismissing and escalating update the card, its area, the header
     "Escalated to the Credit Manager by Ananya Krishnan · 09 Oct 2026, 15:15",
   );
   await expect(note).toContainText(escalated);
-  await expect(id5).toHaveAttribute("data-adjudicated", "false");
-  await expect(id5.getByTestId("xv-card-toggle")).toContainText("Escalated");
-  await expect(id5.getByTestId("xv-card-toggle")).toContainText("Blocks submission");
+  await expect(card(page, "fnd-id5")).toContainText("Escalated");
+  await expect(card(page, "fnd-id5")).toContainText("Blocks submission");
   await expect(id5.getByTestId("xv-waiting-manager")).toBeVisible();
   expect(api.called("POST", decisionPath("fnd-id5")).map((c) => c.body)).toEqual([
     { decision: "escalate", comment: escalated },
   ]);
   await expect(identity.getByTestId("xv-area-open")).toHaveText("1");
   await expect(identity.getByTestId("xv-area-blocking")).toBeVisible();
-  await expect(meta).toContainText("2 of 7 adjudicated");
-  await expect(banner).toContainText("1 serious discrepancy unadjudicated");
+  await expect(summary).toHaveText("5 discrepancies need a decision.");
+  await expect(banner).toContainText("1 serious discrepancy needs a decision");
 
   // Dismiss: the area's only discrepancy decided.
   const ba1 = await decide(page, "fnd-ba1", "dismiss", "Closed in March; the letter is on file.");
   await expect(ba1.getByTestId("xv-recorded-decision")).toHaveAttribute("data-decision", "dismiss");
-  await expect(ba1.getByTestId("xv-card-toggle")).toContainText("Dismissed");
+  await expect(card(page, "fnd-ba1")).toContainText("Dismissed");
   const accounts = areaCard(page, "accounts");
   await expect(accounts).toHaveAttribute("data-status", "decided");
-  await expect(accounts.getByTestId("xv-area-open")).toHaveText("0");
-  await expect(accounts.getByTestId("xv-area-decided")).toHaveText("1 of 1 decided");
-  await expect(accounts.getByTestId("xv-area-top")).toHaveText("Every discrepancy decided");
+  await expect(accounts.getByTestId("xv-area-open")).toHaveCount(0);
+  await expect(accounts.getByTestId("xv-area-standing")).toHaveText("Every discrepancy decided");
   await expect(section(page, "accounts")).toHaveAttribute("data-status", "decided");
-  await expect(meta).toContainText("3 of 7 adjudicated");
+  await expect(summary).toHaveText("4 discrepancies need a decision.");
 });
 
 test("deciding every blocking discrepancy clears the banner; the Next bar leads on", async ({
@@ -1132,7 +1391,7 @@ test("deciding every blocking discrepancy clears the banner; the Next bar leads 
 }) => {
   await openBoard(page);
   await decide(page, "fnd-id1", "accept", "The bureau report is wrong; a correction is requested.");
-  await expect(card(page, "fnd-id1")).toHaveAttribute("data-adjudicated", "true");
+  await expect(card(page, "fnd-id1")).toContainText("Accepted");
   await expect(page.getByTestId("xv-banner")).toBeVisible();
   await decide(
     page,
@@ -1203,14 +1462,13 @@ test("the Credit Manager decides an escalated discrepancy on the board", async (
   await expect(recorded).toContainText("Meenal Kulkarni · 09 Oct 2026, 15:15");
   // The escalation stays on the record beside the decision.
   await expect(ob1.getByTestId("xv-escalation-note")).toContainText("Ananya Krishnan");
-  await expect(ob1.getByTestId("xv-rule-line")).toContainText("owner Meenal Kulkarni");
-  await expect(ob1.getByTestId("xv-card-toggle")).not.toContainText("Escalated");
+  await expect(card(page, "fnd-ob1")).not.toContainText("Escalated");
   expect(api.called("POST", decisionPath("fnd-ob1")).map((c) => c.body)).toEqual([
     { decision: "accept", comment },
   ]);
   const obligations = areaCard(page, "obligations");
   await expect(obligations.getByTestId("xv-area-severity")).toHaveText("1 serious");
-  await expect(obligations.getByTestId("xv-area-decided")).toHaveText("1 of 2 decided");
+  await expect(obligations.getByTestId("xv-area-others")).toHaveText("1 of 2 decided");
 
   // Decided, it leaves the open review queue: once the queue has loaded, its other items are
   // there and the escalated one is not.
@@ -1373,7 +1631,7 @@ test("a refusal says why on the card, and the board then shows what changed mean
   const items = api.boards.get(KESTREL)!.items;
   const meanwhile = (id: string) => items.find((i) => i.finding.id === id)!;
   const boardReads = () => api.called("GET", `/api/cases/${KESTREL}/cross-verification`).length;
-  const meta = page.getByTestId("xv-meta-line");
+  const summary = page.getByTestId("xv-summary-line");
 
   // Escalated by someone else since the board loaded: only the Credit Manager may decide it.
   meanwhile("fnd-ba1").escalation = xvDecision("escalate", "For the manager.", XV_DECIDED_AT);
@@ -1385,11 +1643,11 @@ test("a refusal says why on the card, and the board then shows what changed mean
   await expect.poll(boardReads).toBeGreaterThan(reads);
   // The board now shows the escalation, and the card waits for the Credit Manager.
   await expect(ba1.getByTestId("xv-escalation-note")).toContainText("For the manager.");
-  await expect(ba1.getByTestId("xv-card-toggle")).toContainText("Escalated");
+  await expect(card(page, "fnd-ba1")).toContainText("Escalated");
   await expect(ba1.getByTestId("xv-waiting-manager")).toBeVisible();
   await expect(ba1.getByTestId("xv-save-decision")).toBeDisabled();
   await expect(ba1.getByTestId("xv-recorded-decision")).toHaveCount(0);
-  await expect(meta).toContainText("1 of 7 adjudicated");
+  await expect(summary).toHaveText("6 discrepancies need a decision.");
   await expect(areaCard(page, "accounts").getByTestId("xv-area-open")).toHaveText("1");
 
   // Decided by someone else since the board loaded.
@@ -1410,13 +1668,13 @@ test("a refusal says why on the card, and the board then shows what changed mean
   await expect(recorded).toContainText("Exports under LUT explain it.");
   await expect(recorded).not.toContainText("GST leaves out the exports.");
   await expect(to5.getByTestId("xv-adjudication")).toHaveCount(0);
-  await expect(to5).toHaveAttribute("data-adjudicated", "true");
+  await expect(card(page, "fnd-to5")).toContainText("Accepted");
   expect(api.called("POST", decisionPath("fnd-to5"))).toHaveLength(1);
   // The header and the area count it, as the engine does.
-  await expect(meta).toContainText("2 of 7 adjudicated");
+  await expect(summary).toHaveText("5 discrepancies need a decision.");
   const turnover = areaCard(page, "turnover");
   await expect(turnover).toHaveAttribute("data-status", "decided");
-  await expect(turnover.getByTestId("xv-area-decided")).toHaveText("2 of 2 decided");
+  await expect(turnover.getByTestId("xv-area-standing")).toHaveText("Every discrepancy decided");
 });
 
 test("a request refused because its check ran meanwhile: the board shows the check as it stands", async ({
@@ -1440,9 +1698,8 @@ test("a request refused because its check ran meanwhile: the board shows the che
   // Nothing went on the query list; the check now sits with the passed ones.
   await expect(row).toHaveCount(0);
   await expect(section(page, "identity").getByTestId("xv-incomplete")).toHaveCount(0);
-  await expect(areaCard(page, "identity").getByTestId("xv-area-others")).toHaveText(
-    "0 could not be checked · 5 passed · 1 not applicable",
-  );
+  // Nothing left that could not be checked, and no zero count to say so.
+  await expect(areaCard(page, "identity").getByTestId("xv-area-others")).toHaveCount(0);
   expect((api.queries.get(KESTREL) ?? []).some((q) => q.source_ref?.startsWith("ID-04"))).toBe(
     false,
   );
@@ -1582,10 +1839,10 @@ test("each area keeps its passed checks closed, with the checks that did not app
     "ID-07",
   ]);
   await expect(identity.locator('[data-testid="xv-passed-row"][data-rule="ID-02"]')).toHaveText(
-    "ID-02 · GSTIN consistent across documents · Consistent across 3 sources.",
+    "GSTIN consistent across documents · Consistent across 3 sources.",
   );
   await expect(identity.getByTestId("xv-not-applicable-row")).toHaveText([
-    "ID-08 · Directors in the memorandum are accounted for · No director is named in the memorandum.",
+    "Directors in the memorandum are accounted for · No director is named in the memorandum.",
   ]);
 
   // Hidden where nothing passed and everything applied.
@@ -1596,52 +1853,26 @@ test("each area keeps its passed checks closed, with the checks that did not app
   await expect(obligations.locator("summary")).toHaveText("Passed (1)");
   await obligations.locator("summary").click();
   await expect(obligations.getByTestId("xv-passed-row")).toHaveText([
-    "OB-03 · Borrowings in the books are serviced in the bank · FY 2025-26 · The borrowings in the books are serviced in the bank statements.",
+    "Borrowings in the books are serviced in the bank · FY 2025-26 · The borrowings in the books are serviced in the bank statements.",
   ]);
   await expect(section(page, "accounts").getByTestId("xv-passed").locator("summary")).toHaveText(
     "Passed (1)",
   );
 });
 
-test("each area's facts stay closed, load when opened, and show what that area compared", async ({
+test("no area repeats its checks in a facts panel, and the board reads no facts", async ({
   page,
 }) => {
   const api = await openBoard(page);
-  const facts = (area: string) => section(page, area).getByTestId("xv-facts");
-  for (const area of AREAS) await expect(facts(area)).not.toHaveAttribute("open", "");
+  for (const area of AREAS) {
+    await showArea(page, area);
+    await expect(section(page, area).getByTestId("xv-facts")).toHaveCount(0);
+  }
+  // The credits left out of the bank figure are with it, under its rows.
+  const to5 = await expand(page, "fnd-to5");
+  await to5.getByTestId("xv-column-bank").getByTestId("xv-open-evidence").click();
+  await expect(to5.getByTestId("xv-evidence-panel")).toContainText("Excluded from the count");
   expect(api.called("GET", `/api/cases/${KESTREL}/facts`)).toHaveLength(0);
-  const panels = (area: string) => facts(area).locator("[data-testid^='facts-']");
-
-  await showArea(page, "identity");
-  await facts("identity").locator("summary").click();
-  await expect(facts("identity").getByTestId("facts-identity")).toContainText("AAACK1243K");
-  await expect(facts("identity").getByTestId("facts-people")).toContainText("Leela Varghese");
-  expect(await testIds(panels("identity"))).toEqual(["facts-identity", "facts-people"]);
-  expect(api.called("GET", `/api/cases/${KESTREL}/facts`).length).toBeGreaterThan(0);
-
-  await showArea(page, "turnover");
-  await facts("turnover").locator("summary").click();
-  await expect(facts("turnover").getByTestId("facts-turnover")).toContainText("FY 2025-26");
-  expect(await testIds(panels("turnover"))).toEqual(["facts-turnover"]);
-
-  await showArea(page, "accounts");
-  await facts("accounts").locator("summary").click();
-  await expect(facts("accounts").getByTestId("facts-accounts")).toContainText(
-    "Lotuscrest Bank ·1234",
-  );
-  await expect(facts("accounts").getByTestId("facts-credits")).toContainText("Loan disbursal");
-  expect(await testIds(panels("accounts"))).toEqual(["facts-accounts", "facts-credits"]);
-
-  await showArea(page, "obligations");
-  await facts("obligations").locator("summary").click();
-  const obligations = facts("obligations").getByTestId("facts-obligations");
-  await expect(obligations).toContainText("ASHWOOD FINSERV");
-  await expect(obligations).toContainText("Tidewater Finance");
-  expect(await testIds(panels("obligations"))).toEqual(["facts-obligations"]);
-
-  // The board resolution and income tax are not compared on this screen.
-  await expect(page.getByTestId("facts-authority")).toHaveCount(0);
-  await expect(page.getByTestId("facts-tax")).toHaveCount(0);
 });
 
 test("a board without discrepancies says so and leaves the draft open", async ({ page }) => {
@@ -1653,11 +1884,7 @@ test("a board without discrepancies says so and leaves the draft open", async ({
   await openBoard(page, api);
   // No discrepancy, but the checks that could not run are said, not hidden.
   await expect(page.getByTestId("xv-summary-line")).toHaveText(
-    "No discrepancy found, but 4 check(s) could not run: see what would complete them below.",
-  );
-  // Nothing to adjudicate: the meta line gives the run alone.
-  await expect(page.getByTestId("xv-meta-line")).toHaveText(
-    "Checked 09 Oct 2026, 14:00 · 18 checks across 9 documents",
+    "No discrepancies found; 4 check(s) could not run.",
   );
   await expect(page.getByTestId("xv-banner")).toHaveCount(0);
   const statuses = {
@@ -1668,34 +1895,20 @@ test("a board without discrepancies says so and leaves the draft open", async ({
   };
   for (const [area, status] of Object.entries(statuses)) {
     await expect(areaCard(page, area)).toHaveAttribute("data-status", status);
-    await expect(areaCard(page, area).getByTestId("xv-area-open")).toHaveText("0");
-    // An area with a check that could not run is "not fully checked", never "no discrepancy".
-    await expect(areaCard(page, area).getByTestId("xv-area-top")).toHaveText(
-      status === "incomplete"
-        ? /^Not fully checked: \d+ of \d+ checks could not run$/
-        : "No discrepancy",
+    await expect(areaCard(page, area).getByTestId("xv-area-open")).toHaveCount(0);
+    // An area with a check that could not run says how many, never "all checks agree".
+    await expect(areaCard(page, area).getByTestId("xv-area-standing")).toHaveText(
+      status === "incomplete" ? /^\d+ could not be checked$/ : "All checks agree",
     );
-    await showArea(page, area);
-    await expect(section(page, area).getByTestId("xv-area-none")).toBeVisible();
   }
-  await expect(page.locator("[data-expanded]")).toHaveCount(0);
+  await expect(page.locator('[data-expanded="true"]')).toHaveCount(0);
   await expect(page.getByTestId("next-step-link")).toHaveAttribute("data-to", "policy");
-});
-
-test("without a run on record the meta line gives the decisions alone", async ({ page }) => {
-  const api = new MockApi();
-  const board = kestrelBoard();
-  api.boards.set(KESTREL, { ...board, run: null });
-  await openBoard(page, api);
-  await expect(page.getByTestId("xv-meta-line")).toHaveText("1 of 7 adjudicated");
 });
 
 test("before any check has run, the board says so", async ({ page }) => {
   await signedIn(page, new MockApi());
   await page.goto(`/appraisals/${SAFFRON}/cross-verification`);
-  await expect(page.getByTestId("xv-summary-line")).toHaveText(
-    "No checks have run yet for this borrower.",
-  );
+  await expect(page.getByTestId("xv-summary-line")).toHaveText("No checks have run yet.");
   await expect(page.getByTestId("xv-board")).toContainText("No checks yet");
   await expect(page.getByTestId("xv-meta-line")).toHaveCount(0);
   await expect(page.getByTestId("xv-banner")).toHaveCount(0);
@@ -1724,19 +1937,13 @@ async function openEverything(page: Page) {
     await showArea(page, area);
     const s = section(page, area);
     for (const lines of await s.getByTestId("xv-line-by-line").all()) {
-      await lines.locator("summary").click();
+      if ((await lines.getAttribute("open")) === null) await lines.locator("summary").click();
       await expect(lines.getByTestId("xv-detail-table")).toBeVisible();
     }
     for (const passed of await s.getByTestId("xv-passed").all())
       await passed.locator("summary").click();
-    for (const facts of await s.getByTestId("xv-facts").all())
-      await facts.locator("summary").click();
     expect(await scrollsSideways(page), `the ${area} section scrolls sideways`).toBe(false);
   }
-  await showArea(page, "accounts");
-  await expect(page.getByTestId("facts-credits")).toBeVisible();
-  await showArea(page, "identity");
-  await expect(page.getByTestId("facts-people")).toBeVisible();
 }
 
 type CardLayout = {
@@ -1852,7 +2059,7 @@ test.describe("at phone width", () => {
     await openEverything(page);
     expect(await scrollsSideways(page)).toBe(false);
     // The sources stack: the second column sits below the first.
-    const ob2 = card(page, "fnd-ob2");
+    const ob2 = detail(page, "fnd-ob2");
     await showArea(page, "obligations");
     const first = await ob2.getByTestId("xv-column-instalments").boundingBox();
     const second = await ob2.getByTestId("xv-column-declaration").boundingBox();
@@ -1860,11 +2067,11 @@ test.describe("at phone width", () => {
   });
 });
 
-test("the turnover section opens with every compared pair of figures, coloured by the engine's outcome", async ({
+test("each turnover check of amounts is blocks a period, built from its values when the engine gave no blocks", async ({
   page,
 }) => {
-  // One turnover check of each outcome; the screen colours what the engine decided and
-  // measures nothing itself.
+  // One turnover check of each outcome; the screen shows what the engine decided and measures
+  // nothing itself.
   const turnover = (
     id: string,
     rule_id: string,
@@ -1904,108 +2111,83 @@ test("the turnover section opens with every compared pair of figures, coloured b
     ]),
   );
   await openBoard(page, api);
-
-  const figures = section(page, "turnover").getByTestId("xv-figures");
   await showArea(page, "turnover");
-  await expect(figures).toBeVisible();
-  const rows = figures.getByTestId("xv-figure-row");
-  // Every check that compared two figures, discrepancy or not, in the engine's order; one that
-  // did not apply is left out.
-  expect(await rules(rows)).toEqual(["TO-01", "TO-03", "TO-02", "TO-05"]);
-  expect(await outcomes(rows)).toEqual(["fail", "incomplete", "pass", "pass"]);
+  const area = section(page, "turnover");
+  // A table or blocks per check that stated a figure, in the engine's order; one with nothing
+  // stated (the check that did not apply) is left out.
+  expect(await rules(area.getByTestId("xv-compare-table"))).toEqual([
+    "TO-01",
+    "TO-03",
+    "TO-02",
+    "TO-05",
+  ]);
+  // Amounts are blocks, built from the values the check recorded; text (two year labels) a table.
+  const blocks = area.getByTestId("xv-compare-block");
+  expect(await rules(blocks)).toEqual(["TO-01", "TO-03", "TO-02"]);
+  expect(await outcomes(blocks)).toEqual(["fail", "incomplete", "pass"]);
+  const block = (rule: string) =>
+    area.locator(`[data-testid="xv-compare-block"][data-rule="${rule}"]`);
+  await expect(block("TO-01").getByTestId("xv-column-value")).toHaveText([
+    "INR 11.80 cr",
+    "INR 6.86 cr",
+  ]);
+  await expect(block("TO-01").getByTestId("xv-compare-result")).toContainText("Differs");
+  await expect(block("TO-02").getByTestId("xv-compare-result")).toHaveText("Agrees");
+  await expect(block("TO-03").getByTestId("xv-compare-result")).toHaveText("Not compared");
+  await expect(
+    area
+      .locator('[data-testid="xv-compare-row"][data-rule="TO-05"]')
+      .getByTestId("xv-compare-result"),
+  ).toHaveText("Agrees");
 
-  const row = (rule: string) => figures.locator(`[data-rule="${rule}"]`);
-  await expect(row("TO-01")).toContainText("Outside tolerance");
-  await expect(row("TO-01").getByTestId("xv-figure-value").first()).toHaveText("INR 11.80 cr");
-  await expect(row("TO-01").getByTestId("xv-figure-value").first()).toHaveClass(
-    /text-critical-text/,
-  );
-  await expect(row("TO-02")).toContainText("Within tolerance");
-  await expect(row("TO-02").getByTestId("xv-figure-value").nth(1)).toHaveClass(/text-positive/);
-  await expect(row("TO-03")).toContainText("Not compared");
-  // A rule with no tolerance compares exactly.
-  await expect(row("TO-05")).toContainText("Agrees");
-
-  // The first discrepancy is selected, its card beside the list.
-  const panel = section(page, "turnover").getByTestId("xv-figure-panel");
-  await expect(row("TO-01")).toHaveAttribute("data-selected", "true");
-  await expect(panel.getByTestId("xv-card-t-fail")).toHaveAttribute("data-expanded", "true");
-  // Selecting another comparison shows it there: a check that is not a discrepancy, read-only,
-  // with why it could not be compared and its sources.
-  await row("TO-03").getByTestId("xv-figure-select").click();
-  await expect(row("TO-03")).toHaveAttribute("data-selected", "true");
-  const check = panel.getByTestId("xv-check-panel");
-  await expect(check).toHaveAttribute("data-outcome", "incomplete");
-  await expect(check).toContainText("GST outward supplies cover 7 of 12 months.");
-  await expect(check.getByTestId("xv-adjudication")).toHaveCount(0);
-  await expect(panel.getByTestId("xv-card-t-fail")).toHaveCount(0);
-
-  // The other areas do not carry the table.
-  await expect(section(page, "identity").getByTestId("xv-figures")).toHaveCount(0);
+  // The discrepancy's decision is in its block; a check that could not be compared says why, with
+  // nothing to decide.
+  await expect(block("TO-01").getByTestId("xv-adjudication")).toBeVisible();
+  await expect(block("TO-03")).toContainText("GST outward supplies cover 7 of 12 months.");
+  await expect(block("TO-03").getByTestId("xv-adjudication")).toHaveCount(0);
 });
 
-test("the areas' sections sit behind tabs: one area at a time, a card choosing its tab", async ({
+test("one area at a time: its card selects it, and a key figure switches to its area", async ({
   page,
 }) => {
   await openBoard(page);
-  const tab = (area: string) => page.getByTestId(`xv-area-tab-${area}`);
-  // The tabs follow the areas, each with its open discrepancies; the top discrepancy's area first.
-  for (const area of AREAS) await expect(tab(area)).toBeVisible();
-  await expect(tab("identity")).toHaveAttribute("data-state", "active");
+  // No tab strip: the area cards choose the section; the top discrepancy's area first.
+  await expect(page.getByTestId("xv-area-tabs")).toHaveCount(0);
+  await expect(areaCard(page, "identity")).toHaveAttribute("data-active", "true");
   await expect(section(page, "identity")).toBeVisible();
   await expect(section(page, "turnover")).toBeHidden();
-  await expect(areaCard(page, "identity")).toHaveAttribute("data-active", "true");
-  // A card selects its area's tab and shows its section alone, the card marked.
   await areaCard(page, "turnover").getByTestId("xv-area-open-section").click();
-  await expect(tab("turnover")).toHaveAttribute("data-state", "active");
   await expect(section(page, "turnover")).toBeVisible();
   await expect(section(page, "identity")).toBeHidden();
   await expect(areaCard(page, "turnover")).toHaveAttribute("data-active", "true");
   await expect(areaCard(page, "identity")).toHaveAttribute("data-active", "false");
-  // The tab itself does the same.
-  await tab("obligations").click();
-  await expect(section(page, "obligations")).toBeVisible();
-  await expect(section(page, "turnover")).toBeHidden();
   // A key figure in another area switches to it before opening its finding.
   await keyFigures(page, "identity").first().click();
-  await expect(tab("identity")).toHaveAttribute("data-state", "active");
+  await expect(areaCard(page, "identity")).toHaveAttribute("data-active", "true");
+  await expect(section(page, "identity")).toBeVisible();
 });
 
-test("one eye opens every page a fact rests on, each named by its type and page", async ({
+test("nothing on the board names a rule, a run or an owner; a reference only on its own line", async ({
   page,
 }) => {
   await openBoard(page);
-  const facts = section(page, "identity").getByTestId("xv-facts");
-  await showArea(page, "identity");
-  await facts.locator("summary").click();
-  await expect(facts.getByTestId("facts-identity")).toBeVisible();
-  const eyes = facts.getByTestId("finding-evidence");
-  const counts = await eyes.evaluateAll((all) => all.map((e) => Number(e.dataset["count"])));
-  const at = counts.findIndex((n) => n > 1);
-  expect(at).toBeGreaterThanOrEqual(0);
-  const total = counts[at]!;
-  const eye = eyes.nth(at);
-  await expect(eye).toHaveAccessibleName(`Open the evidence (${total} pages)`);
-  await expect(eye).toHaveText(String(total));
-  await eye.click();
-
-  const viewer = page.getByTestId("evidence-viewer");
-  const select = viewer.getByTestId("viewer-evidence-select");
-  await expect(viewer.getByTestId("viewer-evidence-count")).toHaveText(`Evidence 1 of ${total}`);
-  // Each named by its type once the documents have loaded.
-  await expect
-    .poll(async () => (await select.locator("option").allTextContents()).join("|"))
-    .not.toMatch(/Not identified|Unclassified/);
-  const options = await select.locator("option").allTextContents();
-  expect(options).toHaveLength(total);
-  expect(options[0]).toMatch(/^1\. .+ · page \d+$/);
-  await expect(viewer.getByTestId("viewer-evidence-previous")).toBeDisabled();
-  // The type in the header follows the chosen evidence.
-  const second = options[1]!.replace(/^2\. /, "").replace(/ · page \d+$/, "");
-  await viewer.getByTestId("viewer-evidence-next").click();
-  await expect(viewer.getByTestId("viewer-evidence-count")).toHaveText(`Evidence 2 of ${total}`);
-  await expect(viewer.getByTestId("viewer-type")).toHaveText(second);
-  await select.selectOption("0");
-  await expect(viewer.getByTestId("viewer-evidence-count")).toHaveText(`Evidence 1 of ${total}`);
-  await expect(viewer.getByTestId("viewer-evidence-previous")).toBeDisabled();
+  for (const area of AREAS) {
+    await showArea(page, area);
+    // The visible text, leaving out closed disclosures and a discrepancy's reference line: the one
+    // place a reference is shown, because the draft memo quotes it.
+    const text = await page.getByTestId("xv-board").evaluate((board) => {
+      const clone = board.cloneNode(true) as HTMLElement;
+      clone
+        .querySelectorAll(
+          'details:not([open]) > :not(summary), [hidden], [data-testid="xv-reference"]',
+        )
+        .forEach((e) => e.remove());
+      return clone.innerText;
+    });
+    expect(text, `rule codes in ${area}`).not.toMatch(/\b[A-Z]{2,3}-\d{2}\b(?!-)/);
+    expect(text, `references in ${area}`).not.toMatch(/\bX[VR]-\d{6}/);
+    expect(text, `placeholders in ${area}`).not.toMatch(/not yet assigned/i);
+    expect(text, `ISO dates in ${area}`).not.toMatch(/\b\d{4}-\d{2}-\d{2}\b/);
+    expect(text, `the old verb in ${area}`).not.toMatch(/adjudicat/i);
+  }
 });

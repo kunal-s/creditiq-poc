@@ -4,11 +4,12 @@
     python3 .claude/skills/creditiq-ui-audit/scripts/ui_check.py [paths…] [--all] [--json]
 
 With no paths it checks the .tsx/.ts files under src/ that git sees as changed (staged, unstaged or
-new); --all checks every file under src/. Standard library only. Exit 1 when any error is found.
+new) and the terminology (terminology/*.yaml); --all checks every file under src/ and the terminology. Standard library only. Exit 1 when any error is found.
 
 Each finding has a rule id, a level (error / warn), the file and line, and the reason in a sentence.
 The rules are the house style of the `creditiq-ui` skill: tokens instead of raw colours, pale tints
-for areas and readable red for words, copy from the terminology, no page jumps, no excluded words.
+for areas and readable red for words, copy from the terminology, no page jumps, no excluded words,
+and no copy noise (internal ids, placeholders, ISO dates) in components or terminology values.
 They are heuristics: a warning is a question to look at, not a verdict.
 """
 
@@ -62,7 +63,37 @@ RULES: list[tuple[str, str, re.Pattern[str], str]] = [
     ("browser-record", "warn",
      re.compile(r"\b(?:localStorage|sessionStorage)\.setItem\("),
      "Browser storage: only for view preferences; a person's change is the engine's record."),
+    ("internal-id", "warn",
+     re.compile(r"(?:\{|\$\{)[\w.?!]*\b(?:rule_id|ruleId|check_id|checkId|finding_id|findingId|run_id|runId|"
+                r"config_version|configVersion)\}"),
+     "An internal id rendered as text: name the thing for the reader; keep ids for keys and data-* attributes "
+     "(copy.md, \"Every line earns its place\")."),
+    ("iso-date", "warn",
+     re.compile(r"\.slice\(0,\s*10\)|\.toISOString\(\)"),
+     "A date cut from an ISO string: show it as the bank writes it (01 Dec 2026) through formatDay/formatDate."),
 ]
+
+# Attributes where an id is the point (test hooks, React keys): removed before the internal-id check.
+ID_ATTR = re.compile(r"\b(?:data-[\w-]+|key)=\{[^}]*\}")
+FORMATTED = re.compile(r"\bformat(?:Day|Date)\(")
+
+# Terminology values (terminology/*.yaml): copy that names the system's internals or a gap.
+TERM_RULES: list[tuple[str, str, re.Pattern[str], str]] = [
+    ("internal-id", "warn",
+     # {id} alone is the appraisal or application number, a reference the bank uses; a run's id is not.
+     re.compile(r"\{(?:rule|ruleId|rule_id|run|runId|version|configVersion|owner|check_id|finding)\}"
+                r"|\brun \{id\}|\b[A-Z]{2,3}-\d{2}\b(?!-\d)"),
+     "A rule code, record or run id, version or owner in visible copy: name the thing, or move it to a "
+     "disclosure or the Audit Trail (copy.md, \"Every line earns its place\")."),
+    ("placeholder", "warn",
+     re.compile(r"\b(?:not yet (?:assigned|set|configured|available|known)|unassigned|TBD|to be (?:assigned|decided|confirmed))\b",
+                re.IGNORECASE),
+     "A placeholder for something not there: leave the field out, or say what the reader should do."),
+    ("iso-date", "warn",
+     re.compile(r"\b\d{4}-\d{2}-\d{2}\b"),
+     "An ISO date in copy: write dates as the bank does (01 Dec 2026)."),
+]
+TERM_VALUE = re.compile(r"^\s*[\w.-]+:\s*(.+)$")
 
 BUTTON = re.compile(r"<button\b(?![^>]*\btype=)", re.DOTALL)
 IMG = re.compile(r"<img\b(?![^>]*\balt=)", re.DOTALL)
@@ -99,11 +130,15 @@ def changed_files() -> list[Path]:
         name = row[3:].split(" -> ")[-1].strip().strip('"')
         if row[:2].strip() != "D" and name.startswith("src/") and name.endswith((".tsx", ".ts")):
             paths.append(ROOT / name)
-    return paths
+    return paths + term_files()
+
+
+def term_files() -> list[Path]:
+    return sorted((ROOT / "terminology").glob("*.yaml"))
 
 
 def all_files() -> list[Path]:
-    return sorted(p for p in (ROOT / "src").rglob("*") if p.suffix in (".ts", ".tsx"))
+    return sorted(p for p in (ROOT / "src").rglob("*") if p.suffix in (".ts", ".tsx")) + term_files()
 
 
 def skip(path: Path) -> bool:
@@ -116,7 +151,26 @@ def line_of(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
 
 
+def check_terms(path: Path) -> list[Finding]:
+    """Copy noise in a terminology file: each value is a line some screen shows."""
+    rel = path.relative_to(ROOT).as_posix() if path.is_absolute() else path.as_posix()
+    found: list[Finding] = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if line.lstrip().startswith("#"):
+            continue
+        m = TERM_VALUE.match(line)
+        if not m:
+            continue
+        value = m.group(1).split(" #", 1)[0]
+        for rule, level, pattern, why in TERM_RULES:
+            if pattern.search(value):
+                found.append(Finding(rule, level, rel, n, line.strip()[:140], why))
+    return found
+
+
 def check(path: Path) -> list[Finding]:
+    if path.suffix in (".yaml", ".yml"):
+        return check_terms(path)
     rel = path.relative_to(ROOT).as_posix() if path.is_absolute() else path.as_posix()
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
@@ -128,6 +182,13 @@ def check(path: Path) -> list[Finding]:
             if rule == "red-words" and any(f.rule == "strong-red-words" and f.line == n for f in found):
                 continue
             if rule in ("red-words", "solid-red-area") and GLYPH.search(line):
+                continue
+            # Ids and date strings in .ts files are logic (DOM ids, cache keys), not text on screen.
+            if rule in ("internal-id", "iso-date") and path.suffix != ".tsx":
+                continue
+            if rule == "internal-id" and not pattern.search(ID_ATTR.sub("", line)):
+                continue
+            if rule == "iso-date" and FORMATTED.search(line):
                 continue
             if pattern.search(line):
                 found.append(Finding(rule, level, rel, n, line.strip()[:140], why))
@@ -160,7 +221,7 @@ def main() -> int:
     ap.add_argument("--json", action="store_true", help="findings as JSON")
     a = ap.parse_args()
     files = [Path(p).resolve() for p in a.paths] if a.paths else (all_files() if a.all else changed_files())
-    files = [f for f in files if f.suffix in (".ts", ".tsx") and f.is_file() and not skip(f)]
+    files = [f for f in files if f.suffix in (".ts", ".tsx", ".yaml", ".yml") and f.is_file() and not skip(f)]
     findings = [f for path in files for f in check(path)]
     if a.json:
         print(json.dumps([asdict(f) for f in findings], indent=2, ensure_ascii=False))

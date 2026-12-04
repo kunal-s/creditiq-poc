@@ -3,29 +3,26 @@ import { ChevronDown, Columns2, Lock } from "lucide-react";
 import type { Finding, GapLeg, XvItem } from "@/api/types";
 import { Chip } from "@/components/common/Panel";
 import { Details } from "@/components/common/Details";
-import { useDocViewer } from "@/components/docviewer/DocViewer";
+import { evidenceRequest, useDocViewer } from "@/components/docviewer/DocViewer";
 import { t } from "@/config/terminology";
 import { formatInr } from "@/domain/cases";
 import {
   cardElementId,
   columnValue,
   comparedColumns,
-  comparesText,
   factValue,
   findingTitle,
-  joinList,
-  ownerName,
+  sourceColumns,
 } from "@/domain/crossVerification";
 import { cn } from "@/lib/utils";
 import { Adjudication } from "./Adjudication";
 import { EvidencePanel } from "./EvidencePanel";
 import { LineByLine } from "./LineByLine";
 import { SourceColumns } from "./SourceColumns";
-import { DECISION_TONE, SEVERITY_BAR, SEVERITY_TONE } from "./styles";
+import { DECISION_TONE, SEVERITY_TONE } from "./styles";
 
-/** One discrepancy, ranked. Collapsed: what it is and how serious. Expanded: the rule, the
- * sources side by side, the gap on each leg, the rows behind a source, the line-by-line
- * comparison and the decision. */
+/** A discrepancy with no figures to set in a comparison table (a set of people), in the area's
+ * order. Collapsed: what it is and how serious. Expanded: its evidence and the decision. */
 export function DiscrepancyCard({
   caseId,
   item,
@@ -38,21 +35,13 @@ export function DiscrepancyCard({
   onToggle: () => void;
 }) {
   const f = item.finding;
-  const [active, setActive] = useState<string | null>(null);
   const bodyId = useId();
   const blockingOpen = f.blocking && !item.adjudicated;
   const escalatedOpen = Boolean(item.escalation) && !item.adjudicated;
-  const column = (f.columns ?? []).find((c) => c.key === active);
-  const detail = f.detail && f.detail.rows.length > 0 ? f.detail : null;
   return (
     <section
       id={cardElementId(f.id)}
-      className={cn(
-        "scroll-mt-4 overflow-hidden rounded border bg-surface",
-        blockingOpen
-          ? "border-destructive/40 shadow-[0_0_0_1px_var(--critical-soft)]"
-          : "border-border",
-      )}
+      className="scroll-mt-4 overflow-hidden rounded border border-border bg-surface"
       data-testid={`xv-card-${f.id}`}
       data-expanded={expanded ? "true" : "false"}
       data-rule={f.rule_id}
@@ -61,7 +50,6 @@ export function DiscrepancyCard({
       data-adjudicated={item.adjudicated ? "true" : "false"}
     >
       <div className="flex items-stretch">
-        <div className={cn("w-1 shrink-0", SEVERITY_BAR[f.severity])} aria-hidden />
         <button
           type="button"
           onClick={onToggle}
@@ -70,20 +58,14 @@ export function DiscrepancyCard({
           className="flex min-w-0 flex-1 items-start gap-3 px-4 py-3 text-left hover:bg-surface-muted"
           data-testid="xv-card-toggle"
         >
-          <span
-            className="tabular mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded bg-surface-muted text-[11.5px] font-semibold text-muted-foreground"
-            data-testid="xv-rank"
-          >
-            {item.rank}
-          </span>
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
               <Chip tone={SEVERITY_TONE[f.severity]}>{t(`severity.${f.severity}`)}</Chip>
               {blockingOpen && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-destructive/30 bg-critical-soft px-1.5 py-0.5 text-[10.5px] font-medium text-critical-text">
+                <Chip tone="critical">
                   <Lock className="h-3 w-3" aria-hidden />{" "}
                   {t("crossVerification.card.blocksSubmission")}
-                </span>
+                </Chip>
               )}
               {item.decision && (
                 <Chip tone={DECISION_TONE[item.decision.decision]}>
@@ -93,9 +75,11 @@ export function DiscrepancyCard({
               {escalatedOpen && (
                 <Chip tone={DECISION_TONE.escalate}>{t("crossVerification.decided.escalate")}</Chip>
               )}
-              <span className="min-w-0 break-words font-mono text-[11px] text-muted-foreground">
-                {[f.ref, f.rule_id, f.scope].filter(Boolean).join(" · ")}
-              </span>
+              {f.scope && (
+                <span className="min-w-0 break-words text-[12px] text-muted-foreground">
+                  {f.scope}
+                </span>
+              )}
             </span>
             <span className="mt-1 block break-words text-[14px] font-semibold text-foreground">
               {findingTitle(f)}
@@ -119,38 +103,69 @@ export function DiscrepancyCard({
 
       {expanded && (
         <div id={bodyId} className="border-t border-border">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-2">
-            <RuleLine item={item} />
-            <ComparePages caseId={caseId} finding={f} />
-          </div>
-          <SourceColumns
-            caseId={caseId}
-            finding={f}
-            active={active}
-            onToggle={(key) => setActive(active === key ? null : key)}
-          />
-          <GapRow finding={f} />
-          {column && (
-            <EvidencePanel caseId={caseId} column={column} onClose={() => setActive(null)} />
-          )}
-          {detail && (
-            <div className="border-b border-border px-4 py-3">
-              <Details
-                title={t("crossVerification.lineByLine", { n: detail.rows.length })}
-                testId="xv-line-by-line"
-              >
-                <LineByLine detail={detail} />
-              </Details>
-            </div>
-          )}
-          <Adjudication caseId={caseId} item={item} />
+          <DiscrepancyBody caseId={caseId} item={item} />
         </div>
       )}
     </section>
   );
 }
 
-/** "Rule TO-01 — what it compares, tolerance 10% · owner …" */
+/** A discrepancy's evidence and decision: its reference (and the policy it rests on) with the way
+ * to compare the pages, the sources side by side, the gap on each leg, the rows behind a source,
+ * the line-by-line comparison and the decision. Open in its card, and under its row in a comparison table, where `lead` puts what it
+ * is and why above it. */
+export function DiscrepancyBody({
+  caseId,
+  item,
+  lead = false,
+}: {
+  caseId: string;
+  item: XvItem;
+  lead?: boolean;
+}) {
+  const f = item.finding;
+  const [active, setActive] = useState<string | null>(null);
+  const column = sourceColumns(f).find((c) => c.key === active);
+  const detail = f.detail && f.detail.rows.length > 0 ? f.detail : null;
+  return (
+    <>
+      {lead && (
+        <div className="border-b border-border px-4 pb-2 pt-3">
+          <p className="break-words text-[14px] font-semibold text-foreground">{findingTitle(f)}</p>
+          {f.explanation && (
+            <p className="mt-1 max-w-4xl break-words text-[12.5px] leading-relaxed text-muted-foreground">
+              {f.explanation}
+            </p>
+          )}
+        </div>
+      )}
+      <ReferenceLine caseId={caseId} finding={f} />
+      <SourceColumns
+        caseId={caseId}
+        finding={f}
+        active={active}
+        onToggle={(key) => setActive(active === key ? null : key)}
+      />
+      <GapRow finding={f} />
+      {column && <EvidencePanel caseId={caseId} column={column} onClose={() => setActive(null)} />}
+      {detail && (
+        <div className="border-b border-border px-4 py-2.5">
+          <Details
+            variant="inline"
+            title={t("crossVerification.lineByLine", { n: detail.rows.length })}
+            testId="xv-line-by-line"
+            // Open from the start: the lines a discrepancy rests on are its evidence.
+            open
+          >
+            <LineByLine caseId={caseId} detail={detail} />
+          </Details>
+        </div>
+      )}
+      <Adjudication caseId={caseId} item={item} />
+    </>
+  );
+}
+
 /** A collapsed card's amounts, from the key-figure lines the engine wrote for it: the figures it
  * compared, large, the differing one red, each over its source, then how far apart they are. Only
  * lines with amounts (the turnover checks, a lender's sanctioned amounts); open, the card's source
@@ -208,34 +223,31 @@ function CardFigures({ finding }: { finding: Finding }) {
   );
 }
 
-function RuleLine({ item }: { item: XvItem }) {
-  const f = item.finding;
-  const tolerance = f.gap_tolerance || f.tolerance;
-  const params = {
-    rule: f.rule_id,
-    compares: comparesText(f),
-    owner: ownerName(item) ?? t("crossVerification.ownerUnassigned"),
-  };
+/** One quiet line over a discrepancy's sources: the reference it keeps across re-runs (the one the
+ * draft memo and the review queue quote) and the policy it rests on, with the way to compare the
+ * sources' pages side by side. */
+function ReferenceLine({ caseId, finding }: { caseId: string; finding: Finding }) {
+  const said = [
+    finding.ref ? t("crossVerification.reference", { ref: finding.ref }) : null,
+    finding.policy_ref,
+  ].filter(Boolean);
+  const compare = <ComparePages caseId={caseId} finding={finding} />;
+  if (said.length === 0 && comparedColumns(finding).length < 2) return null;
   return (
-    <p
-      className="min-w-0 break-words text-[11.5px] text-muted-foreground"
-      data-testid="xv-rule-line"
-    >
-      {tolerance
-        ? t("crossVerification.card.ruleLine", { ...params, tolerance })
-        : t("crossVerification.card.ruleLineNoTolerance", params)}
-      {f.policy_ref && (
-        <>
-          {" · "}
-          {f.policy_ref}
-        </>
-      )}
-    </p>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-1.5">
+      <p
+        className="min-w-0 break-words text-[11.5px] text-muted-foreground"
+        data-testid="xv-reference"
+      >
+        {said.join(" · ")}
+      </p>
+      {compare}
+    </div>
   );
 }
 
 /** The pages the sources were read from, side by side in the viewer (F-16.2). */
-function ComparePages({ caseId, finding }: { caseId: string; finding: Finding }) {
+export function ComparePages({ caseId, finding }: { caseId: string; finding: Finding }) {
   const viewer = useDocViewer();
   const columns = comparedColumns(finding);
   const first = columns[0]?.evidence?.[0];
@@ -247,6 +259,8 @@ function ComparePages({ caseId, finding }: { caseId: string; finding: Finding })
         viewer.open({
           caseId,
           documentId: first.document_id,
+          // Each source with every page its figure rests on: a sum's pane steps through all
+          // the lines it was added from.
           compare: columns.flatMap((c) => {
             const e = c.evidence?.[0];
             return e
@@ -256,6 +270,7 @@ function ComparePages({ caseId, finding }: { caseId: string; finding: Finding })
                     page: e.page,
                     bbox: e.bbox ?? null,
                     label: `${c.label}: ${columnValue(c)}`,
+                    set: evidenceRequest(caseId, c.evidence ?? [])?.set,
                   },
                 ]
               : [];
@@ -285,103 +300,78 @@ function legText(g: GapLeg): string {
   return parts.join(" · ") || "—";
 }
 
-/** The gap on each leg, as the engine measured it, and the tolerance it breached; for a check
- * without amounts, the difference in words. Only a leg measured as a percentage is said to breach
- * the percentage tolerance; a leg without one (a lender not declared at all) states its problem
- * in its own label. */
+/** The gap on each leg, as the engine measured it, on one line, and the limit it was held to;
+ * for a check without amounts, the difference in words. A breached leg reads in red. */
 function GapRow({ finding }: { finding: Finding }) {
   const gaps = finding.gaps ?? [];
   if (gaps.length === 0) {
     return finding.mismatch ? (
       <p
-        className="break-words border-b border-border bg-surface-muted px-4 py-2.5 text-[12.5px] font-medium text-foreground"
+        className="break-words border-b border-border bg-surface-muted px-4 py-2.5 text-[12.5px] text-foreground"
         data-testid="xv-mismatch"
       >
         {finding.mismatch}
       </p>
     ) : null;
   }
-  const breached = gaps.filter((g) => g.breached && g.pct !== null && g.pct !== undefined);
+  const limit = finding.gap_tolerance || finding.tolerance;
   return (
-    <dl
-      className="flex flex-wrap gap-x-8 gap-y-2 border-b border-border bg-surface-muted px-4 py-2.5"
+    <p
+      className="break-words border-b border-border bg-surface-muted px-4 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground"
       data-testid="xv-gap-row"
     >
       {gaps.map((g, i) => (
-        <div
+        <span
           key={`${g.label}-${i}`}
-          className="min-w-0"
           data-testid="xv-gap-leg"
           data-breached={g.breached ? "true" : "false"}
         >
-          <dt className="field-label break-words">{g.label}</dt>
-          <dd
+          {i > 0 && "; "}
+          {g.label}:{" "}
+          <span
             className={cn(
-              "tabular break-words text-[13px] font-semibold",
+              "tabular font-medium",
               g.breached ? "text-critical-text" : "text-foreground",
             )}
           >
             {legText(g)}
-          </dd>
-        </div>
+          </span>
+        </span>
       ))}
-      {finding.gap_tolerance && breached.length > 0 && (
-        <div className="min-w-0" data-testid="xv-tolerance-line">
-          <dt className="field-label">
-            {t("crossVerification.gap.tolerance", { bank: t("tenant.bank.short") })}
-          </dt>
-          <dd className="break-words text-[13px] font-semibold text-foreground">
-            {t("crossVerification.gap.breachedOn", {
-              tolerance: finding.gap_tolerance,
-              legs: joinList([...new Set(breached.map((g) => g.legs))]),
-            })}
-          </dd>
-        </div>
+      {limit && (
+        <span data-testid="xv-tolerance-line">
+          {"; "}
+          {t("crossVerification.gap.limit", { tolerance: limit })}
+        </span>
       )}
-    </dl>
+    </p>
   );
 }
 
-/** A check that is not a discrepancy, as the turnover panel shows it beside the figures: where it
- * stands, what it compared, the sources side by side with the rows behind each, and the gap; no
- * decision, since there is nothing to decide. */
-export function CheckPanel({ caseId, item }: { caseId: string; item: XvItem }) {
+/** A check's sources side by side, with the rows behind each, and the gap: in its block, where
+ * `lead` puts the engine's explanation above it (why it could not be compared, or did not apply).
+ * No decision, since there is nothing to decide. */
+export function CheckBody({
+  caseId,
+  item,
+  lead = false,
+}: {
+  caseId: string;
+  item: XvItem;
+  lead?: boolean;
+}) {
   const f = item.finding;
   const [active, setActive] = useState<string | null>(null);
-  const column = (f.columns ?? []).find((c) => c.key === active);
+  const column = sourceColumns(f).find((c) => c.key === active);
   return (
-    <section
-      className="overflow-hidden rounded border border-border bg-surface"
-      data-testid="xv-check-panel"
-      data-finding={f.id}
-      data-outcome={f.outcome}
-    >
-      <div className="px-4 py-3">
-        <span className="flex flex-wrap items-center gap-2">
-          <Chip
-            tone={f.outcome === "pass" ? "positive" : f.outcome === "incomplete" ? "flag" : "muted"}
-          >
-            {t(
-              `crossVerification.figures.${f.outcome === "pass" ? "matches" : f.outcome === "incomplete" ? "incomplete" : "notApplicable"}`,
-            )}
-          </Chip>
-          <span className="min-w-0 break-words font-mono text-[11px] text-muted-foreground">
-            {[f.ref, f.rule_id, f.scope].filter(Boolean).join(" · ")}
-          </span>
-        </span>
-        <span className="mt-1 block break-words text-[14px] font-semibold text-foreground">
-          {comparesText(f)}
-        </span>
-        {f.explanation && (
-          <span className="mt-1 block break-words text-[12.5px] leading-relaxed text-muted-foreground">
+    <>
+      {lead && f.explanation && (
+        <div className="border-b border-border px-4 py-2.5">
+          <p className="max-w-4xl break-words text-[12.5px] leading-relaxed text-muted-foreground">
             {f.explanation}
-          </span>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-y border-border px-4 py-2">
-        <RuleLine item={item} />
-        <ComparePages caseId={caseId} finding={f} />
-      </div>
+          </p>
+        </div>
+      )}
       <SourceColumns
         caseId={caseId}
         finding={f}
@@ -390,6 +380,6 @@ export function CheckPanel({ caseId, item }: { caseId: string; item: XvItem }) {
       />
       <GapRow finding={f} />
       {column && <EvidencePanel caseId={caseId} column={column} onClose={() => setActive(null)} />}
-    </section>
+    </>
   );
 }

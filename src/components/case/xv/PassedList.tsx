@@ -2,15 +2,13 @@ import { CheckCircle2, ChevronRight, MinusCircle } from "lucide-react";
 import type { Finding, XvItem } from "@/api/types";
 import { t } from "@/config/terminology";
 import { checkElementId, comparesText } from "@/domain/crossVerification";
+import { StatedValues } from "./StatedValues";
 import { checkRow, subsectionTitle } from "./styles";
 
-/** "<rule> · <what it compares> · <scope>" — the line every passed or inapplicable check
- * starts with. */
+/** "<what it compares> · <scope>" — the line every passed or inapplicable check starts with. */
 function Lead({ finding }: { finding: Finding }) {
   return (
     <>
-      <span className="font-mono text-[11.5px] text-muted-foreground">{finding.rule_id}</span>
-      {" · "}
       <span className="text-foreground">{comparesText(finding)}</span>
       {finding.scope && (
         <>
@@ -27,10 +25,12 @@ function Lead({ finding }: { finding: Finding }) {
  * follow, each with why. The counts are the engine's. A key figure on the overview opens the list
  * at its row (the row's element id). */
 export function PassedList({
+  caseId,
   passed,
   notApplicable,
   counts,
 }: {
+  caseId: string;
   passed: XvItem[];
   notApplicable: XvItem[];
   counts: { passed: number; notApplicable: number };
@@ -109,6 +109,7 @@ export function PassedList({
                       {finding.explanation}
                     </span>
                   )}
+                  <StatedValues caseId={caseId} finding={finding} />
                 </span>
               </li>
             ))}

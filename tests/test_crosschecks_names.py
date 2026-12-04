@@ -11,6 +11,9 @@ from engine.names import compare_name_parts, name_parts, same_by_parts
 from tests.conftest import ANALYST, make_case, sign_in
 from tests.triangulation import add_doc
 
+# The rules in config/crosschecks.yaml, which the published verification_fields section switches off.
+pytestmark = pytest.mark.usefixtures("legacy_rules")
+
 
 @pytest.mark.parametrize("a,b,expected", [
     ("Tarun S. Velankar", "Tarun Velankar", {"first": "same", "middle": "missing", "last": "same"}),

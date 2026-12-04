@@ -63,9 +63,6 @@ export const PROVENANCE_TONE: Record<Provenance, Tone> = {
   declared: "muted",
 };
 
-export const headerButton =
-  "inline-flex h-9 items-center gap-1.5 rounded border border-border bg-surface px-3 text-[12.5px] font-medium text-foreground hover:bg-muted";
-
 /** The heading of a part of an area's section: could not be checked, passed, facts. */
 export const subsectionTitle = "text-[13px] font-semibold text-foreground";
 

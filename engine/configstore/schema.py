@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from ..units import DEFAULT_UNIT, DisplayUnit
+from ..xv_config import VerificationFieldsConfig
 
 # Provenance tag: where a value comes from. "provisional" marks an interim
 # value awaiting RBL's own artefact; "rbl_supplied" a value RBL supplied.
@@ -278,9 +279,63 @@ class DocumentAgesSection(BaseModel):
 class Tolerance(BaseModel):
     key: str
     label: str
-    value: float
-    unit: Literal["%", "inr", "days", "ratio"]
+    # New fields (docs/cross-verification-schema.md §2.5). Use whichever applies:
+    # percent for amount comparisons, ratio for similarity/count, days for date gaps.
+    # amount and pass_when are reserved for when RBL supplies absolute floors.
+    percent: float | None = None
+    ratio: float | None = None
+    days: int | None = None
+    amount: int | None = None
+    pass_when: Literal["either", "both"] | None = None
     source: Source
+    # Derived for backward compat — existing code reads t.value and t.unit.
+    value: float = 0.0
+    unit: Literal["%", "inr", "days", "ratio"] = "%"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _derive_legacy(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        if "value" not in data:
+            if data.get("percent") is not None:
+                data["value"] = float(data["percent"])
+                data.setdefault("unit", "%")
+            elif data.get("ratio") is not None:
+                data["value"] = float(data["ratio"])
+                data.setdefault("unit", "ratio")
+            elif data.get("days") is not None:
+                data["value"] = float(data["days"])
+                data.setdefault("unit", "days")
+        return data
+
+    def passes(self, *, gap: float, larger: float) -> bool:
+        """True when the gap is within tolerance.
+
+        gap: absolute difference between the two amounts (always ≥ 0).
+        larger: the larger of the two amounts (used for percent calculation).
+        """
+        pct_ok = True
+        abs_ok = True
+        if self.percent is not None:
+            pct_ok = (gap / larger * 100 <= self.percent) if larger else (gap == 0)
+        if self.amount is not None:
+            abs_ok = gap <= self.amount
+        if self.pass_when == "either":
+            return pct_ok or abs_ok
+        return pct_ok and abs_ok
+
+    def description(self, *, gap: float, larger: float) -> str:
+        """Human-readable description of this tolerance and whether the gap passes."""
+        parts = []
+        if self.percent is not None:
+            parts.append(f"{self.percent:.4g}%")
+        if self.amount is not None:
+            parts.append(f"₹{self.amount:,.0f}")
+        tol_str = (" or " if self.pass_when == "either" else " and ").join(parts)
+        pct_gap = (gap / larger * 100) if larger else 0.0
+        ok = self.passes(gap=gap, larger=larger)
+        return f"{'within' if ok else 'exceeds'} {tol_str} (gap {pct_gap:.1f}%)"
 
 
 class TolerancesSection(BaseModel):
@@ -882,6 +937,7 @@ SECTION_MODELS: dict[str, type[BaseModel]] = {
     "cam": CamSectionConfig,
     "statements": StatementsSection,
     "approval_matrix": ApprovalMatrixSection,
+    "verification_fields": VerificationFieldsConfig,
 }
 
 
@@ -994,4 +1050,29 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
         for source in rule.sources:
             if source not in type_ids and source != "case_documents":
                 problems.append(f"crosschecks.{rule.id}: unknown source {source!r}")
+    fields = sections.get("verification_fields")
+    if isinstance(fields, VerificationFieldsConfig):
+        field_ids = [f.id for f in fields.verification_fields]
+        if len(field_ids) != len(set(field_ids)):
+            problems.append("verification_fields: duplicate field ids")
+        # Both kinds of finding share the board and the findings table, keyed by rule id.
+        problems += [f"verification_fields.{fid}: the id of a cross-check rule too"
+                     for fid in sorted(set(field_ids) & set(rule_ids))]
+        for f in fields.verification_fields:
+            specs = [f.compare, *(w.compare for w in (f.windows.completed_years, f.windows.year_to_date) if w),
+                     *(a.compare for a in f.attributes.values())]
+            problems += [f"verification_fields.{f.id}: unknown tolerance {s.tolerance!r}"
+                         for s in specs if s.tolerance and s.tolerance not in tolerance_keys]
+            # A line read from a document must be one statements.yaml names: a return's from itr_lines.
+            statements = sections.get("statements")
+            if isinstance(statements, StatementsSection):
+                for s in f.sources:
+                    m = re.match(r"^(.+)\.(line_itr|line):(.+)$", s.from_ or "")
+                    if not m or "{" in m[3]:   # a templated line ({line}) is named per line elsewhere
+                        continue
+                    itr = m[2] == "line_itr" or m[1] == "income_tax_return"
+                    known = statements.itr_lines if itr else statements.lines
+                    if m[3] not in known:
+                        problems.append(f"verification_fields.{f.id}: {s.from_!r} names no line in statements."
+                                        f"{'itr_lines' if itr else 'lines'}")
     return problems

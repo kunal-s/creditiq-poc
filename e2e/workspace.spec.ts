@@ -111,7 +111,7 @@ test("Cross-verification shows each finding with its sources and their evidence"
   api.review.push(structuredClone(FINDING_ITEM));
   await signedIn(page, api);
   await page.goto(`/appraisals/${KESTREL}/cross-verification`);
-  await expect(page.getByTestId("xv-summary-line")).toContainText("7 discrepancies found");
+  await expect(page.getByTestId("xv-summary-line")).toHaveText("6 discrepancies need a decision.");
   const turnover = page.getByTestId("xv-area-turnover");
   await showArea(page, "turnover");
   await expect(turnover.getByTestId("xv-incomplete").getByRole("heading")).toHaveText(
@@ -120,14 +120,16 @@ test("Cross-verification shows each finding with its sources and their evidence"
   await expect(
     page.getByTestId("xv-area-identity").getByTestId("xv-passed").locator("summary"),
   ).toContainText("Passed (4)");
-  // The first card on the board is open; the greatest gap on the board (OB-02, further down) opens
-  // with its sources side by side.
-  await expect(page.getByTestId("xv-card-fnd-id1")).toHaveAttribute("data-expanded", "true");
-  const ob2 = page.getByTestId("xv-card-fnd-ob2");
-  await expect(ob2).toHaveAttribute("data-expanded", "false");
+  // Every discrepancy is open; the greatest gap on the board (OB-02, further down) shows its
+  // sources side by side under its row.
+  await expect(
+    page.locator('[data-testid="xv-compare-row"][data-finding="fnd-id1"]'),
+  ).toHaveAttribute("data-expanded", "true");
+  const ob2 = page.locator('[data-testid="xv-compare-detail"][data-finding="fnd-ob2"]');
   await showArea(page, "obligations");
-  await ob2.getByTestId("xv-card-toggle").click();
-  await expect(ob2).toHaveAttribute("data-expanded", "true");
+  await expect(
+    page.locator('[data-testid="xv-compare-row"][data-finding="fnd-ob2"]'),
+  ).toHaveAttribute("data-expanded", "true");
   await expect(ob2).toContainText("ASHWOOD FINSERV");
   await expect(ob2.locator('[data-testid^="xv-column-"][data-differs]')).toHaveCount(2);
   await ob2.getByTestId("xv-column-instalments").getByTestId("xv-trace").click();
@@ -137,15 +139,8 @@ test("Cross-verification shows each finding with its sources and their evidence"
   await expect(
     turnover.locator('[data-testid="xv-incomplete-row"][data-rule="TO-01"]'),
   ).toContainText("8 of 12 months");
-  // Each area's facts behind its checks.
-  const accounts = page.getByTestId("xv-area-accounts").getByTestId("xv-facts");
-  await showArea(page, "accounts");
-  await accounts.locator("summary").click();
-  await expect(accounts.getByTestId("facts-credits")).toContainText("Loan disbursal");
-  const obligations = page.getByTestId("xv-area-obligations").getByTestId("xv-facts");
-  await showArea(page, "obligations");
-  await obligations.locator("summary").click();
-  await expect(obligations.getByTestId("facts-obligations")).toContainText("ASHWOOD FINSERV");
+  // No separate facts panel: each check carries its own figures, rows and pages.
+  await expect(page.getByTestId("xv-facts")).toHaveCount(0);
 });
 
 test("a finding is accepted as valid, or dismissed as not valid, each with a comment", async ({
@@ -155,9 +150,8 @@ test("a finding is accepted as valid, or dismissed as not valid, each with a com
   api.review.push(structuredClone(FINDING_ITEM));
   await signedIn(page, api);
   await page.goto(`/appraisals/${KESTREL}/cross-verification`);
-  const ob2 = page.getByTestId("xv-card-fnd-ob2");
+  const ob2 = page.locator('[data-testid="xv-compare-detail"][data-finding="fnd-ob2"]');
   await showArea(page, "obligations");
-  await ob2.getByTestId("xv-card-toggle").click();
   await ob2.getByTestId("xv-decision-dismiss").check();
   await expect(ob2.getByTestId("xv-save-decision")).toBeDisabled();
   await ob2.getByTestId("xv-comment").fill("Instalments are for an equipment lease");
@@ -179,9 +173,8 @@ test("a finding is accepted as valid, or dismissed as not valid, each with a com
     reason: "Instalments are for an equipment lease",
   });
 
-  const ba1 = page.getByTestId("xv-card-fnd-ba1");
+  const ba1 = page.locator('[data-testid="xv-compare-detail"][data-finding="fnd-ba1"]');
   await showArea(page, "accounts");
-  await ba1.getByTestId("xv-card-toggle").click();
   await ba1.getByTestId("xv-decision-accept").check();
   await ba1.getByTestId("xv-comment").fill("A valid finding: the statement is requested.");
   await ba1.getByTestId("xv-save-decision").click();

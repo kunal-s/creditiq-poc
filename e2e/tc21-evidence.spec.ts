@@ -23,16 +23,19 @@ test("TC-21: a value opens its evidence page", async ({ page }) => {
   await expect(viewer).toContainText("Confidence 62%");
   await expect(viewer).toContainText("Method Read from the page text");
   await expect(viewer).toContainText("Readable");
-  await expect(page.getByTestId("viewer-image")).toBeVisible();
-  await expect(page.getByTestId("viewer-bbox")).toBeVisible();
+  // Every page of the document in one column, the evidence page with its region.
+  const evidencePage = viewer.locator('[data-testid="viewer-page-slot"][data-page="7"]');
+  await expect(evidencePage.getByTestId("viewer-image")).toBeVisible();
+  await expect(evidencePage.getByTestId("viewer-bbox")).toBeVisible();
+  await expect(viewer.getByTestId("viewer-page-slot")).toHaveCount(7);
   expect(api.called("GET", `/api/cases/${KESTREL}/documents/doc-bank/pages/7`)).toHaveLength(1);
 
-  // Previous and next page within the document; the region shows on its page only.
+  // Previous and next page scroll the column; the region stays on its own page.
   await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByTestId("viewer-page")).toHaveText("Page 8 · pages 3–9");
-  await expect(page.getByTestId("viewer-bbox")).toHaveCount(0);
+  await expect(viewer.getByTestId("viewer-bbox")).toHaveCount(1);
   await page.getByRole("button", { name: "Back to page 7" }).click();
-  await expect(page.getByTestId("viewer-bbox")).toBeVisible();
+  await expect(page.getByTestId("viewer-page")).toHaveText("Page 7 · pages 3–9");
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
 });

@@ -137,6 +137,11 @@ class FindingDetailRow(BaseModel):
     flagged_cells: list[int] = []
     """Which of the row's cells (by position) are the reason, where the row says more than one thing
     (a name's middle name missing, its first and last names the same)."""
+    evidence: list[Evidence] = Field(default_factory=list)
+    """Where the row was read: every page of every document that names it."""
+    cell_evidence: list[list[Evidence]] = Field(default_factory=list)
+    """Where each cell was read, by position: the page that states a value or names a member; for a
+    list that does not name the member, the pages of that list. Empty where a cell has no page."""
 
 
 class FindingDetail(BaseModel):

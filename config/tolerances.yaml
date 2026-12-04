@@ -1,15 +1,39 @@
-# Cross-check tolerances (docs/functional-requirements.md F-19). Interim
-# proposals until RBL supplies its working tolerances (test plan open point 3).
+# Cross-check tolerances (docs/functional-requirements.md F-19).
+# Schema: docs/cross-verification-schema.md §2.5.
+#
+# Every amount tolerance carries both the legacy keys (value + unit) for the existing
+# crosschecks engine, and the new XV keys (percent, amount, pass_when) for the
+# declarative XV engine. The legacy keys are derived from percent/ratio/days when
+# a tolerance has no explicit value: not yet — added amounts await RBL's floors.
+#
+# percent   - largest gap as a percentage of the larger value
+# ratio     - dimensionless threshold (name similarity, minimum count)
+# days      - integer number of days
+# amount    - largest gap in rupees (floor/cap); set once RBL supplies working values
+# pass_when - 'either' (percent OR amount) or 'both'; only used when amount is also set
+#
+# All values are provisional until RBL supplies its working tolerances (test plan open point 3).
 
 tolerances:
-  - {key: turnover_variance, label: Turnover variance between sources, value: 1, unit: "%", source: provisional}
-  - {key: declared_turnover_variance, label: RM-declared against evidenced turnover, value: 2, unit: "%", source: provisional}
-  - {key: name_match, label: Minimum name similarity to treat two names as one, value: 0.90, unit: ratio, source: provisional}
-  - {key: emi_amount_match, label: EMI amount match between sources, value: 5, unit: "%", source: provisional}
-  - {key: emi_min_occurrences, label: Monthly debits needed to infer a recurring obligation, value: 3, unit: ratio, source: provisional}
-  - {key: turnover_window_min_months, label: Months both GST returns and bank statements must cover before they are compared, value: 3, unit: ratio, source: provisional}
-  - {key: itr_due_days, label: Days after a financial year ends before its income tax return is expected, value: 214, unit: days, source: provisional}
-  - {key: profit_variance, label: Book profit against the profit in the income tax return, value: 10, unit: "%", source: provisional}
-  - {key: comparatives_variance, label: Previous-year figures against the previous year's audited statements, value: 1, unit: "%", source: provisional}
-  - {key: facility_amount_match, label: "Sanctioned amount of one facility between the declaration, sanction letters and the bureau", value: 5, unit: "%", source: provisional}
-  - {key: balance_variance, label: Year-end bank balances above the audited cash and bank balance, value: 1, unit: "%", source: provisional}
+  - {key: turnover_variance,          label: "Turnover variance between sources",
+     value: 1,   unit: "%", percent: 1,  source: provisional}
+  - {key: declared_turnover_variance, label: "RM-declared against evidenced turnover",
+     value: 2,   unit: "%", percent: 2,  source: provisional}
+  - {key: profit_variance,            label: "Book profit against the income tax return",
+     value: 10,  unit: "%", percent: 10, source: provisional}
+  - {key: comparatives_variance,      label: "Previous-year figures against the previous year's audited statements",
+     value: 1,   unit: "%", percent: 1,  source: provisional}
+  - {key: facility_amount_match,      label: "Sanctioned amount of one facility between the declaration, sanction letters and the bureau",
+     value: 5,   unit: "%", percent: 5,  source: provisional}
+  - {key: balance_variance,           label: "Year-end bank balances above the audited cash and bank balance",
+     value: 1,   unit: "%", percent: 1,  source: provisional}
+  - {key: emi_amount_match,           label: "EMI amount match between sources",
+     value: 5,   unit: "%", percent: 5,  source: provisional}
+  - {key: name_match,                 label: "Minimum name similarity to treat two names as one",
+     value: 0.90, unit: "ratio", ratio: 0.90, source: provisional}
+  - {key: emi_min_occurrences,        label: "Monthly debits needed to infer a recurring obligation",
+     value: 3,   unit: "ratio", ratio: 3, source: provisional}
+  - {key: turnover_window_min_months, label: "Months both GST returns and bank statements must cover before they are compared",
+     value: 3,   unit: "ratio", ratio: 3, source: provisional}
+  - {key: itr_due_days,               label: "Days after a financial year ends before its income tax return is expected",
+     value: 214, unit: "days", days: 214, source: provisional}

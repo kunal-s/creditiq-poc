@@ -327,6 +327,153 @@
         "title": "AmountBand",
         "type": "object"
       },
+      "ApplicantIncome": {
+        "properties": {
+          "applied": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied"
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncomeChoiceRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chosen": {
+            "title": "Chosen",
+            "type": "boolean"
+          },
+          "instalment_capacity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instalment Capacity"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "monthly": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly"
+          },
+          "monthly_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Text"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "other_income": {
+            "items": {
+              "$ref": "#/components/schemas/OtherIncomeLine"
+            },
+            "title": "Other Income",
+            "type": "array"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "profile_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Label"
+          },
+          "programs": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeProgram"
+            },
+            "title": "Programs",
+            "type": "array"
+          },
+          "proposed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "role_label",
+          "programs",
+          "chosen",
+          "other_income",
+          "missing",
+          "notes"
+        ],
+        "title": "ApplicantIncome",
+        "type": "object"
+      },
       "ApprovalMatrixSection": {
         "description": "config/approval_matrix.yaml (F-00.1, F-21): who must approve a case, by amount, product\nand the categories of its policy deviations.",
         "properties": {
@@ -2334,13 +2481,16 @@
         "description": "Create a case after the RM confirms (F-04.7). The proposal flow\n(F-04) fills `header` with sources; a direct create leaves it empty.",
         "properties": {
           "amount_inr": {
-            "exclusiveMinimum": 0.0,
+            "default": 0,
+            "maximum": 999999999999999.0,
+            "minimum": 0.0,
             "title": "Amount Inr",
             "type": "integer"
           },
           "application_id": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2361,7 +2511,8 @@
             "title": "Bank Stage"
           },
           "borrower": {
-            "minLength": 1,
+            "default": "",
+            "maxLength": 500,
             "title": "Borrower",
             "type": "string"
           },
@@ -2388,6 +2539,7 @@
           "cin": {
             "anyOf": [
               {
+                "maxLength": 50,
                 "type": "string"
               },
               {
@@ -2409,6 +2561,7 @@
           "customer_id": {
             "anyOf": [
               {
+                "maxLength": 100,
                 "type": "string"
               },
               {
@@ -2417,9 +2570,21 @@
             ],
             "title": "Customer Id"
           },
+          "customer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
           "duplicate_override_reason": {
             "anyOf": [
               {
+                "maxLength": 1000,
                 "type": "string"
               },
               {
@@ -2432,13 +2597,26 @@
             "items": {
               "type": "string"
             },
-            "minItems": 1,
             "title": "Facilities",
             "type": "array"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HeaderField"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "title": "Groups",
+            "type": "object"
           },
           "gstin": {
             "anyOf": [
               {
+                "maxLength": 50,
                 "type": "string"
               },
               {
@@ -2468,6 +2646,7 @@
           "pan": {
             "anyOf": [
               {
+                "maxLength": 50,
                 "type": "string"
               },
               {
@@ -2487,9 +2666,34 @@
             ],
             "title": "Product"
           },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
+          },
+          "tenure_months": {
+            "anyOf": [
+              {
+                "maximum": 9999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenure Months"
+          },
           "udyam": {
             "anyOf": [
               {
+                "maxLength": 50,
                 "type": "string"
               },
               {
@@ -2500,9 +2704,6 @@
           }
         },
         "required": [
-          "borrower",
-          "facilities",
-          "amount_inr",
           "channel"
         ],
         "title": "CaseCreate",
@@ -2656,6 +2857,17 @@
             ],
             "title": "Customer Id"
           },
+          "customer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
           "facilities": {
             "items": {
               "type": "string"
@@ -2672,6 +2884,19 @@
             "default": 0,
             "title": "Files Attention",
             "type": "integer"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HeaderField"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "title": "Groups",
+            "type": "object"
           },
           "gstin": {
             "anyOf": [
@@ -2721,6 +2946,17 @@
             ],
             "title": "Product"
           },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
+          },
           "rm": {
             "title": "Rm",
             "type": "string"
@@ -2738,6 +2974,17 @@
             ],
             "title": "Stage",
             "type": "string"
+          },
+          "tenure_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenure Months"
           },
           "udyam": {
             "anyOf": [
@@ -2919,6 +3166,25 @@
           "last_made"
         ],
         "title": "CaseDocumentTypeProposal",
+        "type": "object"
+      },
+      "CaseElsewhere": {
+        "description": "A matching case another RM holds, named without its details: the user may not read it (F-03).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "rm": {
+            "title": "Rm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rm"
+        ],
+        "title": "CaseElsewhere",
         "type": "object"
       },
       "CaseFacts": {
@@ -3132,6 +3398,13 @@
             "title": "Duplicates",
             "type": "array"
           },
+          "duplicates_elsewhere": {
+            "items": {
+              "$ref": "#/components/schemas/CaseElsewhere"
+            },
+            "title": "Duplicates Elsewhere",
+            "type": "array"
+          },
           "fields": {
             "additionalProperties": {
               "$ref": "#/components/schemas/ProposedField"
@@ -3154,12 +3427,18 @@
             "type": "array"
           },
           "text_sha256": {
-            "title": "Text Sha256",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Sha256"
           }
         },
         "required": [
-          "text_sha256",
           "fields"
         ],
         "title": "CaseProposal",
@@ -3206,6 +3485,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "customer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
           "facilities": {
             "items": {
               "type": "string"
@@ -3241,6 +3531,17 @@
               }
             ],
             "title": "Product"
+          },
+          "program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program"
           },
           "rm": {
             "title": "Rm",
@@ -3760,6 +4061,35 @@
         "title": "CellWorking",
         "type": "object"
       },
+      "ChecklistCondition": {
+        "additionalProperties": false,
+        "description": "When an item applies beyond its product, customer type and case type: ANY one part is enough\n(plan 2026-11-27 section 7.3). Each id is checked against config/app.yaml and the product's form in\nconfig/intake.yaml when the configuration is published.",
+        "properties": {
+          "case_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Case Types",
+            "type": "array"
+          },
+          "declared": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Declared",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "title": "ChecklistCondition",
+        "type": "object"
+      },
       "ChecklistItemDef": {
         "properties": {
           "basis": {
@@ -3769,6 +4099,13 @@
           "blocking": {
             "title": "Blocking",
             "type": "boolean"
+          },
+          "case_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Case Types",
+            "type": "array"
           },
           "category": {
             "title": "Category",
@@ -3796,6 +4133,13 @@
               }
             ]
           },
+          "customer_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Customer Types",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -3803,6 +4147,13 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "products": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Products",
+            "type": "array"
           },
           "request": {
             "anyOf": [
@@ -3836,6 +4187,16 @@
           "weight": {
             "title": "Weight",
             "type": "integer"
+          },
+          "when_any": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChecklistCondition"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "why": {
             "title": "Why",
@@ -3892,9 +4253,31 @@
             "title": "Name",
             "type": "string"
           },
+          "request": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request"
+          },
           "section": {
             "title": "Section",
             "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
           },
           "status": {
             "enum": [
@@ -4038,12 +4421,54 @@
             "title": "Constitution",
             "type": "string"
           },
+          "customer_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Type"
+          },
           "facilities": {
             "items": {
               "type": "string"
             },
             "title": "Facilities",
             "type": "array"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxProperties": 100,
+            "title": "Fields",
+            "type": "object"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HeaderField"
+                },
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "maxProperties": 20,
+            "title": "Groups",
+            "type": "object"
           },
           "product": {
             "anyOf": [
@@ -4073,6 +4498,16 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "lap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LapChecklist"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "review_gate_threshold": {
             "title": "Review Gate Threshold",
@@ -4556,6 +4991,13 @@
             "title": "Months",
             "type": "integer"
           },
+          "named_in": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Named In",
+            "type": "array"
+          },
           "offset": {
             "default": 0,
             "title": "Offset",
@@ -4567,6 +5009,17 @@
             },
             "title": "Statements",
             "type": "array"
+          },
+          "what": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What"
           }
         },
         "required": [
@@ -4826,6 +5279,17 @@
               }
             ],
             "title": "At Least"
+          },
+          "case_product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Product"
           },
           "category": {
             "title": "Category",
@@ -5202,6 +5666,48 @@
           "types"
         ],
         "title": "DocumentTypesSection",
+        "type": "object"
+      },
+      "DuplicateConflict": {
+        "description": "409 from a create: a matching case exists (F-04.5). Send `duplicate_override_reason` to create\nanyway; the reason covers the matches listed here.",
+        "properties": {
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSummary"
+            },
+            "title": "Duplicates",
+            "type": "array"
+          },
+          "duplicates_elsewhere": {
+            "items": {
+              "$ref": "#/components/schemas/CaseElsewhere"
+            },
+            "title": "Duplicates Elsewhere",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "duplicates"
+        ],
+        "title": "DuplicateConflict",
+        "type": "object"
+      },
+      "DuplicateConflictResponse": {
+        "description": "The body of a 409 from a create.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/DuplicateConflict"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "DuplicateConflictResponse",
         "type": "object"
       },
       "EditTarget": {
@@ -5685,6 +6191,67 @@
           "rules"
         ],
         "title": "EditableTolerance",
+        "type": "object"
+      },
+      "EligibilityLimit": {
+        "properties": {
+          "detail": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Detail",
+            "type": "object"
+          },
+          "id": {
+            "enum": [
+              "requested",
+              "foir",
+              "ltv",
+              "loan_to_income",
+              "product"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "limit_inr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Inr"
+          },
+          "missing": {
+            "items": {
+              "enum": [
+                "income",
+                "property_value",
+                "tenor"
+              ],
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "limit_inr"
+        ],
+        "title": "EligibilityLimit",
         "type": "object"
       },
       "Evidence": {
@@ -6581,7 +7148,9 @@
               "tax",
               "financials",
               "accounts",
-              "obligations"
+              "obligations",
+              "income",
+              "property"
             ],
             "title": "Area",
             "type": "string"
@@ -7126,6 +7695,264 @@
         "title": "IdentityFacts",
         "type": "object"
       },
+      "IncomeChoiceRecord": {
+        "description": "A person's choice as the decision log keeps it.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "choice": {
+            "title": "Choice",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice",
+          "reason",
+          "by",
+          "at"
+        ],
+        "title": "IncomeChoiceRecord",
+        "type": "object"
+      },
+      "IncomeFactor": {
+        "description": "A configured factor of a working, with its configuration key and value (L-20.2).",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "text",
+          "provisional"
+        ],
+        "title": "IncomeFactor",
+        "type": "object"
+      },
+      "IncomeFigure": {
+        "description": "One input figure of a working, with the document and page it was read from (L-20.2).",
+        "properties": {
+          "awaiting_review": {
+            "title": "Awaiting Review",
+            "type": "boolean"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "relies_on_manual": {
+            "title": "Relies On Manual",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "label",
+          "text",
+          "evidence",
+          "awaiting_review",
+          "relies_on_manual"
+        ],
+        "title": "IncomeFigure",
+        "type": "object"
+      },
+      "IncomeProgram": {
+        "description": "One program (or other-income line) worked out for one applicant.",
+        "properties": {
+          "awaiting": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Awaiting",
+            "type": "array"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeFactor"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeFigure"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "measure": {
+            "enum": [
+              "income",
+              "instalment_capacity"
+            ],
+            "title": "Measure",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "monthly": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly"
+          },
+          "monthly_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Text"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "computed",
+              "incomplete"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "measure",
+          "status",
+          "formula",
+          "figures",
+          "factors",
+          "steps",
+          "missing",
+          "awaiting",
+          "notes"
+        ],
+        "title": "IncomeProgram",
+        "type": "object"
+      },
+      "IncomeStep": {
+        "description": "One line of the arithmetic, in the order it is done.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "text"
+        ],
+        "title": "IncomeStep",
+        "type": "object"
+      },
       "IncorporationFact": {
         "description": "The company's incorporation as the certificate of incorporation records it.",
         "properties": {
@@ -7151,6 +7978,96 @@
           }
         },
         "title": "IncorporationFact",
+        "type": "object"
+      },
+      "IndicativeEligibility": {
+        "description": "What the declared values allow. Never an approval or a decline; never part of the CAM.",
+        "properties": {
+          "below_product_minimum": {
+            "title": "Below Product Minimum",
+            "type": "boolean"
+          },
+          "binding": {
+            "enum": [
+              "requested",
+              "foir",
+              "ltv",
+              "loan_to_income",
+              "product"
+            ],
+            "title": "Binding",
+            "type": "string"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "eligible_inr": {
+            "title": "Eligible Inr",
+            "type": "integer"
+          },
+          "emi_per_lakh_inr": {
+            "title": "Emi Per Lakh Inr",
+            "type": "integer"
+          },
+          "foir_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Foir Pct"
+          },
+          "headroom_inr": {
+            "title": "Headroom Inr",
+            "type": "integer"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/EligibilityLimit"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "requested_inr": {
+            "title": "Requested Inr",
+            "type": "integer"
+          },
+          "roi_pct": {
+            "title": "Roi Pct",
+            "type": "number"
+          },
+          "shortfall_inr": {
+            "title": "Shortfall Inr",
+            "type": "integer"
+          },
+          "tenor_months": {
+            "title": "Tenor Months",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case_id",
+          "requested_inr",
+          "eligible_inr",
+          "binding",
+          "shortfall_inr",
+          "headroom_inr",
+          "below_product_minimum",
+          "limits",
+          "roi_pct",
+          "tenor_months",
+          "emi_per_lakh_inr",
+          "complete"
+        ],
+        "title": "IndicativeEligibility",
         "type": "object"
       },
       "IngestIntegrityEvidence": {
@@ -7687,6 +8604,460 @@
         "title": "IngestIntegrityRevision",
         "type": "object"
       },
+      "IntakeCreated": {
+        "description": "POST /api/cases/intake: the case and its files, created together.",
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/CaseDetail"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/UploadResult"
+          }
+        },
+        "required": [
+          "case",
+          "upload"
+        ],
+        "title": "IntakeCreated",
+        "type": "object"
+      },
+      "IntakeDocuments": {
+        "properties": {
+          "min_files": {
+            "title": "Min Files",
+            "type": "integer"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "suggested": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggested",
+            "type": "array"
+          }
+        },
+        "required": [
+          "required",
+          "min_files"
+        ],
+        "title": "IntakeDocuments",
+        "type": "object"
+      },
+      "IntakeField": {
+        "description": "One field of the form (config/intake.yaml).",
+        "properties": {
+          "alternative": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternative"
+          },
+          "from_section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Section"
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "enum": [
+                  "individual",
+                  "entity"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holder"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Option"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "show_when": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show When"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "amount",
+              "number",
+              "months",
+              "choice",
+              "yes_no",
+              "pan",
+              "gstin",
+              "cin_or_llpin",
+              "udyam",
+              "digits",
+              "pincode",
+              "date",
+              "parties"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "unless": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unless"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "IntakeField",
+        "type": "object"
+      },
+      "IntakeIdentifier": {
+        "description": "An identifier box on the start screen: always optional.",
+        "properties": {
+          "holder": {
+            "anyOf": [
+              {
+                "enum": [
+                  "individual",
+                  "entity"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holder"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "show_when": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show When"
+          },
+          "type": {
+            "enum": [
+              "pan",
+              "gstin",
+              "cin_or_llpin",
+              "udyam",
+              "text"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "unless": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unless"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "IntakeIdentifier",
+        "type": "object"
+      },
+      "IntakePeople": {
+        "description": "A section whose rows are the case's parties.",
+        "properties": {
+          "default_role": {
+            "title": "Default Role",
+            "type": "string"
+          },
+          "primary_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Role"
+          }
+        },
+        "required": [
+          "default_role"
+        ],
+        "title": "IntakePeople",
+        "type": "object"
+      },
+      "IntakeProduct": {
+        "properties": {
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/IntakeSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "start": {
+            "$ref": "#/components/schemas/IntakeStart"
+          }
+        },
+        "required": [
+          "start",
+          "sections"
+        ],
+        "title": "IntakeProduct",
+        "type": "object"
+      },
+      "IntakeRefusal": {
+        "description": "Why POST /api/cases/intake created nothing (422): `code` says which rule, `message` says it in\nwords. No case and no file is left behind.",
+        "properties": {
+          "code": {
+            "enum": [
+              "bad_body",
+              "case_part",
+              "case_invalid",
+              "minimum_missing",
+              "identifier_invalid",
+              "too_few_files"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "min_files": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Files"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "registered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "IntakeRefusal",
+        "type": "object"
+      },
+      "IntakeRefusalResponse": {
+        "description": "The body of a 422 from POST /api/cases/intake.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/IntakeRefusal"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "IntakeRefusalResponse",
+        "type": "object"
+      },
+      "IntakeSection": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/IntakeField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntakePeople"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat"
+          },
+          "show_when": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show When"
+          }
+        },
+        "required": [
+          "id",
+          "fields"
+        ],
+        "title": "IntakeSection",
+        "type": "object"
+      },
+      "IntakeStart": {
+        "properties": {
+          "documents": {
+            "$ref": "#/components/schemas/IntakeDocuments"
+          },
+          "identifiers": {
+            "items": {
+              "$ref": "#/components/schemas/IntakeIdentifier"
+            },
+            "title": "Identifiers",
+            "type": "array"
+          },
+          "message_required": {
+            "default": false,
+            "title": "Message Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documents",
+          "identifiers"
+        ],
+        "title": "IntakeStart",
+        "type": "object"
+      },
       "IntegrityReview": {
         "description": "F-07A: a person's conclusion on a file, after looking at its evidence. Never set by\nthe checks; the latest recorded is shown, every one is kept.",
         "properties": {
@@ -7853,6 +9224,2897 @@
           "state"
         ],
         "title": "IntegrityStatus",
+        "type": "object"
+      },
+      "LapApplicant": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "profile_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Label"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "seq",
+          "name",
+          "role",
+          "profile",
+          "values",
+          "role_label"
+        ],
+        "title": "LapApplicant",
+        "type": "object"
+      },
+      "LapApplicantChange": {
+        "description": "An applicant's row as it is to be: every value of the row (a value left out is cleared). Used to\nchange an applicant (its key is in the path) and to add one (the engine gives the key).",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "reason",
+          "values"
+        ],
+        "title": "LapApplicantChange",
+        "type": "object"
+      },
+      "LapAppliesTo": {
+        "additionalProperties": false,
+        "description": "When an item applies (L-06.1, L-06.2). Every key given must match; a key left out matches\neverything. Values are ids of config/lap_intake.yaml's option lists.",
+        "properties": {
+          "case_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Types"
+          },
+          "has": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has"
+          },
+          "other_income": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Income"
+          },
+          "profiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profiles"
+          },
+          "property_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Property Types"
+          },
+          "roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roles"
+          }
+        },
+        "title": "LapAppliesTo",
+        "type": "object"
+      },
+      "LapCaseCreate": {
+        "properties": {
+          "applicants": {
+            "items": {
+              "$ref": "#/components/schemas/LapRow"
+            },
+            "title": "Applicants",
+            "type": "array"
+          },
+          "duplicate_override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Override Reason"
+          },
+          "loan": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Loan",
+            "type": "object"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/LapRow"
+            },
+            "title": "Properties",
+            "type": "array"
+          }
+        },
+        "required": [
+          "loan",
+          "applicants",
+          "properties"
+        ],
+        "title": "LapCaseCreate",
+        "type": "object"
+      },
+      "LapCaseDetail": {
+        "properties": {
+          "applicants": {
+            "items": {
+              "$ref": "#/components/schemas/LapApplicant"
+            },
+            "title": "Applicants",
+            "type": "array"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "loan": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Loan",
+            "type": "object"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/LapProperty"
+            },
+            "title": "Properties",
+            "type": "array"
+          }
+        },
+        "required": [
+          "case_id",
+          "loan",
+          "applicants",
+          "properties"
+        ],
+        "title": "LapCaseDetail",
+        "type": "object"
+      },
+      "LapChecklist": {
+        "description": "The loan against property checklist (docs/lap-functional-requirements.md L-06), derived after a\ncase is created from its applicants, properties and case type (engine/lap/checklist.py).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LapItemDef"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "pending_document_types": {
+            "items": {
+              "$ref": "#/components/schemas/LapPendingType"
+            },
+            "title": "Pending Document Types",
+            "type": "array"
+          },
+          "review_gate_stages": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Review Gate Stages",
+            "type": "array"
+          },
+          "review_gate_threshold": {
+            "title": "Review Gate Threshold",
+            "type": "integer"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/LapStage"
+            },
+            "minItems": 1,
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "review_gate_threshold",
+          "review_gate_stages",
+          "stages",
+          "sections",
+          "items"
+        ],
+        "title": "LapChecklist",
+        "type": "object"
+      },
+      "LapDeviationCategory": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "LapDeviationCategory",
+        "type": "object"
+      },
+      "LapDocumentType": {
+        "description": "A document type the loan against property checklist names that is not published yet.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "LapDocumentType",
+        "type": "object"
+      },
+      "LapDraft": {
+        "properties": {
+          "applicants": {
+            "items": {
+              "$ref": "#/components/schemas/LapRow"
+            },
+            "title": "Applicants",
+            "type": "array"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "loan": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Loan",
+            "type": "object"
+          },
+          "message_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Message Fields",
+            "type": "array"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/LapRow"
+            },
+            "title": "Properties",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "LapDraft",
+        "type": "object"
+      },
+      "LapDraftBody": {
+        "description": "The form as typed, not yet a case: the values of each section, the rows' keys, and the paths of\nthe values taken from a pasted message (so they stay marked). No files.",
+        "properties": {
+          "applicants": {
+            "items": {
+              "$ref": "#/components/schemas/LapRow"
+            },
+            "title": "Applicants",
+            "type": "array"
+          },
+          "loan": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Loan",
+            "type": "object"
+          },
+          "message_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Message Fields",
+            "type": "array"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/LapRow"
+            },
+            "title": "Properties",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "LapDraftBody",
+        "type": "object"
+      },
+      "LapDraftSummary": {
+        "properties": {
+          "amount_inr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Inr"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "updated_at"
+        ],
+        "title": "LapDraftSummary",
+        "type": "object"
+      },
+      "LapField": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "select",
+              "text",
+              "amount",
+              "months",
+              "pan",
+              "checkbox",
+              "aadhaar_last4",
+              "gstin",
+              "udyam",
+              "checks",
+              "pin",
+              "owners",
+              "names"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options"
+          },
+          "required": {
+            "anyOf": [
+              {
+                "enum": [
+                  "all",
+                  "first"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
+          },
+          "show_when": {
+            "additionalProperties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Show When",
+            "type": "object"
+          },
+          "zero_allowed": {
+            "default": false,
+            "title": "Zero Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "LapField",
+        "type": "object"
+      },
+      "LapForm": {
+        "properties": {
+          "branch_default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Default"
+          },
+          "options": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/LapOption"
+              },
+              "type": "array"
+            },
+            "title": "Options",
+            "type": "object"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/LapSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "options",
+          "sections",
+          "branch_default"
+        ],
+        "title": "LapForm",
+        "type": "object"
+      },
+      "LapIncomeAssessment": {
+        "properties": {
+          "applicants": {
+            "items": {
+              "$ref": "#/components/schemas/ApplicantIncome"
+            },
+            "title": "Applicants",
+            "type": "array"
+          },
+          "awaiting": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Awaiting",
+            "type": "array"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "combined_monthly": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Monthly"
+          },
+          "combined_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Text"
+          },
+          "config_version": {
+            "title": "Config Version",
+            "type": "string"
+          },
+          "instalment_capacity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instalment Capacity"
+          },
+          "instalment_capacity_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instalment Capacity Text"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "not_counted": {
+            "items": {
+              "$ref": "#/components/schemas/NotCounted"
+            },
+            "title": "Not Counted",
+            "type": "array"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_id",
+          "config_version",
+          "applicants",
+          "not_counted",
+          "missing",
+          "awaiting",
+          "provisional"
+        ],
+        "title": "LapIncomeAssessment",
+        "type": "object"
+      },
+      "LapIncomeChoice": {
+        "description": "The analyst's choice for one applicant (L-20.4, L-20.1a), with the reason kept in the decision log.",
+        "properties": {
+          "included": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included"
+          },
+          "program": {
+            "minLength": 1,
+            "title": "Program",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "program",
+              "other_income"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "program",
+          "reason"
+        ],
+        "title": "LapIncomeChoice",
+        "type": "object"
+      },
+      "LapItemDef": {
+        "additionalProperties": false,
+        "description": "A loan against property checklist item (L-06.2), repeated per applicant or per property by\nits scope (L-06.3).",
+        "properties": {
+          "applies_to": {
+            "$ref": "#/components/schemas/LapAppliesTo"
+          },
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "blocking": {
+            "title": "Blocking",
+            "type": "boolean"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverageRule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "request": {
+            "title": "Request",
+            "type": "string"
+          },
+          "satisfied_by": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Satisfied By",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "case",
+              "applicant",
+              "property",
+              "owner"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "published_policy",
+              "regulatory",
+              "industry_standard",
+              "provisional",
+              "rbl_supplied"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "weight": {
+            "exclusiveMinimum": 0.0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "section",
+          "scope",
+          "stage",
+          "satisfied_by",
+          "blocking",
+          "weight",
+          "why",
+          "basis",
+          "request",
+          "source"
+        ],
+        "title": "LapItemDef",
+        "type": "object"
+      },
+      "LapList": {
+        "description": "A list the bank supplies. `values: null` is a list not supplied.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "source": {
+            "enum": [
+              "published_policy",
+              "regulatory",
+              "industry_standard",
+              "provisional",
+              "rbl_supplied"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "provisional"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          }
+        },
+        "required": [
+          "label",
+          "source",
+          "status"
+        ],
+        "title": "LapList",
+        "type": "object"
+      },
+      "LapLoanChange": {
+        "description": "The loan's values as they are to be, the case type among them: every value (one left out is cleared).",
+        "properties": {
+          "loan": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Loan",
+            "type": "object"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "loan"
+        ],
+        "title": "LapLoanChange",
+        "type": "object"
+      },
+      "LapNorm": {
+        "properties": {
+          "case_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Types"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "family": {
+            "enum": [
+              "eligibility",
+              "applicant",
+              "bureau",
+              "property",
+              "legal",
+              "documentation"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "pd_gap": {
+            "default": "ask",
+            "enum": [
+              "ask",
+              "skip"
+            ],
+            "title": "Pd Gap",
+            "type": "string"
+          },
+          "pd_gap_question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pd Gap Question"
+          },
+          "pd_question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pd Question"
+          },
+          "profiles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profiles"
+          },
+          "roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roles"
+          },
+          "scope": {
+            "default": "case",
+            "enum": [
+              "case",
+              "applicant",
+              "property"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "published_policy",
+              "regulatory",
+              "industry_standard",
+              "provisional",
+              "rbl_supplied"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "provisional"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tests": {
+            "items": {
+              "$ref": "#/components/schemas/LapTest"
+            },
+            "minItems": 1,
+            "title": "Tests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "family",
+          "label",
+          "category",
+          "tests",
+          "source",
+          "status"
+        ],
+        "title": "LapNorm",
+        "type": "object"
+      },
+      "LapNormsConfig": {
+        "description": "`policy.lap`: the loan against property norms.",
+        "properties": {
+          "bureau": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Bureau",
+            "type": "object"
+          },
+          "deviation_categories": {
+            "items": {
+              "$ref": "#/components/schemas/LapDeviationCategory"
+            },
+            "title": "Deviation Categories",
+            "type": "array"
+          },
+          "families": {
+            "items": {
+              "enum": [
+                "eligibility",
+                "applicant",
+                "bureau",
+                "property",
+                "legal",
+                "documentation"
+              ],
+              "type": "string"
+            },
+            "title": "Families",
+            "type": "array"
+          },
+          "income": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Income",
+            "type": "object"
+          },
+          "lists": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LapList"
+            },
+            "title": "Lists",
+            "type": "object"
+          },
+          "norms": {
+            "items": {
+              "$ref": "#/components/schemas/LapNorm"
+            },
+            "title": "Norms",
+            "type": "array"
+          },
+          "pd_questions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Pd Questions",
+            "type": "object"
+          },
+          "vintage_sources": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Vintage Sources",
+            "type": "object"
+          }
+        },
+        "required": [
+          "families",
+          "deviation_categories",
+          "lists",
+          "norms"
+        ],
+        "title": "LapNormsConfig",
+        "type": "object"
+      },
+      "LapOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "LapOption",
+        "type": "object"
+      },
+      "LapOutcomeEvidence": {
+        "description": "What the outcome was read from.",
+        "properties": {
+          "awaiting_review": {
+            "default": false,
+            "title": "Awaiting Review",
+            "type": "boolean"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "value",
+          "document_id"
+        ],
+        "title": "LapOutcomeEvidence",
+        "type": "object"
+      },
+      "LapPackDocument": {
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "page_from": {
+            "title": "Page From",
+            "type": "integer"
+          },
+          "page_to": {
+            "title": "Page To",
+            "type": "integer"
+          },
+          "reasons": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "file_name",
+          "page_from",
+          "page_to",
+          "types"
+        ],
+        "title": "LapPackDocument",
+        "type": "object"
+      },
+      "LapPackFact": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "LapPackFact",
+        "type": "object"
+      },
+      "LapPendingType": {
+        "description": "A document type the checklist names that the document types do not hold yet. Its items are\nsatisfied once the type is published and documents are recognised as it (L-07).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "LapPendingType",
+        "type": "object"
+      },
+      "LapPrefill": {
+        "properties": {
+          "stripped": {
+            "items": {
+              "$ref": "#/components/schemas/StrippedSpan"
+            },
+            "title": "Stripped",
+            "type": "array"
+          },
+          "text_sha256": {
+            "title": "Text Sha256",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/LapProposedValue"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "text_sha256",
+          "values",
+          "stripped"
+        ],
+        "title": "LapPrefill",
+        "type": "object"
+      },
+      "LapPrefillCandidate": {
+        "properties": {
+          "span": {
+            "$ref": "#/components/schemas/Span"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "span"
+        ],
+        "title": "LapPrefillCandidate",
+        "type": "object"
+      },
+      "LapPrefillRequest": {
+        "properties": {
+          "text": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "LapPrefillRequest",
+        "type": "object"
+      },
+      "LapProperty": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "seq",
+          "values"
+        ],
+        "title": "LapProperty",
+        "type": "object"
+      },
+      "LapPropertyChange": {
+        "description": "A property's row as it is to be: every value of the row (a value left out is cleared).",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "reason",
+          "values"
+        ],
+        "title": "LapPropertyChange",
+        "type": "object"
+      },
+      "LapProposedValue": {
+        "description": "One value the message proposes for a field of the form, with where it was read. Nothing is stored:\nthe person reviews and applies it. `unclear` carries no value, only the candidates.",
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/LapPrefillCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "row": {
+            "minimum": 0.0,
+            "title": "Row",
+            "type": "integer"
+          },
+          "section": {
+            "enum": [
+              "loan",
+              "applicants",
+              "properties"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Span"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "found",
+              "unclear",
+              "not_found",
+              "invalid"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "section",
+          "row",
+          "field",
+          "status"
+        ],
+        "title": "LapProposedValue",
+        "type": "object"
+      },
+      "LapRcuPack": {
+        "description": "The documents risk containment is asked to look at (L-15.2).",
+        "properties": {
+          "frozen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen At"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/LapRcuPick"
+            },
+            "title": "Picks",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "provisional",
+              "confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "picks"
+        ],
+        "title": "LapRcuPack",
+        "type": "object"
+      },
+      "LapRcuPick": {
+        "properties": {
+          "added_since_initiation": {
+            "default": false,
+            "title": "Added Since Initiation",
+            "type": "boolean"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "page_from": {
+            "title": "Page From",
+            "type": "integer"
+          },
+          "page_to": {
+            "title": "Page To",
+            "type": "integer"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/LapRcuReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_id",
+          "file_name",
+          "page_from",
+          "page_to",
+          "types",
+          "reasons"
+        ],
+        "title": "LapRcuPick",
+        "type": "object"
+      },
+      "LapRcuReason": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "LapRcuReason",
+        "type": "object"
+      },
+      "LapRemoval": {
+        "description": "Taking a co-applicant or guarantor off the case.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "LapRemoval",
+        "type": "object"
+      },
+      "LapReportDocument": {
+        "description": "A report of the case with the values the configuration shows of it.",
+        "properties": {
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/LapReportTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/LapReportValue"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_id",
+          "type",
+          "values",
+          "tables"
+        ],
+        "title": "LapReportDocument",
+        "type": "object"
+      },
+      "LapReportTable": {
+        "properties": {
+          "awaiting_review": {
+            "default": false,
+            "title": "Awaiting Review",
+            "type": "boolean"
+          },
+          "column_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Column Ids",
+            "type": "array"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "pages": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "table": {
+            "title": "Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "label",
+          "columns",
+          "column_ids",
+          "rows",
+          "pages",
+          "document_id"
+        ],
+        "title": "LapReportTable",
+        "type": "object"
+      },
+      "LapReportValue": {
+        "description": "One field of a report as read: its value, where on the report it came from, and whether a person has\nstill to confirm it.",
+        "properties": {
+          "awaiting_review": {
+            "default": false,
+            "title": "Awaiting Review",
+            "type": "boolean"
+          },
+          "corrected": {
+            "default": false,
+            "title": "Corrected",
+            "type": "boolean"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "format": {
+            "default": "text",
+            "enum": [
+              "text",
+              "inr",
+              "number"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "document_id"
+        ],
+        "title": "LapReportValue",
+        "type": "object"
+      },
+      "LapRow": {
+        "properties": {
+          "key": {
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "LapRow",
+        "type": "object"
+      },
+      "LapSection": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/LapField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "enum": [
+              "loan",
+              "applicants",
+              "properties"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "max_rows": {
+            "default": 1,
+            "title": "Max Rows",
+            "type": "integer"
+          },
+          "min_rows": {
+            "default": 1,
+            "title": "Min Rows",
+            "type": "integer"
+          },
+          "repeating": {
+            "title": "Repeating",
+            "type": "boolean"
+          },
+          "required_any": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Any",
+            "type": "array"
+          },
+          "required_any_rows": {
+            "default": "first",
+            "enum": [
+              "all",
+              "first"
+            ],
+            "title": "Required Any Rows",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "repeating",
+          "fields"
+        ],
+        "title": "LapSection",
+        "type": "object"
+      },
+      "LapStage": {
+        "description": "A bank stage a loan against property document is needed by (L-06.4).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "LapStage",
+        "type": "object"
+      },
+      "LapTest": {
+        "description": "One comparison of an input: a number against a threshold (min, max or a range), or a value against a list.",
+        "properties": {
+          "by_profile": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By Profile"
+          },
+          "from_list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From List"
+          },
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "min",
+              "max",
+              "range",
+              "in",
+              "not_in"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "threshold_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold From"
+          },
+          "threshold_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Max"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "x",
+                  "%",
+                  "days",
+                  "years",
+                  "inr",
+                  "count",
+                  "score"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          }
+        },
+        "required": [
+          "input",
+          "kind"
+        ],
+        "title": "LapTest",
+        "type": "object"
+      },
+      "LapVerificationChange": {
+        "additionalProperties": false,
+        "description": "A change to a verification task: only the fields sent change (null clears one), with the reason,\nwhich is kept with the change in the decision log.",
+        "properties": {
+          "date_initiated": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Initiated"
+          },
+          "date_report_received": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Report Received"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "vendor": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "LapVerificationChange",
+        "type": "object"
+      },
+      "LapVerificationDocument": {
+        "description": "A document on the case a task's report can be linked to.",
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "page_from": {
+            "title": "Page From",
+            "type": "integer"
+          },
+          "page_to": {
+            "title": "Page To",
+            "type": "integer"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "file_name",
+          "page_from",
+          "page_to",
+          "types"
+        ],
+        "title": "LapVerificationDocument",
+        "type": "object"
+      },
+      "LapVerificationKind": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "outcomes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Outcomes",
+            "type": "array"
+          },
+          "scope": {
+            "enum": [
+              "property",
+              "case",
+              "applicant"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "slot_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Label"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "scope"
+        ],
+        "title": "LapVerificationKind",
+        "type": "object"
+      },
+      "LapVerificationLabel": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "LapVerificationLabel",
+        "type": "object"
+      },
+      "LapVerificationPack": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/LapPackFact"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/LapPackDocument"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/LapPackFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "provisional": {
+            "default": false,
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "scope_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Label"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "task_id",
+          "kind",
+          "kind_label",
+          "facts",
+          "contacts",
+          "documents"
+        ],
+        "title": "LapVerificationPack",
+        "type": "object"
+      },
+      "LapVerificationReport": {
+        "description": "What a task's linked report says (L-15.5), and the documents shown beside it.",
+        "properties": {
+          "primary": {
+            "$ref": "#/components/schemas/LapReportDocument"
+          },
+          "related": {
+            "items": {
+              "$ref": "#/components/schemas/LapReportDocument"
+            },
+            "title": "Related",
+            "type": "array"
+          },
+          "related_missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Related Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "primary"
+        ],
+        "title": "LapVerificationReport",
+        "type": "object"
+      },
+      "LapVerificationTask": {
+        "properties": {
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          },
+          "changed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By Name"
+          },
+          "date_initiated": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Initiated"
+          },
+          "date_report_received": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Report Received"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
+          },
+          "flagged": {
+            "default": false,
+            "title": "Flagged",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "linked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked By"
+          },
+          "needed": {
+            "title": "Needed",
+            "type": "boolean"
+          },
+          "not_needed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "property_removed",
+                  "not_proposed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Needed"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "outcome_read": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome Read"
+          },
+          "outcome_read_evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LapOutcomeEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rcu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LapRcuPack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LapVerificationReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reports": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "review_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Item Id"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "scope_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Label"
+          },
+          "slot": {
+            "title": "Slot",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "vendor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "scope",
+          "slot",
+          "needed",
+          "status",
+          "reports"
+        ],
+        "title": "LapVerificationTask",
+        "type": "object"
+      },
+      "LapVerifications": {
+        "description": "A case's verifications, with the configuration's words for them.",
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/LapVerificationDocument"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/LapVerificationKind"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "outcome_from": {
+            "title": "Outcome From",
+            "type": "string"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/LapVerificationLabel"
+            },
+            "title": "Outcomes",
+            "type": "array"
+          },
+          "review_outcomes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Outcomes",
+            "type": "array"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/LapVerificationLabel"
+            },
+            "title": "Statuses",
+            "type": "array"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/LapVerificationTask"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "case_id",
+          "kinds",
+          "statuses",
+          "outcomes",
+          "outcome_from",
+          "tasks",
+          "documents"
+        ],
+        "title": "LapVerifications",
         "type": "object"
       },
       "LogicalDocument": {
@@ -8171,6 +12433,13 @@
             "title": "Constitutions",
             "type": "array"
           },
+          "customer_types": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Customer Types",
+            "type": "array"
+          },
           "facilities": {
             "items": {
               "$ref": "#/components/schemas/Option"
@@ -8180,6 +12449,28 @@
           },
           "features": {
             "$ref": "#/components/schemas/Features"
+          },
+          "form_field_max_kb": {
+            "default": 256,
+            "title": "Form Field Max Kb",
+            "type": "integer"
+          },
+          "intake": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IntakeProduct"
+            },
+            "title": "Intake",
+            "type": "object"
+          },
+          "product_case_types": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Option"
+              },
+              "type": "array"
+            },
+            "title": "Product Case Types",
+            "type": "object"
           },
           "product_default": {
             "anyOf": [
@@ -8194,9 +12485,16 @@
           },
           "products": {
             "items": {
-              "$ref": "#/components/schemas/Option"
+              "$ref": "#/components/schemas/ProductMeta"
             },
             "title": "Products",
+            "type": "array"
+          },
+          "programs": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Programs",
             "type": "array"
           }
         },
@@ -8947,6 +13245,77 @@
         "title": "NormComponent",
         "type": "object"
       },
+      "NormFigure": {
+        "description": "One figure a step of a loan against property norm's working used (L-25): its value as written and where it\ncame from. A figure read from a document names the document as the screens name it and carries the page and\nthe printed line (`evidence`); any other says which it is: the application form, the appraisal itself, the\nchecklist, or the configuration, with the key it is set at.",
+        "properties": {
+          "awaiting_review": {
+            "default": false,
+            "title": "Awaiting Review",
+            "type": "boolean"
+          },
+          "basis": {
+            "default": "document",
+            "enum": [
+              "document",
+              "form",
+              "declared",
+              "case",
+              "checklist",
+              "configuration"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "relies_on_manual": {
+            "default": false,
+            "title": "Relies On Manual",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "NormFigure",
+        "type": "object"
+      },
       "NormInput": {
         "description": "One source figure a norm used, with where it came from (F-20.2).",
         "properties": {
@@ -8962,7 +13331,9 @@
               "case",
               "checklist",
               "statements_coverage",
-              "not_requested"
+              "not_requested",
+              "declared",
+              "form"
             ],
             "title": "Basis",
             "type": "string"
@@ -9006,6 +13377,17 @@
             "title": "Statement",
             "type": "boolean"
           },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
           "value": {
             "anyOf": [
               {
@@ -9034,6 +13416,141 @@
           "value"
         ],
         "title": "NormInput",
+        "type": "object"
+      },
+      "NormPart": {
+        "description": "One applicant's or one property's result of a loan against property norm (L-25.2); the norm's result is\nthe worst of its parts: a deviation, then cannot evaluate, then met.",
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "actual_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Text"
+          },
+          "basis_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis Note"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/NormInput"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "pass",
+              "deviation",
+              "cannot_evaluate",
+              "not_applicable"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zero_denominator",
+                  "denominator_not_positive",
+                  "awaiting_review",
+                  "list_not_supplied"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Inputs",
+            "type": "array"
+          },
+          "required": {
+            "title": "Required",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/NormStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "sum_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sum Text"
+          },
+          "threshold_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Basis"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "outcome",
+          "required"
+        ],
+        "title": "NormPart",
         "type": "object"
       },
       "NormResult": {
@@ -9109,7 +13626,11 @@
               "eligibility",
               "ratios",
               "security_cover",
-              "documentation"
+              "documentation",
+              "applicant",
+              "bureau",
+              "property",
+              "legal"
             ],
             "title": "Family",
             "type": "string"
@@ -9183,6 +13704,13 @@
             "title": "Outcome",
             "type": "string"
           },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/NormPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
           "provisional": {
             "default": false,
             "title": "Provisional",
@@ -9205,7 +13733,8 @@
                 "enum": [
                   "zero_denominator",
                   "denominator_not_positive",
-                  "awaiting_review"
+                  "awaiting_review",
+                  "list_not_supplied"
                 ],
                 "type": "string"
               },
@@ -9226,6 +13755,16 @@
             "title": "Required",
             "type": "string"
           },
+          "scope": {
+            "default": "case",
+            "enum": [
+              "case",
+              "applicant",
+              "property"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
           "source": {
             "anyOf": [
               {
@@ -9237,6 +13776,24 @@
             ],
             "title": "Source"
           },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/NormStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "sum_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sum Text"
+          },
           "threshold": {
             "anyOf": [
               {
@@ -9247,6 +13804,17 @@
               }
             ],
             "title": "Threshold"
+          },
+          "threshold_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Basis"
           },
           "threshold_text": {
             "anyOf": [
@@ -9282,6 +13850,108 @@
           "category_label"
         ],
         "title": "NormResult",
+        "type": "object"
+      },
+      "NormStep": {
+        "description": "One step of how a loan against property norm reached its figure, in the order it is done (L-25).",
+        "properties": {
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/NormFigure"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "how": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/NormStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "NormStep",
+        "type": "object"
+      },
+      "NotApplicableItem": {
+        "description": "Loan against property: an item that does not apply to an applicant, a property or the case,\nand why (L-06.5).",
+        "properties": {
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "name",
+          "group",
+          "reason"
+        ],
+        "title": "NotApplicableItem",
+        "type": "object"
+      },
+      "NotCounted": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "reason"
+        ],
+        "title": "NotCounted",
         "type": "object"
       },
       "Obligation": {
@@ -9352,6 +14022,65 @@
           "label"
         ],
         "title": "Option",
+        "type": "object"
+      },
+      "OtherIncomeLine": {
+        "properties": {
+          "choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncomeChoiceRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted"
+          },
+          "counted_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted Text"
+          },
+          "declared": {
+            "title": "Declared",
+            "type": "boolean"
+          },
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          },
+          "program": {
+            "$ref": "#/components/schemas/IncomeProgram"
+          },
+          "proposed": {
+            "title": "Proposed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "program",
+          "declared",
+          "included",
+          "proposed"
+        ],
+        "title": "OtherIncomeLine",
         "type": "object"
       },
       "OutboxMessage": {
@@ -9551,7 +14280,10 @@
               "partner",
               "proprietor",
               "guarantor",
-              "promoter"
+              "promoter",
+              "applicant",
+              "co_applicant",
+              "owner_only"
             ],
             "title": "Role",
             "type": "string"
@@ -9845,6 +14577,8 @@
           "area": {
             "enum": [
               "identity",
+              "income",
+              "property",
               "turnover",
               "accounts",
               "obligations",
@@ -10019,6 +14753,8 @@
           "area": {
             "enum": [
               "identity",
+              "income",
+              "property",
               "turnover",
               "accounts",
               "obligations",
@@ -10229,6 +14965,15 @@
               }
             ],
             "title": "Period"
+          },
+          "product": {
+            "default": "bbg",
+            "enum": [
+              "bbg",
+              "lap"
+            ],
+            "title": "Product",
+            "type": "string"
           }
         },
         "required": [
@@ -10277,7 +15022,11 @@
               "eligibility",
               "ratios",
               "security_cover",
-              "documentation"
+              "documentation",
+              "applicant",
+              "bureau",
+              "property",
+              "legal"
             ],
             "title": "Family",
             "type": "string"
@@ -10642,6 +15391,16 @@
             "title": "Deviation Categories",
             "type": "array"
           },
+          "lap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LapNormsConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "norms": {
             "items": {
               "$ref": "#/components/schemas/PolicyNorm"
@@ -10676,11 +15435,21 @@
       },
       "ProductGroup": {
         "properties": {
+          "case_product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Product"
+          },
           "facilities": {
             "items": {
               "type": "string"
             },
-            "minItems": 1,
             "title": "Facilities",
             "type": "array"
           },
@@ -10695,27 +15464,164 @@
         },
         "required": [
           "key",
-          "label",
-          "facilities"
+          "label"
         ],
         "title": "ProductGroup",
         "type": "object"
       },
+      "ProductMeta": {
+        "description": "A product a case can be opened under, with the lists a case of it may carry (config/app.yaml).",
+        "properties": {
+          "case_types": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Case Types",
+            "type": "array"
+          },
+          "customer_types": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Customer Types",
+            "type": "array"
+          },
+          "form": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "minimum": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Minimum",
+            "type": "array"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "programs": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Programs",
+            "type": "array"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "tabs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tabs"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "prefix",
+          "case_types",
+          "stages",
+          "customer_types",
+          "programs",
+          "minimum"
+        ],
+        "title": "ProductMeta",
+        "type": "object"
+      },
       "ProposalRequest": {
+        "description": "What the start screen has so far. Every part is optional: with no text nothing is read, and\nthe answer is only the duplicate check and what the product's minimum still lacks.",
         "properties": {
           "channel": {
             "title": "Channel",
             "type": "string"
           },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxProperties": 100,
+            "title": "Fields",
+            "type": "object"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/HeaderField"
+                },
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "maxProperties": 20,
+            "title": "Groups",
+            "type": "object"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product"
+          },
           "text": {
-            "minLength": 1,
-            "title": "Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
           }
         },
         "required": [
-          "channel",
-          "text"
+          "channel"
         ],
         "title": "ProposalRequest",
         "type": "object"
@@ -10757,6 +15663,17 @@
               }
             ],
             "title": "Note"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
           },
           "span": {
             "anyOf": [
@@ -10823,6 +15740,11 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "no_longer_needed": {
+            "default": false,
+            "title": "No Longer Needed",
+            "type": "boolean"
           },
           "resolved": {
             "default": false,
@@ -10905,11 +15827,25 @@
             "title": "Gate Pct",
             "type": "integer"
           },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ChecklistItemState"
             },
             "title": "Items",
+            "type": "array"
+          },
+          "not_applicable": {
+            "items": {
+              "$ref": "#/components/schemas/NotApplicableItem"
+            },
+            "title": "Not Applicable",
             "type": "array"
           },
           "provisional": {
@@ -11686,7 +16622,8 @@
               "manual_entry",
               "finding",
               "transactions",
-              "integrity"
+              "integrity",
+              "verification"
             ],
             "title": "Kind",
             "type": "string"
@@ -13555,7 +18492,9 @@
               "tax",
               "financials",
               "accounts",
-              "obligations"
+              "obligations",
+              "income",
+              "property"
             ],
             "title": "Area",
             "type": "string"
@@ -14888,6 +19827,16 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateConflictResponse"
+                }
+              }
+            },
+            "description": "A matching case exists; give duplicate_override_reason to create anyway."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -14904,7 +19853,7 @@
     },
     "/api/cases/checklist-preview": {
       "post": {
-        "description": "F-12 at intake: the documents the proposed application will need, from the\nvalues on the New appraisal screen. Stores nothing; no case is needed.",
+        "description": "F-12 at intake: the documents the proposed application will need, from the\nvalues on the New appraisal screen (its product, customer and case type, and what\nits form declares). Stores nothing; no case is needed.",
         "operationId": "checklist_preview_api_cases_checklist_preview_post",
         "parameters": [
           {
@@ -14959,9 +19908,102 @@
         "summary": "Checklist Preview"
       }
     },
+    "/api/cases/intake": {
+      "post": {
+        "description": "The New appraisal screen's Create: the case (multipart field `case`, a CaseCreate as JSON) and its\nfiles (field `files`, repeatable; single files or ZIP archives) in one request, stored together or not\nat all. Refused (422, an IntakeRefusal) when the body is over the request limits, the case part is\nmissing, too large or invalid, the product's minimum is not met, an identifier is not valid for its\nbox, or fewer files than the product needs are received as new documents; 409 on a duplicate without\nan override reason. Needs document.upload as well as case.create.",
+        "operationId": "create_case_with_files_api_cases_intake_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "encoding": {
+                "case": {
+                  "contentType": "application/json"
+                }
+              },
+              "schema": {
+                "properties": {
+                  "case": {
+                    "description": "The case to create: a CaseCreate as JSON, at most uploads.max_form_field_kb (Meta.form_field_max_kb).",
+                    "type": "string"
+                  },
+                  "channel": {
+                    "description": "How the files arrived; default upload.",
+                    "type": "string"
+                  },
+                  "files": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "case",
+                  "files"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateConflictResponse"
+                }
+              }
+            },
+            "description": "A matching case exists; give duplicate_override_reason to create anyway."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeRefusalResponse"
+                }
+              }
+            },
+            "description": "Nothing was created."
+          }
+        },
+        "summary": "Create Case With Files"
+      }
+    },
     "/api/cases/proposals": {
       "post": {
-        "description": "F-04: parse a pasted message into a proposed case. Stores nothing.",
+        "description": "F-04: what the start screen has so far, as a proposed case: a pasted message read into fields (when\nthere is one), the values typed so far (they win), the duplicate check and the product's minimum still\nmissing. Stores nothing.",
         "operationId": "propose_case_api_cases_proposals_post",
         "parameters": [
           {
@@ -19726,6 +24768,1342 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/lap/cases": {
+      "post": {
+        "description": "L-02: create a LAP case from its form. 422 names each value missing and each value refused (with\nits reason); 409 lists the cases with an applicant's PAN or the application ID (L-02.3), as the\nbusiness-banking create does, until a duplicate_override_reason is given.",
+        "operationId": "create_lap_case_api_lap_cases_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapCaseCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Lap Case"
+      }
+    },
+    "/api/lap/cases/{case_id}": {
+      "get": {
+        "description": "What a LAP case's form stored: the loan, the applicants and the properties. 404 for a case this\nuser may not see, and for a case not created from the form.",
+        "operationId": "get_lap_case_api_lap_cases__case_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapCaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Lap Case"
+      }
+    },
+    "/api/lap/cases/{case_id}/applicants": {
+      "post": {
+        "description": "L-03.7: add a co-applicant or guarantor, under the next key, with a reason.",
+        "operationId": "add_lap_applicant_api_lap_cases__case_id__applicants_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapApplicantChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapCaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Lap Applicant"
+      }
+    },
+    "/api/lap/cases/{case_id}/applicants/{key}": {
+      "put": {
+        "description": "L-03.7: change an applicant's profile, role, other income or any value of the row, with a reason.",
+        "operationId": "change_lap_applicant_api_lap_cases__case_id__applicants__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapApplicantChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapCaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Lap Applicant"
+      }
+    },
+    "/api/lap/cases/{case_id}/applicants/{key}/removal": {
+      "post": {
+        "description": "L-03.7: take a co-applicant or guarantor off the case, with a reason. The applicant cannot be\nremoved. Documents on file stay, unattributed where they matched this person.",
+        "operationId": "remove_lap_applicant_api_lap_cases__case_id__applicants__key__removal_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapCaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Lap Applicant"
+      }
+    },
+    "/api/lap/cases/{case_id}/income": {
+      "get": {
+        "description": "L-20: each applicant's income under every program their documents support, with its working, the program\napplied (chosen, or proposed until someone chooses), the other income and the combined eligible income.",
+        "operationId": "lap_income_assessment_api_lap_cases__case_id__income_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapIncomeAssessment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lap Income Assessment"
+      }
+    },
+    "/api/lap/cases/{case_id}/income/{key}": {
+      "put": {
+        "description": "L-20.4, L-20.1a: apply a program to an applicant (or set their income aside), or include or leave out one\nof their other-income lines, with a reason kept in the decision log.",
+        "operationId": "choose_lap_income_api_lap_cases__case_id__income__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapIncomeChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapIncomeAssessment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose Lap Income"
+      }
+    },
+    "/api/lap/cases/{case_id}/indicative-eligibility": {
+      "get": {
+        "description": "L-05: what the values declared on the form allow (the calculator of L-23). Indicative, never part of\nthe CAM. 404 for a case this user may not see, and for a case not created from the form.",
+        "operationId": "lap_indicative_eligibility_api_lap_cases__case_id__indicative_eligibility_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndicativeEligibility"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lap Indicative Eligibility"
+      }
+    },
+    "/api/lap/cases/{case_id}/loan": {
+      "put": {
+        "description": "L-01.3: change the loan's values, the case type among them, with a reason.",
+        "operationId": "change_lap_loan_api_lap_cases__case_id__loan_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapLoanChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapCaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Lap Loan"
+      }
+    },
+    "/api/lap/cases/{case_id}/properties/{key}": {
+      "put": {
+        "description": "L-04: change a property's values and its owners, with a reason.",
+        "operationId": "change_lap_property_api_lap_cases__case_id__properties__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapPropertyChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapCaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Lap Property"
+      }
+    },
+    "/api/lap/cases/{case_id}/verifications": {
+      "get": {
+        "description": "L-15: the case's legal and technical verifications of each property and its RCU, proposed from\nconfig/lap_verifications.yaml as the case now stands, each with where it stands.",
+        "operationId": "lap_verification_list_api_lap_cases__case_id__verifications_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapVerifications"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lap Verification List"
+      }
+    },
+    "/api/lap/cases/{case_id}/verifications/{task_id}": {
+      "patch": {
+        "description": "L-15.3, L-15.4: change a verification (its status, vendor, dates, outcome, remarks or linked\ndocument), with a reason kept in the decision log. Only the fields sent change.",
+        "operationId": "change_lap_verification_api_lap_cases__case_id__verifications__task_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapVerificationChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapVerifications"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Lap Verification"
+      }
+    },
+    "/api/lap/cases/{case_id}/verifications/{task_id}/pack": {
+      "get": {
+        "description": "L-15.3: what goes to the agency for one verification: the loan and the property or applicant, the contacts\nmasked, and the documents with why each was chosen. Nothing is sent.",
+        "operationId": "lap_verification_pack_api_lap_cases__case_id__verifications__task_id__pack_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapVerificationPack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lap Verification Pack"
+      }
+    },
+    "/api/lap/cases/{case_id}/verifications/{task_id}/pack.pdf": {
+      "get": {
+        "description": "The same pack as a PDF.",
+        "operationId": "lap_verification_pack_pdf_api_lap_cases__case_id__verifications__task_id__pack_pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lap Verification Pack Pdf"
+      }
+    },
+    "/api/lap/document-types": {
+      "get": {
+        "description": "TC-L14: the document types a person may assign by hand on a loan against property case, beyond the\npublished ones.",
+        "operationId": "lap_document_type_list_api_lap_document_types_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LapDocumentType"
+                  },
+                  "title": "Response Lap Document Type List Api Lap Document Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lap Document Type List"
+      }
+    },
+    "/api/lap/drafts": {
+      "get": {
+        "description": "L-02.4: this person's saved forms, the latest first.",
+        "operationId": "list_lap_drafts_api_lap_drafts_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LapDraftSummary"
+                  },
+                  "title": "Response List Lap Drafts Api Lap Drafts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Lap Drafts"
+      },
+      "post": {
+        "description": "L-02.4: save the form as a draft. A draft has no case ID and no checklist, and holds no files.",
+        "operationId": "save_lap_draft_api_lap_drafts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapDraftBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Lap Draft"
+      }
+    },
+    "/api/lap/drafts/{draft_id}": {
+      "delete": {
+        "operationId": "delete_lap_draft_api_lap_drafts__draft_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Lap Draft"
+      },
+      "get": {
+        "operationId": "get_lap_draft_api_lap_drafts__draft_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Lap Draft"
+      },
+      "put": {
+        "operationId": "replace_lap_draft_api_lap_drafts__draft_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapDraftBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapDraft"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Lap Draft"
+      }
+    },
+    "/api/lap/form": {
+      "get": {
+        "description": "L-02: the form a LAP case is created from (config/lap_intake.yaml): its sections, the lists its\nfields offer, and the signed-in user's branch, which the loan takes when none is chosen.",
+        "operationId": "lap_form_api_lap_form_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapForm"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lap Form"
+      }
+    },
+    "/api/lap/proposals": {
+      "post": {
+        "description": "L-02.1: read a pasted RM message into proposed values for the LAP form, each with where in the message\nit was read. Stores nothing; the person reviews and applies.",
+        "operationId": "propose_lap_values_api_lap_proposals_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LapPrefillRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LapPrefill"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Lap Values"
       }
     },
     "/api/meta": {

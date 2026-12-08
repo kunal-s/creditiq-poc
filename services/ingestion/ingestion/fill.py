@@ -61,7 +61,7 @@ def _fill(cfg: IngestionConfig, req: FillRequest, pages: list[Page], model: Mode
         out.trace.append({"call": "fill", "skipped": "no page has a cue for the fields"})
         return out          # the sweep: pages of another type that never name the field are not read
     if pending and model is not None:
-        read = cue_pages(by_key, list(pending), allowed, cfg.llm.fill_pages) if req.select else allowed
+        read = cue_pages(by_key, list(pending), allowed, cfg.llm.fill_pages, cfg.llm.fill_pages_select) if req.select else allowed
         out.pages_read = [p.no for p in read]
         hints = {k: _hint(r, f.period_end) for k, (f, _, r) in pending.items()}
         found, _, trace = llm_extract.fill(cfg, "case document", [d for _, d, _ in pending.values()], hints, read, model,

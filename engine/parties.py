@@ -24,11 +24,15 @@ import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import load_app_config
+from . import intake
+from .config import ProductConfig, load_app_config
+from .config import product as product_config
 from .configstore import reader
 from .configstore.schema import PartyList
 from .contracts import Party
+from .lap import PRODUCT as LAP_PRODUCT
 from .names import normalise_name, similarity, tokens
+from .identifiers import validate_din, validate_pan_format
 from .review_items import close_item, raise_item
 from .util import stable_id
 
@@ -57,7 +61,7 @@ def party_entries(fields: dict[str, tuple[object, int | None]], spec: PartyList)
     for key, (value, page) in fields.items():
         m = _ITEM.match(key)
         if m and m[1] == spec.field and value:
-            items.append((int(m[2]), {"name": str(value), "page": page, "din": None, "pan": None, "designation": None}))
+            items.append((int(m[2]), {**_listed(str(value)), "page": page}))
     entries = [e for _, e in sorted(items, key=lambda p: p[0])]
     if spec.din_field:
         found = []
@@ -68,8 +72,28 @@ def party_entries(fields: dict[str, tuple[object, int | None]], spec: PartyList)
         dins = [din for _, din in sorted(found, key=lambda p: p[0])]
         if len(dins) == len(entries):  # one per name, or none are trusted
             for entry, din in zip(entries, dins):
-                entry["din"] = din
+                entry["din"] = din or entry["din"]
     return entries
+
+
+_DIN = re.compile(r"\bDIN\b\W{0,4}(\d{8})\b", re.IGNORECASE)
+_PAN = re.compile(r"\b([A-Z]{5}\d{4}[A-Z])\b")
+
+
+def _listed(text: str) -> dict:
+    """A person in a list of names, with the identifiers the item prints by their own names and forms (a DIN, a PAN).
+    The text stays as printed: what else an item carries ("Mr. A B C, Managing Director") is told apart by matching
+    it against the case's other parties (_contains), not by a list of titles or designations."""
+    din, pan = _DIN.search(text), _PAN.search(text)
+    return {"name": text.strip(), "din": din[1] if din and validate_din(din[1]) else None,
+            "pan": pan[1] if pan and validate_pan_format(pan[1]) else None, "designation": None}
+
+
+def _contains(longer: str, shorter: str) -> bool:
+    """Whether every word of one name (two words or more) is in the other: the same person, named once alone and once
+    with what a list printed around the name."""
+    a, b = tokens(longer), tokens(shorter)
+    return len(b) >= 2 and len(b) < len(a) and set(b) <= set(a)
 
 
 @dataclass
@@ -79,6 +103,7 @@ class _Party:
     source: str
     pan: str | None = None
     din: str | None = None
+    aadhaar_last4: str | None = None
     ord: int = 0
     id: str = ""
     kyc: list[str] = field(default_factory=list)
@@ -147,6 +172,11 @@ def _types(row: sqlite3.Row) -> list[str]:
 def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
     tol = name_tolerance(root)
     case = conn.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+    if case["product"] == LAP_PRODUCT:
+        # A loan against property case's parties are its applicants (L-03.8), not a borrower and promoters.
+        from .lap.parties import applicant_parties
+
+        return applicant_parties(conn, case_id)
     header = json.loads(case["header"] or "{}")
     parties: list[_Party] = []
 
@@ -155,7 +185,12 @@ def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[
             return
         for q in parties:
             same = (p.pan and q.pan and p.pan == q.pan) or (p.din and q.din and p.din == q.din)
-            if same or (q.role != "borrower" and p.role != "borrower" and similarity(p.name, q.name) >= tol):
+            differ = (p.pan and q.pan and p.pan != q.pan) or (p.din and q.din and p.din != q.din)
+            people = q.role != "borrower" and p.role != "borrower"
+            if same or people and not differ and (similarity(p.name, q.name) >= tol or _contains(p.name, q.name)
+                                                  or _contains(q.name, p.name)):
+                if _contains(q.name, p.name):
+                    q.name = p.name               # the name alone, not the list item it was printed in
                 q.pan = q.pan or p.pan
                 q.din = q.din or p.din
                 if q.role == "promoter" and p.role != "promoter":
@@ -165,7 +200,9 @@ def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[
         parties.append(p)
 
     borrower_source = (header.get("borrower") or {}).get("source") or "person"
-    add(_Party(name=case["borrower"], role="borrower", source=borrower_source, pan=case["pan"]))
+    borrower = _Party(name=case["borrower"], role="borrower", source=borrower_source, pan=case["pan"])
+    add(borrower)
+    _add_intake_people(case, borrower, add, tol)
 
     type_defs = {t.id: t for t in reader.load_document_types(root).types}
     for doc in _active_documents(conn, case_id):
@@ -190,6 +227,54 @@ def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[
     return parties
 
 
+def _add_intake_people(case: sqlite3.Row, borrower: _Party, add, tol: float) -> None:
+    """The people the intake form names, as parties with the form as their source. A loan against property
+    made to its primary applicant is one party, the borrower, whose own KYC is asked for and to whom personal
+    documents are attributed (the primary role); a borrower of another name (a business) keeps its own
+    party, and the applicant has theirs."""
+    for person in intake_people(_case_product(case), json.loads(case["intake_groups"] or "{}")):
+        if person["primary"] and similarity(person["name"], borrower.name) >= tol:
+            borrower.role = person["role"]
+            borrower.pan = borrower.pan or person["pan"]
+            continue
+        add(_Party(name=person["name"], role=person["role"], source="intake", pan=person["pan"], din=person["din"]))
+
+
+def _case_product(case: sqlite3.Row) -> ProductConfig:
+    """The case's product; a case from before products were recorded is of the default product."""
+    try:
+        return product_config(case["product"])
+    except KeyError:
+        return product_config(None)
+
+
+def _cell(row: dict, name: str) -> str | None:
+    value = (row.get(name) or {}).get("value")
+    text = str(value).strip() if value is not None else ""
+    return text or None
+
+
+def intake_people(product: ProductConfig, groups: dict) -> list[dict]:
+    """The people the intake form names, from its people sections (config/intake.yaml `people`): name,
+    role (the section's default role when the row gives none of its roles), PAN and DIN, in the form's
+    order. The primary applicant (engine/intake.py primary_row) is marked `primary`."""
+    primary = intake.primary_row(product, groups)
+    out: list[dict] = []
+    for section in intake.people_sections(product):
+        for row in groups.get(section["id"]) or []:
+            if not _cell(row, "name"):
+                continue
+            role = _cell(row, "role")
+            out.append({
+                "name": _cell(row, "name"),
+                "role": role if role in section["roles"] else section["default_role"],
+                "pan": (_cell(row, "pan") or "").upper() or None,
+                "din": _cell(row, "din"),
+                "primary": row is primary,
+            })
+    return out
+
+
 def _ident(pair) -> str | None:
     if not pair or pair[0] in (None, ""):
         return None
@@ -209,14 +294,25 @@ def _hint_party(hint: str | None, parties: list[_Party]) -> _Party | None:
     return found[0] if len(found) == 1 else None
 
 
-def hint_types(hint: str | None) -> set[str]:
+def hint_types(hint: str | None, product: str | None = None) -> set[str]:
+    """The document types a file's name suggests (F-10.1): config/app.yaml `label_keywords`, and for a case of a
+    product with its own document types, that product's `label_keywords_by_product` as well."""
     if not hint:
         return set()
+    app = load_app_config()
+    keywords = dict(app.get("label_keywords") or {})
+    for type_id, patterns in ((app.get("label_keywords_by_product") or {}).get(product) or {}).items():
+        keywords[type_id] = [*keywords.get(type_id, []), *patterns]
     out = set()
-    for type_id, patterns in (load_app_config().get("label_keywords") or {}).items():
+    for type_id, patterns in keywords.items():
         if any(re.search(p, hint, re.IGNORECASE) for p in patterns):
             out.add(type_id)
     return out
+
+
+def case_product(conn: sqlite3.Connection, case_id: str) -> str | None:
+    row = conn.execute("SELECT product FROM cases WHERE id = ?", (case_id,)).fetchone()
+    return row["product"] if row is not None else None
 
 
 def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
@@ -240,9 +336,10 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
         file_types: dict[str, set[str]] = {}
         for doc in docs:
             file_types.setdefault(doc["file_id"], set()).update(_types(doc))
+        product = case_product(conn, case_id)
         for doc in docs:
             types = _types(doc)
-            expected = hint_types(doc["label_hint"])
+            expected = hint_types(doc["label_hint"], product)
             mismatch = bool(types) and bool(expected) and not (expected & file_types[doc["file_id"]])
             if "application_message" in types:
                 mismatch = False
@@ -254,6 +351,8 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
             if not any(types_cfg.get(t) and types_cfg[t].personal for t in types):
                 continue
             party_id, flag, summary, labelled = _attribute(conn, doc, people, tol)
+            if flag == "no_party" and _is_lap(conn, case_id):
+                party_id, flag = _business_party(conn, root, case_id, doc["id"], party_id, flag)
             if doc["party_override"]:
                 party_id = None if doc["party_override"] == "none" else doc["party_override"]
                 flag = None
@@ -289,6 +388,33 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
     return parties
 
 
+def _is_lap(conn: sqlite3.Connection, case_id: str) -> bool:
+    row = conn.execute("SELECT product FROM cases WHERE id = ?", (case_id,)).fetchone()
+    return bool(row) and row["product"] == LAP_PRODUCT
+
+
+def _business_party(conn: sqlite3.Connection, root: Path, case_id: str, doc_id: str,
+                    party_id: str | None, flag: str | None) -> tuple[str | None, str | None]:
+    """A loan against property document that names no applicant may still be an applicant's business's
+    (its GSTIN, Udyam number or trade name): it is flagged only when the checklist does not attribute it either."""
+    from . import cases
+    from .lap.checklist import attributed_applicants
+
+    key = attributed_applicants(conn, root, cases.get_case(conn, case_id)).get(doc_id)
+    return (stable_id("PTY", case_id, key), None) if key else (party_id, flag)
+
+
+def _document_aadhaar(identity: dict, fields: dict, people: list[_Party]) -> str | None:
+    """The last four digits of the Aadhaar number a document carries, read only when a party has them
+    (so a business-banking case, whose parties have none, never reads it)."""
+    if not any(p.aadhaar_last4 for p in people):
+        return None
+    from .lap.parties import AADHAAR_FIELDS, last4
+
+    found = identity.get("aadhaar") or next((fields[f][0] for f in AADHAAR_FIELDS if f in fields), None)
+    return last4(found)
+
+
 def _attribute(
     conn: sqlite3.Connection, doc: sqlite3.Row, people: list[_Party], tol: float
 ) -> tuple[str | None, str | None, str, str | None]:
@@ -298,23 +424,31 @@ def _attribute(
     pan = (identity.get("pan") or (fields.get("pan") or (None, None))[0] or "").strip().upper() or None
     din = (identity.get("din") or "").strip() or None
     label = doc["archive_path"] or doc["original_name"]
+    aadhaar = _document_aadhaar(identity, fields, people)
 
     match = None
     if pan:
         match = next((p for p in people if p.pan and p.pan == pan), None)
     if match is None and din:
         match = next((p for p in people if p.din and p.din == din), None)
+    if match is None and aadhaar:
+        match = next((p for p in people if p.aadhaar_last4 == aadhaar), None)
     if match is None and name:
         scored = sorted(((similarity(name, p.name), p.ord, p) for p in people), key=lambda s: (-s[0], s[1]))
         if scored and scored[0][0] >= tol:
             match = scored[0][2]
+        else:
+            # A party known only as a list printed it ("Mr. A B C, Managing Director"): the one whose name holds this.
+            holding = [p for p in people if _contains(p.name, name)]
+            match = holding[0] if len(holding) == 1 else None
     labelled = _hint_party(doc["label_hint"], people)
-    if match is not None and name and (pan or din) and similarity(name, match.name) < tol:
+    if match is not None and name and (pan or din or aadhaar) and similarity(name, match.name) < tol:
         # An identifier names one party and the printed name another: the document is internally
         # inconsistent. The identifier's party is proposed; a person decides.
         named = max(people, key=lambda p: (similarity(name, p.name), -p.ord))
         if named.id != match.id and similarity(name, named.name) >= tol:
-            how = "PAN" if pan and match.pan == pan else "DIN"
+            how = ("PAN" if pan and match.pan == pan
+                   else "Aadhaar" if aadhaar and match.aadhaar_last4 == aadhaar else "DIN")
             return (
                 match.id,
                 "conflict",
@@ -325,7 +459,8 @@ def _attribute(
         who = name or "an unnamed person"
         return None, "no_party", f"{label}: {who} matches no party on this case; may not belong to this case", None
     if labelled is not None and labelled.id != match.id:
-        how = "PAN" if pan and match.pan == pan else ("DIN" if din and match.din == din else "name")
+        how = ("PAN" if pan and match.pan == pan else "DIN" if din and match.din == din
+               else "Aadhaar" if aadhaar and match.aadhaar_last4 == aadhaar else "name")
         return (
             match.id,
             "refiled",

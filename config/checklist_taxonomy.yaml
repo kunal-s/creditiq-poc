@@ -1,21 +1,49 @@
-# Document checklist taxonomy: what's required, by constitution and by case
-# attribute. Items are those the nine configured document types can satisfy (AD-2a);
-# an item is added here together with a type that satisfies it. Consumed by engine/checklist.py's deriver, never read directly
-# by the checklist screens — those go through the published config store.
+# Document checklist taxonomy: what's required, by product, by constitution (a business) or customer
+# type, case type and case attribute, and by what the intake form declares. Items are those the configured
+# document types can satisfy (AD-2a); an item is added here together with a type that satisfies it.
+# Consumed by engine/checklist.py's deriver, never read directly by the checklist screens — those go
+# through the published config store. A key, or an id an item names, that is not defined is refused at
+# publish (engine/configstore/schema.py).
 #
 # coverage: what "complete" means beyond presence (F-13.2), measured from
-# the case's as_of date. request: how to ask for the item when it is
+# the case's as_of date; a parties coverage may name only the people an intake field lists (`named_in`)
+# and say what each one's document is (`what`). request: how to ask for the item when it is
 # missing, in plain language for the pre-login query list (F-14.2).
 
 sections:
   - "Constitution and KYC"
   - Financials
   - "Banking and operations"
+  # A loan against property's sections: the document categories of RBL's LAP input documents
+  # (scope document section 2.2). RBL to confirm.
+  - Application
+  - "KYC and identity"
+  - "Address and residence"
+  - "Business and constitution"
+  - "Income and financials"
+  - Banking
+  - "Bureau and loans"
+  - "Property and security"
+  - "Professional and qualification"
+  - "Other income"
+  - "Supporting and exception"
 
 section_weight:
   "Constitution and KYC": 20
   Financials: 30
   "Banking and operations": 30
+  # A loan against property's: RBL to confirm.
+  Application: 5
+  "KYC and identity": 15
+  "Address and residence": 5
+  "Business and constitution": 10
+  "Income and financials": 25
+  Banking: 15
+  "Bureau and loans": 10
+  "Property and security": 15
+  "Professional and qualification": 5
+  "Other income": 5
+  "Supporting and exception": 0      # as applicable: never weighs against readiness
 
 review_gate_threshold: 85
 disbursement_gate_threshold: 100
@@ -26,6 +54,7 @@ items:
     name: Certificate of incorporation
     category: "Constitution and KYC"
     constitutions: [private_limited]
+    products: [bbg]
     why: Establishes legal existence and the date from which the borrowing entity has existed.
     basis: Companies Act constitution requirement.
     source: published_policy
@@ -37,6 +66,7 @@ items:
     name: Memorandum and Articles of Association
     category: "Constitution and KYC"
     constitutions: [private_limited]
+    products: [bbg]
     why: Establishes the objects clause and borrowing powers.
     basis: Companies Act constitution requirement.
     source: published_policy
@@ -48,6 +78,7 @@ items:
     name: Board resolution authorising the facility
     category: "Constitution and KYC"
     constitutions: [private_limited]
+    products: [bbg]
     why: Evidences the company's authority to borrow and who may sign.
     basis: Companies Act, delegation of powers.
     source: published_policy
@@ -59,6 +90,7 @@ items:
     name: Entity PAN
     category: "Constitution and KYC"
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Primary tax identifier; cross-checked against every other filing.
     basis: RBL KYC policy.
     source: published_policy
@@ -70,6 +102,7 @@ items:
     name: KYC of directors, partners or proprietor
     category: "Constitution and KYC"
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Identity and address verification of the people behind the borrower.
     basis: RBL KYC policy.
     source: published_policy
@@ -83,6 +116,7 @@ items:
     name: Audited financial statements, third-latest year
     category: Financials
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Completes the three-year trend behind the latest audited year.
     basis: RBL credit policy, minimum audited history.
     source: published_policy
@@ -95,6 +129,7 @@ items:
     name: Audited financial statements, second-latest year
     category: Financials
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Establishes the trend line behind the latest audited year.
     basis: RBL credit policy, minimum audited history.
     source: published_policy
@@ -107,6 +142,7 @@ items:
     name: Audited financial statements, latest year
     category: Financials
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: The primary basis for the spread and ratio assessment.
     basis: RBL credit policy, minimum audited history.
     source: published_policy
@@ -119,6 +155,7 @@ items:
     name: Income Tax Return with computation, last three assessment years
     category: Financials
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Independent corroboration of profit and tax paid.
     basis: RBL credit policy.
     source: published_policy
@@ -132,6 +169,7 @@ items:
     name: Bank statements, twelve months, all operative accounts
     category: "Banking and operations"
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Independent evidence of turnover and conduct.
     basis: RBL credit policy.
     source: published_policy
@@ -144,6 +182,7 @@ items:
     name: GSTR-3B, twelve months
     category: "Banking and operations"
     constitutions: [private_limited, proprietorship, partnership]
+    products: [bbg]
     why: Independent evidence of turnover, cross-checked against books and bank credits.
     basis: RBL credit policy.
     source: published_policy
@@ -151,3 +190,676 @@ items:
     weight: 8
     coverage: {kind: monthly_periods, months: 12}
     request: GST returns (GSTR-3B)
+
+# --- Loan against property (docs/lap-functional-requirements.md L-06) ---
+# A LAP case's checklist, derived after the case is created from what its form recorded
+# (engine/lap/checklist.py): each item applies to the case, to every applicant or to every property
+# (`scope`), and repeats once per applicant or property it applies to (L-06.3). An item, applicant or
+# property it does not apply to is listed as not applicable, with the reason (L-06.5). None of the
+# business-banking keys above apply to a LAP case, and none of these to a business-banking case.
+#
+# Each item has:
+#   section       where it sits within each applicant, property or the case (order: `sections`).
+#   scope         case | applicant | property.
+#   applies_to    every key given must match; a key left out matches everything. Values are ids of the
+#                 option lists in config/lap_intake.yaml. case_types (every scope); profiles, roles,
+#                 other_income (any one declared) for an applicant; property_types for a property;
+#                 has: fields of the applicant's or property's row that must be given (e.g. gstin).
+#   stage         the bank stage it is needed by (`stages`). The review gate counts only the
+#                 `review_gate_stages`; later stages are listed and do not block (L-06.4).
+#   satisfied_by  document types, any one of which satisfies it (L-06.6): a published type of
+#                 config/document_types.yaml or one of `pending_document_types`, which become
+#                 recognisable when they are published (L-07). An applicant's documents are matched to
+#                 that applicant by PAN, then Aadhaar last four digits, then name (L-03.8).
+#   coverage      as above, over the documents of that applicant or property alone; none: one usable
+#                 document suffices.
+#   request       how to ask for it; {applicant} and {property} name whom it is for.
+#   source        provisional until RBL's own LAP checklist is applied (L-06.8).
+lap:
+  review_gate_threshold: 85
+  review_gate_stages: [login]
+  stages:
+    - {id: login, label: Login}
+    - {id: pre_sanction, label: Pre-sanction}
+    - {id: pre_disbursal, label: Pre-disbursal}
+    - {id: post_disbursal, label: Post-disbursal}
+  sections:
+    - Application
+    - KYC
+    - "Address and residence"
+    - "Business and constitution"
+    - Income
+    - "Other income"
+    - Banking
+    - "Credit bureau"
+    - "Balance transfer"
+    - Property
+
+  pending_document_types:
+    - {id: lap_application_form, name: Loan application form}
+    - {id: individual_pan, name: PAN card}
+    - {id: passport, name: Passport}
+    - {id: voter_id, name: Voter ID card}
+    - {id: driving_licence, name: Driving licence}
+    - {id: utility_bill, name: Utility bill}
+    - {id: cancelled_cheque, name: Cancelled cheque}
+    - {id: signature_verification, name: Banker's signature verification}
+    - {id: shareholding_list, name: List of directors, partners or shareholders}
+    - {id: udyam_certificate, name: Udyam registration certificate}
+    - {id: shop_establishment, name: Shop and Establishment certificate}
+    - {id: provisional_financials, name: Provisional financial statements}
+    - {id: commission_statement, name: Commission statement}
+    - {id: loan_account_statement, name: Loan account statement}
+    - {id: sale_deed, name: Sale or conveyance deed}
+    - {id: title_chain_document, name: Previous title document}
+    - {id: occupancy_certificate, name: Occupancy or completion certificate}
+    - {id: co_applicant_joining_form, name: Co-applicant joining form}
+
+  items:
+    # --- The case ---
+    - id: lap_application_form
+      name: Loan application form
+      section: Application
+      scope: case
+      stage: login
+      satisfied_by: [lap_application_form, application_form]
+      blocking: true
+      weight: 3
+      why: The customer's own request for the loan, with the declarations, the consent to verify the details given and a photograph of each applicant.
+      basis: RBL credit policy, application.
+      request: Loan application form signed by every applicant, with the declarations, the consent and a photograph of each applicant
+      source: provisional
+
+    # Balance transfer: the loan taken over from another lender.
+    - id: lap_bt_sanction_letter
+      name: Sanction letter of the existing loan
+      section: "Balance transfer"
+      scope: case
+      applies_to: {case_types: [balance_transfer, bt_top_up]}
+      stage: login
+      satisfied_by: [sanction_letter]
+      blocking: true
+      weight: 3
+      why: The amount, rate and terms of the loan to be taken over.
+      basis: RBL credit policy, balance transfer.
+      request: Sanction letter of the loan to be transferred, issued by the existing lender
+      source: provisional
+
+    - id: lap_bt_loan_statement
+      name: Existing loan account statement, last twelve months
+      section: "Balance transfer"
+      scope: case
+      applies_to: {case_types: [balance_transfer, bt_top_up]}
+      stage: login
+      satisfied_by: [loan_account_statement, loan_statement]
+      blocking: true
+      weight: 4
+      why: What is outstanding on the loan to be taken over and how it has been repaid.
+      basis: RBL credit policy, balance transfer.
+      request: Statement of account of the loan to be transferred for the latest twelve months
+      source: provisional
+
+    - id: lap_bt_repayment_schedule
+      name: Repayment schedule of the existing loan
+      section: "Balance transfer"
+      scope: case
+      applies_to: {case_types: [balance_transfer, bt_top_up]}
+      stage: pre_sanction
+      satisfied_by: [repayment_schedule]
+      blocking: false
+      weight: 1
+      why: The instalments still to be paid on the loan to be taken over.
+      basis: RBL credit policy, balance transfer.
+      request: Repayment schedule of the loan to be transferred
+      source: provisional
+
+    - id: lap_bt_document_list
+      name: List of documents held by the existing lender
+      section: "Balance transfer"
+      scope: case
+      applies_to: {case_types: [balance_transfer, bt_top_up]}
+      stage: pre_disbursal
+      satisfied_by: [lender_document_list]
+      blocking: false
+      weight: 1
+      why: The title documents the existing lender returns when the loan is closed.
+      basis: RBL credit policy, balance transfer.
+      request: List of the property documents held by the existing lender
+      source: provisional
+
+    # --- Each applicant: KYC, address and identity ---
+    - id: lap_pan_individual
+      name: PAN card or Form 60
+      section: KYC
+      scope: applicant
+      applies_to: {profiles: [salaried, sep, senp, non_earning]}
+      stage: login
+      satisfied_by: [individual_pan, form_60, director_kyc, pan_card]
+      blocking: true
+      weight: 3
+      why: The tax identifier every other document is checked against, or the declaration of a person who has none.
+      basis: RBL KYC policy.
+      request: PAN card of {applicant}, or Form 60 where there is no PAN
+      source: provisional
+
+    - id: lap_identity_proof
+      name: Identity proof
+      section: KYC
+      scope: applicant
+      applies_to: {profiles: [salaried, sep, senp, non_earning]}
+      stage: login
+      satisfied_by: [aadhaar_masked, passport, voter_id, driving_licence, director_kyc, identity_proof]
+      blocking: true
+      weight: 3
+      why: An officially valid document establishing who the person is.
+      basis: RBL KYC policy.
+      request: Identity proof of {applicant} (Aadhaar with the first eight digits masked, passport, voter ID or driving licence)
+      source: provisional
+
+    - id: lap_signature_proof
+      name: Signature verification
+      section: KYC
+      scope: applicant
+      applies_to: {profiles: [salaried, sep, senp, non_earning], roles: [applicant, co_applicant, guarantor]}
+      stage: login
+      satisfied_by: [cancelled_cheque, signature_verification, signature_proof]
+      blocking: false
+      weight: 1
+      why: The specimen against which the signatures on the loan documents are checked.
+      basis: RBL KYC policy.
+      request: Cancelled cheque or banker's signature verification of {applicant}
+      source: provisional
+
+    - id: lap_address_proof
+      name: Address proof
+      section: "Address and residence"
+      scope: applicant
+      applies_to: {profiles: [salaried, sep, senp, non_earning]}
+      stage: login
+      satisfied_by: [utility_bill, aadhaar_masked, passport, rent_agreement, address_proof, identity_proof]
+      blocking: true
+      weight: 3
+      why: Where the person lives now, for contact, verification and recovery.
+      basis: RBL KYC policy.
+      request: Current address proof of {applicant} (electricity or gas bill, Aadhaar, passport or registered rent agreement)
+      source: provisional
+
+    # --- Each applicant: a business or entity ---
+    - id: lap_pan_entity
+      name: Entity PAN
+      section: KYC
+      scope: applicant
+      applies_to: {profiles: [non_individual]}
+      stage: login
+      satisfied_by: [company_pan]
+      blocking: true
+      weight: 3
+      why: The entity's tax identifier, checked against every return and statement it files.
+      basis: RBL KYC policy.
+      request: PAN card of {applicant}
+      source: provisional
+
+    - id: lap_constitution_documents
+      name: Constitution documents
+      section: "Business and constitution"
+      scope: applicant
+      applies_to: {profiles: [non_individual]}
+      stage: login
+      satisfied_by: [certificate_of_incorporation, memorandum_articles_of_association, partnership_deed, llp_agreement]
+      blocking: true
+      weight: 4
+      why: Establishes the entity's legal existence and its powers to borrow and to mortgage.
+      basis: Companies Act, Partnership Act or LLP Act constitution requirement.
+      request: Constitution documents of {applicant} (certificate of incorporation with the memorandum and articles of association, or the partnership or LLP deed with its registration)
+      source: provisional
+
+    - id: lap_authorised_signatory
+      name: Board resolution or letter of authority
+      section: "Business and constitution"
+      scope: applicant
+      applies_to: {profiles: [non_individual]}
+      stage: login
+      satisfied_by: [board_resolution_borrowing]
+      blocking: true
+      weight: 3
+      why: Who may borrow, mortgage and sign for the entity, and on what authority.
+      basis: Companies Act, delegation of powers.
+      request: Board resolution or letter of authority of {applicant} naming the persons who may borrow and sign
+      source: provisional
+
+    - id: lap_entity_people
+      name: List of directors, partners or shareholders
+      section: "Business and constitution"
+      scope: applicant
+      applies_to: {profiles: [non_individual]}
+      stage: pre_sanction
+      satisfied_by: [shareholding_list, directors_shareholders_list]
+      blocking: false
+      weight: 1
+      why: The people who own and run the entity.
+      basis: RBL KYC policy, beneficial ownership.
+      request: List of the directors, partners or shareholders of {applicant}, with their shareholding
+      source: provisional
+
+    - id: lap_business_proof
+      name: Business registration
+      section: "Business and constitution"
+      scope: applicant
+      applies_to: {profiles: [sep, senp]}
+      stage: login
+      satisfied_by: [gst_registration, udyam_certificate, shop_establishment, udyam_registration]
+      blocking: false
+      weight: 2
+      why: Establishes that the business exists and how long it has run.
+      basis: RBL credit policy, business registration.
+      request: Business registration of {applicant} (GST registration, Udyam or Shop and Establishment certificate)
+      source: provisional
+
+    - id: lap_professional_qualification
+      name: Professional qualification and registration
+      section: "Business and constitution"
+      scope: applicant
+      applies_to: {profiles: [sep]}
+      stage: login
+      satisfied_by: [professional_registration]
+      blocking: false
+      weight: 2
+      why: The qualification and registration the professional's income rests on.
+      basis: RBL credit policy, business registration.
+      request: Professional qualification and registration certificate of {applicant}
+      source: provisional
+
+    # --- Each applicant: income ---
+    - id: lap_salary_slips
+      name: Salary slips, latest three months
+      section: Income
+      scope: applicant
+      applies_to: {profiles: [salaried]}
+      stage: login
+      satisfied_by: [salary_slip]
+      blocking: true
+      weight: 5
+      why: The gross and net salary the loan is assessed on, and the deductions from it.
+      basis: RBL credit policy, income assessment.
+      request: Salary slips of {applicant} for the latest three months
+      source: provisional
+
+    - id: lap_form_16
+      name: Form 16, latest year
+      section: Income
+      scope: applicant
+      applies_to: {profiles: [salaried]}
+      stage: login
+      satisfied_by: [form_16]
+      blocking: true
+      weight: 4
+      why: The employer's certificate of the salary paid and the tax deducted from it.
+      basis: RBL credit policy, income assessment.
+      request: Form 16 of {applicant} for the latest financial year
+      source: provisional
+
+    - id: lap_salary_certificate
+      name: Salary certificate
+      section: Income
+      scope: applicant
+      applies_to: {profiles: [salaried]}
+      stage: pre_sanction
+      satisfied_by: [salary_certificate]
+      blocking: false
+      weight: 2
+      why: The employer's statement of the employment, the designation and the salary.
+      basis: RBL credit policy, income assessment.
+      request: Salary certificate of {applicant} from the employer
+      source: provisional
+
+    - id: lap_itr
+      name: Income Tax Return with computation, last two assessment years
+      section: Income
+      scope: applicant
+      applies_to: {profiles: [sep, senp, non_individual]}
+      stage: login
+      satisfied_by: [income_tax_return]
+      coverage: {kind: assessment_years, count: 2}
+      blocking: true
+      weight: 5
+      why: Independent evidence of the income the loan is assessed on and the tax paid on it.
+      basis: RBL credit policy, income assessment.
+      request: Income tax returns of {applicant} with computation of income
+      source: provisional
+
+    - id: lap_financials_latest
+      name: Financial statements, latest year
+      section: Income
+      scope: applicant
+      applies_to: {profiles: [sep, senp, non_individual]}
+      stage: login
+      satisfied_by: [audited_financial_statements]
+      coverage: {kind: financial_year, offset: 1, statements: [balance_sheet, profit_and_loss]}
+      blocking: true
+      weight: 5
+      why: The business income the loan is assessed on.
+      basis: RBL credit policy, income assessment.
+      request: Balance sheet and profit and loss account of {applicant}, with the schedules and the audit report where audited,
+      source: provisional
+
+    - id: lap_financials_previous
+      name: Financial statements, second-latest year
+      section: Income
+      scope: applicant
+      applies_to: {profiles: [sep, senp, non_individual]}
+      stage: login
+      satisfied_by: [audited_financial_statements]
+      coverage: {kind: financial_year, offset: 2, statements: [balance_sheet, profit_and_loss]}
+      blocking: true
+      weight: 4
+      why: The trend behind the latest year's income.
+      basis: RBL credit policy, income assessment.
+      request: Balance sheet and profit and loss account of {applicant}, with the schedules and the audit report where audited,
+      source: provisional
+
+    - id: lap_provisional_financials
+      name: Provisional financial statements, current year
+      section: Income
+      scope: applicant
+      applies_to: {profiles: [sep, senp, non_individual]}
+      stage: pre_sanction
+      satisfied_by: [provisional_financials, provisional_financial_statements]
+      blocking: false
+      weight: 1
+      why: The current year's income, before the books are closed.
+      basis: RBL credit policy, income assessment.
+      request: Provisional financial statements of {applicant} for the current year
+      source: provisional
+
+    - id: lap_gst_returns
+      name: GST returns (GSTR-3B), last twelve months
+      section: Income
+      scope: applicant
+      applies_to: {profiles: [sep, senp, non_individual], has: [gstin]}
+      stage: login
+      satisfied_by: [gstr_3b]
+      coverage: {kind: monthly_periods, months: 12}
+      blocking: true
+      weight: 4
+      why: Independent evidence of turnover, compared with the books and the bank credits.
+      basis: RBL credit policy, income assessment.
+      request: GST returns (GSTR-3B) of {applicant}
+      source: provisional
+
+    - id: lap_tds_certificates
+      name: TDS certificates
+      section: Income
+      scope: applicant
+      applies_to: {profiles: [sep]}
+      stage: pre_sanction
+      satisfied_by: [tds_certificate, form_26as]
+      blocking: false
+      weight: 1
+      why: The tax deducted from professional receipts, which corroborates them.
+      basis: RBL credit policy, income assessment.
+      request: TDS certificates (Form 16A) or Form 26AS of {applicant}
+      source: provisional
+
+    # --- Each applicant: banking ---
+    - id: lap_salary_account_statements
+      name: Salary account statements, last six months
+      section: Banking
+      scope: applicant
+      applies_to: {profiles: [salaried]}
+      stage: login
+      satisfied_by: [bank_statement]
+      coverage: {kind: account_months, months: 6}
+      blocking: true
+      weight: 5
+      why: Independent evidence of the salary credited and of the account's conduct.
+      basis: RBL credit policy, banking assessment.
+      request: Salary account statements of {applicant}
+      source: provisional
+
+    - id: lap_business_bank_statements
+      name: Business bank statements, last twelve months
+      section: Banking
+      scope: applicant
+      applies_to: {profiles: [sep, senp, non_individual]}
+      stage: login
+      satisfied_by: [bank_statement]
+      coverage: {kind: account_months, months: 12}
+      blocking: true
+      weight: 5
+      why: Independent evidence of the business's receipts and of the accounts' conduct.
+      basis: RBL credit policy, banking assessment.
+      request: Bank statements of {applicant}
+      source: provisional
+
+    # --- Each applicant: other income, as declared on the form ---
+    - id: lap_rent_agreement
+      name: Rent agreement
+      section: "Other income"
+      scope: applicant
+      applies_to: {other_income: [rental]}
+      stage: login
+      satisfied_by: [rent_agreement]
+      blocking: false
+      weight: 2
+      why: The rent declared as income, and the terms it is received on.
+      basis: RBL credit policy, other income.
+      request: Registered rent agreement of each property let out by {applicant}
+      source: provisional
+
+    - id: lap_rent_credits
+      name: Rent credit statements, last twelve months
+      section: "Other income"
+      scope: applicant
+      applies_to: {other_income: [rental]}
+      stage: pre_sanction
+      satisfied_by: [bank_statement]
+      blocking: false
+      weight: 1
+      why: Independent evidence that the rent declared is received.
+      basis: RBL credit policy, other income.
+      request: Bank statements of {applicant} showing the rent received in the latest twelve months
+      source: provisional
+
+    - id: lap_agricultural_income
+      name: Agricultural income proof
+      section: "Other income"
+      scope: applicant
+      applies_to: {other_income: [agricultural]}
+      stage: pre_sanction
+      satisfied_by: [land_record]
+      blocking: false
+      weight: 1
+      why: The agricultural income declared, and the land it comes from.
+      basis: RBL credit policy, other income.
+      request: Land records of {applicant} and proof of the agricultural income from them
+      source: provisional
+
+    - id: lap_commission_income
+      name: Commission statements, last twelve months
+      section: "Other income"
+      scope: applicant
+      applies_to: {other_income: [commission]}
+      stage: pre_sanction
+      satisfied_by: [commission_statement, commission_certificate]
+      blocking: false
+      weight: 1
+      why: The commission income declared, and the tax deducted from it.
+      basis: RBL credit policy, other income.
+      request: Commission statements of {applicant} for the latest twelve months, with the TDS certificates
+      source: provisional
+
+    # --- Each applicant: credit bureau ---
+    - id: lap_consumer_bureau
+      name: Consumer bureau report
+      section: "Credit bureau"
+      scope: applicant
+      applies_to: {profiles: [salaried, sep, senp, non_earning], roles: [applicant, co_applicant, guarantor]}
+      stage: login
+      satisfied_by: [consumer_bureau_report]
+      blocking: false
+      weight: 2
+      why: Independent record of the person's existing loans and repayment history.
+      basis: RBL credit policy, credit bureau.
+      request: Consumer credit bureau report of {applicant}
+      source: provisional
+
+    - id: lap_commercial_bureau
+      name: Commercial bureau report
+      section: "Credit bureau"
+      scope: applicant
+      applies_to: {profiles: [non_individual]}
+      stage: login
+      satisfied_by: [commercial_bureau_report]
+      blocking: false
+      weight: 2
+      why: Independent record of the entity's existing borrowings and repayment history.
+      basis: RBL credit policy, credit bureau.
+      request: Commercial credit bureau report of {applicant}
+      source: provisional
+
+    # --- Each property offered as security ---
+    - id: lap_title_deed
+      name: Title deed
+      section: Property
+      scope: property
+      stage: login
+      satisfied_by: [sale_deed, property_title]
+      blocking: true
+      weight: 5
+      why: Establishes who owns the property offered as security.
+      basis: RBL credit policy, title and security.
+      request: Registered sale or conveyance deed of {property}
+      source: provisional
+
+    - id: lap_title_chain
+      name: Chain of title documents
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [title_chain_document, property_title]
+      blocking: false
+      weight: 2
+      why: How ownership passed to the present owner, for the title search.
+      basis: RBL credit policy, title and security.
+      request: Previous title documents of {property}, establishing the chain of title
+      source: provisional
+
+    - id: lap_property_tax
+      name: Property tax receipt
+      section: Property
+      scope: property
+      stage: login
+      satisfied_by: [property_tax_receipt]
+      blocking: false
+      weight: 2
+      why: Evidence that the property is assessed and its taxes are paid.
+      basis: RBL credit policy, property documents.
+      request: Latest property tax receipt of {property}
+      source: provisional
+
+    - id: lap_valuation_report
+      name: Technical valuation report
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [valuation_report]
+      blocking: false
+      weight: 3
+      why: The property's market and distress value, its areas, age and residual life, on which the loan to value rests.
+      basis: RBL credit policy, valuation.
+      request: Technical valuation report of {property} from an empanelled valuer
+      source: provisional
+
+    - id: lap_title_search_report
+      name: Title search report
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [title_search_report]
+      blocking: false
+      weight: 2
+      why: The advocate's opinion on the title to the property offered as security.
+      basis: RBL credit policy, title and security.
+      request: Title search report of {property} from an empanelled advocate
+      source: provisional
+
+    - id: lap_encumbrance_certificate
+      name: Encumbrance certificate
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [encumbrance_certificate]
+      blocking: false
+      weight: 2
+      why: The transactions and charges registered against the property in the period searched.
+      basis: RBL credit policy, title and security.
+      request: Encumbrance certificate of {property} for the period required
+      source: provisional
+
+    - id: lap_cersai_search
+      name: CERSAI search report
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [cersai_search_report]
+      blocking: false
+      weight: 1
+      why: Shows any security interest already registered against the property or the borrower.
+      basis: RBL credit policy, title and security.
+      request: CERSAI search report for {property}
+      source: provisional
+
+    - id: lap_occupancy_certificate
+      name: Occupancy or completion certificate
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [occupancy_certificate, property_completion]
+      blocking: false
+      weight: 2
+      why: Establishes that the property is complete and fit to occupy.
+      basis: RBL credit policy, property documents.
+      request: Occupancy or completion certificate of {property}
+      source: provisional
+
+    - id: lap_approved_plan
+      name: Approved building plan
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [approved_plan]
+      blocking: false
+      weight: 2
+      why: Establishes that the property is built as the authority approved.
+      basis: RBL credit policy, property documents.
+      request: Approved building plan of {property}
+      source: provisional
+
+    - id: lap_society_noc
+      name: Society NOC and share certificate
+      section: Property
+      scope: property
+      applies_to: {property_types: [residential_flat]}
+      stage: pre_disbursal
+      satisfied_by: [society_noc]
+      blocking: false
+      weight: 1
+      why: The housing society's consent to the mortgage, and the owner's membership of it.
+      basis: RBL credit policy, property documents.
+      request: No-objection certificate of the housing society and the share certificate for {property}
+      source: provisional
+
+    # An owner named on a property who is not an applicant: one item per owner (scope owner), held
+    # until the owner joins as a co-applicant and the signed joining form is on file.
+    - id: lap_owner_to_join
+      name: Owner to join as co-applicant
+      section: Property
+      scope: owner
+      stage: login
+      satisfied_by: [co_applicant_joining_form]
+      blocking: true
+      weight: 3
+      why: Every owner of a property offered as security is to be an applicant on the loan.
+      basis: RBL credit policy, property owners as co-applicants.
+      request: "Joining form signed by {owner}, owner of {property}, to join the application as a co-applicant"
+      source: provisional

@@ -1,3 +1,4 @@
+import { ProductChip } from "@/components/cases/ProductChip";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AlertTriangle, ArrowRight, ShieldCheck } from "lucide-react";
@@ -7,12 +8,16 @@ import { CaseScreen } from "@/components/shell/CaseScreen";
 import { CaseMoreMenu } from "@/components/cases/DeleteCaseButton";
 import { NextStepBar } from "@/components/case/NextStep";
 import { StageProgressBar } from "@/components/case/StageProgress";
-import { CASE_TABS, caseTabPath } from "@/components/shell/nav";
+import { CASE_TABS, caseTabPath, tabOfPath, tabShown } from "@/components/shell/nav";
+import { TabNotUsed } from "@/components/case/TabNotUsed";
 import { ScoreBar } from "@/components/common/Panel";
 import { t } from "@/config/terminology";
-import { formatInr, stageLabel, useLabels } from "@/domain/cases";
+import { formatInr, stageLabel, useLabels, useMeta } from "@/domain/cases";
+import { useProductTabs } from "@/domain/productTabs";
 import { formatDay } from "@/domain/outputs";
 import { readinessBreakdown, readyForCredit, scoreText, useChecklist } from "@/domain/checklist";
+import { LAP_PRODUCT, useLapProfile } from "@/domain/lap";
+import { useLapAssignableTypes } from "@/domain/lapAssign";
 import { readinessWait, useCaseProgress } from "@/domain/progress";
 import { useCan, useSession } from "@/domain/session";
 import { cn } from "@/lib/utils";
@@ -33,9 +38,20 @@ function Layout({ c }: { c: CaseDetail }) {
   const pathname = decodeURIComponent(useRouterState({ select: (s) => s.location.pathname }));
   const permissions = useSession()?.user.permissions ?? [];
   const progress = useCaseProgress(c.id);
-  const activeTab = CASE_TABS.filter((tab) => permissions.includes(tab.permission)).find(
-    (tab) => decodeURIComponent(caseTabPath(c.id, tab)) === pathname,
-  );
+  const tabs = useProductTabs(c.product);
+  const meta = useMeta();
+  // Loads the loan against property document types on such a case (none on another product), so
+  // every step names a file marked as one of them by its name.
+  useLapAssignableTypes(c.id);
+  const activeTab = CASE_TABS.filter(
+    (tab) => permissions.includes(tab.permission) && tabShown(tabs, tab.key),
+  ).find((tab) => decodeURIComponent(caseTabPath(c.id, tab)) === pathname);
+  // A step the product does not use, opened by its address, shows that it is not used: nothing of
+  // another product's step is read or drawn. Until the product's tabs are known, a loan against
+  // property case draws no step at all.
+  const unused = tabOfPath(c.id, pathname);
+  const notUsed = unused !== undefined && !tabShown(tabs, unused.key) ? unused : undefined;
+  const waiting = c.product === LAP_PRODUCT && !meta.isSuccess;
 
   return (
     <div>
@@ -43,12 +59,21 @@ function Layout({ c }: { c: CaseDetail }) {
         <CaseHeader c={c} />
         <div className="mt-3 min-h-9">
           {progress.data && (
-            <StageProgressBar caseId={c.id} progress={progress.data} activeKey={activeTab?.key} />
+            <StageProgressBar
+              caseId={c.id}
+              progress={progress.data}
+              activeKey={activeTab?.key}
+              tabs={tabs}
+            />
           )}
         </div>
       </div>
 
-      <Outlet />
+      {notUsed ? (
+        <TabNotUsed caseId={c.id} step={notUsed.key} lapOnly={c.product !== LAP_PRODUCT} />
+      ) : waiting ? null : (
+        <Outlet />
+      )}
       <NextStepBar c={c} progress={progress.data} active={activeTab} />
       <CaseAssistant caseId={c.id} borrower={c.borrower} page={activeTab?.key} />
     </div>
@@ -56,9 +81,11 @@ function Layout({ c }: { c: CaseDetail }) {
 }
 
 /** The case header: one card. What the case is and who it is for; the borrower; its identifiers
- * and who holds it; then readiness, the ask and the bank stage, and what stops it. */
+ * and who holds it; then readiness, the ask and the bank stage, and what stops it. A loan against
+ * property case shows its main applicant's profile where business banking shows the constitution. */
 function CaseHeader({ c }: { c: CaseDetail }) {
   const labels = useLabels();
+  const profile = useLapProfile(c);
   const checklist = useChecklist(c.id);
   const canReview = useCan("review.read");
   // Until the documents are in and read, a score of 0 with every item blocking says nothing:
@@ -84,13 +111,23 @@ function CaseHeader({ c }: { c: CaseDetail }) {
         <CaseMoreMenu caseId={c.id} borrower={c.borrower} />
       </div>
       {/* A field with no value is left out, never written as "not recorded". */}
-      <p className="pr-10 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+      <p className="flex flex-wrap items-center gap-x-1.5 pr-10 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+        <ProductChip product={c.product} />
         <span data-testid="header-product">
           {labels.product(c.product)}
           {c.case_type ? ` · ${labels.caseType(c.case_type)}` : ""}
         </span>
-        {" · "}
-        {labels.constitution(c.constitution)}
+        {profile !== undefined ? (
+          <>
+            {" · "}
+            <span data-testid="header-profile">{profile}</span>
+          </>
+        ) : c.product !== LAP_PRODUCT ? (
+          <>
+            {" · "}
+            {labels.borrowerKind(c)}
+          </>
+        ) : null}
       </p>
       <h1 className="mt-1 break-words text-[17px] font-semibold tracking-tight text-foreground">
         {c.borrower}
@@ -162,8 +199,9 @@ function CaseHeader({ c }: { c: CaseDetail }) {
           </p>
         </div>
         <span className="hidden h-10 w-px bg-border sm:block" aria-hidden />
-        <Fact label={t("caseHeader.ask")}>
-          {labels.facilities(c.facilities)} · {formatInr(c.amount_inr)}
+        <Fact label={t("caseHeader.ask")} testId="header-ask">
+          {c.facilities.length > 0 && `${labels.facilities(c.facilities)} · `}
+          {formatInr(c.amount_inr)}
         </Fact>
         {c.bank_stage && (
           <Fact label={t("caseHeader.bankStage")} testId="header-bank-stage">

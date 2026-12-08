@@ -11,7 +11,8 @@
 # `case_documents`: the documents of the types people made on an appraisal (F-09.8), each value counted
 # once a person has confirmed it and labelled with the type's name (F-15.9, F-19.10).
 #
-# Areas: identity, authority, turnover, tax, financials, accounts, obligations.
+# Areas: identity, authority, turnover, tax, financials, accounts, obligations; for loan against property also
+# income and property.
 #
 # `enabled: false` switches a rule off: it stays here, and is still validated, but is not
 # run, so it gives no finding, review item, query, CAM or PD-note entry, and blocks nothing.
@@ -21,6 +22,15 @@
 # plan's four areas: identity, turnover, bank accounts and existing obligations. On 12 October
 # 2026 the income-tax rules came back, in the turnover area with the tax return's turnover
 # (TX-03 to TX-05), so the board keeps its four areas.
+#
+# `products: [bbg]` runs a rule for cases of those products only (config/app.yaml `products`);
+# a rule without it runs for every product. A rule that does not run for a case's product gives
+# it no finding, review item, query, CAM or PD-note entry. Loan against property cases run their own
+# rules (`lap_rules`, below; rules_for('lap')) and none of those above: a loan against property case has
+# several applicants (each with their own PAN) and several properties, so each of its checks runs for each
+# applicant or property it concerns (the finding's scope names them), on the documents attributed to that
+# applicant or property (engine/lap/attribution.py, the checklist's own reading: PAN, Aadhaar last four
+# digits, then name; for a property, the owners' names, then its PIN code or city).
 #
 # Comparisons (F-19.1, plus bound and order):
 #   exact         every source gives the same value
@@ -55,6 +65,7 @@ rules:
     title: Entity PAN consistent across documents
     finding_title: Entity PAN differs between documents
     area: identity
+    products: [bbg]
     variable: entity_pan
     sources: [company_pan, income_tax_return, gstr_3b, commercial_bureau_report, existing_facilities_declaration, case_documents]
     comparison: exact
@@ -68,6 +79,7 @@ rules:
     title: GSTIN consistent across documents
     finding_title: GSTIN differs between documents
     area: identity
+    products: [bbg]
     variable: gstin
     sources: [gstr_3b, commercial_bureau_report, existing_facilities_declaration, case_documents]
     comparison: exact
@@ -81,6 +93,7 @@ rules:
     title: Legal name consistent across documents
     finding_title: Company name differs between documents
     area: identity
+    products: [bbg]
     variable: legal_name
     sources: [certificate_of_incorporation, memorandum_articles_of_association, board_resolution_borrowing, company_pan, income_tax_return, gstr_3b, audited_financial_statements, bank_statement, commercial_bureau_report, existing_facilities_declaration, sanction_letter, case_documents]
     comparison: exact
@@ -95,6 +108,7 @@ rules:
     title: Promoters match the KYC received
     finding_title: Promoter missing from a source
     area: identity
+    products: [bbg]
     variable: promoter_set
     sources: [director_kyc, application_message, commercial_bureau_report]
     comparison: set_equal
@@ -109,6 +123,7 @@ rules:
     title: CIN consistent across documents
     finding_title: CIN differs between documents
     area: identity
+    products: [bbg]
     variable: cin
     sources: [certificate_of_incorporation, memorandum_articles_of_association, commercial_bureau_report, existing_facilities_declaration, case_documents]
     comparison: exact
@@ -122,6 +137,7 @@ rules:
     title: Director identifiers agree
     finding_title: Director identifiers disagree
     area: identity
+    products: [bbg]
     variable: director_identifiers
     sources: [director_kyc, memorandum_articles_of_association]
     comparison: exact
@@ -135,6 +151,7 @@ rules:
     title: CIN agrees with the incorporation particulars
     finding_title: CIN does not match the incorporation details
     area: identity
+    products: [bbg]
     variable: incorporation_particulars
     sources: [certificate_of_incorporation]
     comparison: exact
@@ -147,6 +164,7 @@ rules:
     title: Directors in the memorandum are accounted for
     finding_title: Director in the memorandum not accounted for
     area: identity
+    products: [bbg]
     variable: memorandum_directors
     sources: [memorandum_articles_of_association, director_kyc, application_message]
     comparison: set_contains
@@ -164,6 +182,7 @@ rules:
     title: Names of people agree in full across documents
     finding_title: A person's name differs in part between documents
     area: identity
+    products: [bbg]
     variable: person_names
     sources: [director_kyc, memorandum_articles_of_association, commercial_bureau_report]
     comparison: exact
@@ -180,6 +199,7 @@ rules:
     title: Board resolution covers the amount requested
     finding_title: Board resolution does not cover the amount requested
     area: authority
+    products: [bbg]
     variable: borrowing_limit
     sources: [board_resolution_borrowing]
     comparison: bound
@@ -194,6 +214,7 @@ rules:
     title: Authorised signatories are directors
     finding_title: Authorised signatory is not a director
     area: authority
+    products: [bbg]
     variable: signatories_are_directors
     sources: [board_resolution_borrowing, director_kyc, memorandum_articles_of_association, application_message]
     comparison: set_contains
@@ -209,6 +230,7 @@ rules:
     title: Board resolution is in favour of this bank
     finding_title: Board resolution is not in favour of this bank
     area: authority
+    products: [bbg]
     variable: resolution_lender
     sources: [board_resolution_borrowing]
     comparison: exact
@@ -223,6 +245,7 @@ rules:
     title: Board resolution is correctly dated
     finding_title: Board resolution is wrongly dated
     area: authority
+    products: [bbg]
     variable: resolution_date
     sources: [board_resolution_borrowing, certificate_of_incorporation]
     comparison: order
@@ -236,6 +259,7 @@ rules:
     title: Audited turnover against GST outward supplies
     finding_title: Audited turnover differs from GST returns
     area: turnover
+    products: [bbg]
     variable: turnover_audited_vs_gst
     sources: [audited_financial_statements, gstr_3b]
     comparison: tolerance
@@ -250,6 +274,7 @@ rules:
     title: GST outward supplies against cleansed bank credits
     finding_title: GST turnover not supported by bank credits
     area: turnover
+    products: [bbg]
     variable: turnover_gst_vs_bank
     sources: [gstr_3b, bank_statement]
     comparison: tolerance
@@ -264,6 +289,7 @@ rules:
     title: Audited turnover against cleansed bank credits
     finding_title: Audited turnover not supported by bank credits
     area: turnover
+    products: [bbg]
     variable: turnover_audited_vs_bank
     sources: [audited_financial_statements, bank_statement]
     comparison: tolerance
@@ -278,6 +304,7 @@ rules:
     title: RM-declared turnover against evidenced turnover
     finding_title: Declared turnover differs from the evidence
     area: turnover
+    products: [bbg]
     variable: turnover_declared_vs_evidenced
     sources: [application_message, audited_financial_statements]
     comparison: tolerance
@@ -292,6 +319,7 @@ rules:
     title: GST outward supplies against bank credits, months both cover
     finding_title: GST and bank credits diverge over the months both cover
     area: turnover
+    products: [bbg]
     variable: turnover_gst_vs_bank_window
     sources: [gstr_3b, bank_statement]
     comparison: tolerance
@@ -307,6 +335,7 @@ rules:
     title: Each audited year has its income tax return
     finding_title: Income tax return missing for an audited year
     area: turnover
+    products: [bbg]
     variable: itr_years
     sources: [audited_financial_statements, income_tax_return]
     comparison: set_contains
@@ -320,6 +349,7 @@ rules:
     title: Profit in the income tax return agrees with the books
     finding_title: Profit in the tax return differs from the books
     area: turnover
+    products: [bbg]
     variable: itr_profit
     sources: [audited_financial_statements, income_tax_return]
     comparison: tolerance
@@ -336,6 +366,7 @@ rules:
     title: Turnover in the income tax return against audited revenue
     finding_title: Turnover in the tax return differs from the audited revenue
     area: turnover
+    products: [bbg]
     variable: turnover_itr_vs_audited
     sources: [income_tax_return, audited_financial_statements]
     comparison: tolerance
@@ -350,6 +381,7 @@ rules:
     title: Turnover in the income tax return against GST outward supplies
     finding_title: Turnover in the tax return differs from GST returns
     area: turnover
+    products: [bbg]
     variable: turnover_itr_vs_gst
     sources: [income_tax_return, gstr_3b]
     comparison: tolerance
@@ -364,6 +396,7 @@ rules:
     title: Turnover in the income tax return against cleansed bank credits
     finding_title: Turnover in the tax return not supported by bank credits
     area: turnover
+    products: [bbg]
     variable: turnover_itr_vs_bank
     sources: [income_tax_return, bank_statement]
     comparison: tolerance
@@ -380,6 +413,7 @@ rules:
     title: Previous-year figures agree with that year's audited statements
     finding_title: Previous-year figures restated
     area: financials
+    products: [bbg]
     variable: comparatives
     sources: [audited_financial_statements]
     comparison: tolerance
@@ -395,6 +429,7 @@ rules:
     title: Year-end bank balances within the audited cash and bank balance
     finding_title: Year-end bank balances exceed the audited balance
     area: financials
+    products: [bbg]
     variable: year_end_balance
     sources: [audited_financial_statements, bank_statement]
     comparison: bound
@@ -409,6 +444,7 @@ rules:
     title: Declared accounts have statements
     finding_title: Declared account without a statement
     area: accounts
+    products: [bbg]
     variable: declared_accounts_with_statements
     sources: [existing_facilities_declaration, application_message, bank_statement]
     comparison: set_contains
@@ -422,6 +458,7 @@ rules:
     title: Accounts on file are declared
     finding_title: Account on file that was not declared
     area: accounts
+    products: [bbg]
     variable: evidenced_accounts_declared
     sources: [bank_statement, existing_facilities_declaration, application_message]
     comparison: set_contains
@@ -436,6 +473,7 @@ rules:
     title: Declared facilities reconcile with sanction letters and the bureau
     finding_title: Existing facilities do not reconcile
     area: obligations
+    products: [bbg]
     variable: facilities_reconcile
     sources: [existing_facilities_declaration, sanction_letter, commercial_bureau_report, application_message]
     comparison: set_equal
@@ -450,6 +488,7 @@ rules:
     title: Instalments in bank statements go to declared lenders
     finding_title: Instalments to a lender that was not declared
     area: obligations
+    products: [bbg]
     variable: emis_to_declared_lenders
     sources: [bank_statement, existing_facilities_declaration, application_message]
     comparison: set_contains
@@ -463,6 +502,7 @@ rules:
     title: Borrowings in the books are serviced in the bank
     finding_title: Borrowings and instalments do not match
     area: obligations
+    products: [bbg]
     variable: borrowings_serviced
     sources: [audited_financial_statements, bank_statement]
     comparison: presence
@@ -471,3 +511,369 @@ rules:
     explanation: "{items}"
     query: "Please confirm how the company's term borrowings are repaid, and from which account."
     pd_question: "{explanation} How are the company's term borrowings repaid, and from which account?"
+
+# Loan against property's own checks, kept apart from business banking's `rules`: each runs for each
+# applicant or property it concerns (rules_for('lap')).
+
+# The ids are the loan against property FRD's (docs/lap-functional-requirements.md L-24.1: XL-01 to XL-19) and,
+# for the five checks the FRD table did not list at first, XL-20 to XL-24.
+# Severities, blocking and the tolerances (config/tolerances.yaml `lap_*`) are provisional until RBL supplies its own.
+# Placeholders in explanation, query and pd_question: those each check names (the applicant `{name}`, the
+# property `{property}`, `{items}` the particulars that differ, `{files}` the documents, and the figures), plus
+# `{tolerance}`; a pd_question may also use `{subject}` (the applicant or the property) and the placeholders of
+# engine/pd_note.py finding_values.
+lap_rules:
+  # --- Identity (L-17)
+  - id: XL-19
+    title: Field investigation agrees with the application
+    finding_title: Field investigation differs from the application
+    area: identity
+    products: [lap]
+    variable: lap_field_visit
+    sources: [fi_report, application_form, aadhaar_masked, address_proof, identity_proof, udyam_registration, gst_registration, salary_slip, form_16, salary_certificate]
+    comparison: presence
+    severity: moderate
+    blocking: false
+    explanation: "The field investigation of {name} does not bear out the application: {items}."
+    query: "Please clarify {name}'s address and occupation, which the field investigation does not bear out: {items}."
+    pd_question: "{explanation} Where does {subject} live and work, and what does {subject} do there?"
+
+  - id: XL-20
+    title: Applicant's PAN agrees across their documents
+    finding_title: Applicant's PAN differs between documents
+    area: identity
+    products: [lap]
+    variable: lap_applicant_pan
+    sources: [pan_card, identity_proof, income_tax_return, itr_acknowledgement, consumer_bureau_report, form_16, salary_slip, form_26as]
+    comparison: exact
+    severity: serious
+    blocking: false
+    explanation: "{files} show the PAN {found} for {name}; the application form gives {declared}."
+    query: "Please confirm {name}'s PAN: {files} show {found}, the application gives {declared}."
+    pd_question: "{explanation} Which is {subject}'s PAN, and why does another document show a different one?"
+
+  - id: XL-01
+    title: Applicant's name agrees across their documents
+    finding_title: Applicant's name differs between documents
+    area: identity
+    products: [lap]
+    variable: lap_applicant_name
+    sources: [pan_card, aadhaar_masked, identity_proof, consumer_bureau_report, income_tax_return, itr_acknowledgement, bank_statement, salary_slip, form_16, salary_certificate, signature_proof]
+    comparison: exact
+    tolerance: name_match
+    severity: moderate
+    blocking: false
+    explanation: "{files} name {name} as {found}."
+    query: "Please confirm {name}'s name as on their KYC; {files} show {found}."
+    pd_question: "{explanation} Is this the same person as {subject}, and which spelling is on the KYC?"
+
+  - id: XL-02
+    title: Applicant's date of birth agrees across their documents
+    finding_title: Applicant's date of birth differs between documents
+    area: identity
+    products: [lap]
+    variable: lap_applicant_dob
+    sources: [pan_card, aadhaar_masked, consumer_bureau_report, identity_proof]
+    comparison: exact
+    severity: moderate
+    blocking: false
+    explanation: "{name}'s date of birth is not the same on every document: {items}."
+    query: "Please confirm {name}'s date of birth: {items}."
+    pd_question: "{explanation} What is {subject}'s date of birth, and why does a document show another?"
+
+  - id: XL-21
+    title: Aadhaar digits agree with the application
+    finding_title: Aadhaar digits differ from the application
+    area: identity
+    products: [lap]
+    variable: lap_applicant_aadhaar
+    sources: [identity_proof, aadhaar_masked]
+    comparison: exact
+    severity: serious
+    blocking: false
+    explanation: "{files} show Aadhaar ending {found} for {name}; the application form gives {declared}."
+    query: "Please provide {name}'s masked Aadhaar again: {files} show digits ending {found}, the application gives {declared}."
+    pd_question: "{explanation} Which Aadhaar is {subject}'s?"
+
+  - id: XL-03
+    title: Applicant's residence PIN code agrees across their documents
+    finding_title: Applicant's residence PIN code differs between documents
+    area: identity
+    products: [lap]
+    variable: lap_residence_pin
+    sources: [aadhaar_masked, address_proof, identity_proof, consumer_bureau_report, application_form]
+    comparison: exact
+    severity: mild
+    blocking: false
+    explanation: "{name}'s residence PIN code differs between documents: {items}."
+    query: "Please confirm {name}'s current residential address and PIN code: {items}."
+    pd_question: "{explanation} Where does {subject} live now, and since when?"
+
+  - id: XL-22
+    title: Every document belongs to someone on the application
+    finding_title: Documents of someone not on the application
+    area: identity
+    products: [lap]
+    variable: lap_files_named_others
+    sources: [pan_card, identity_proof, director_kyc]
+    comparison: presence
+    severity: moderate
+    blocking: false
+    explanation: "Documents that name someone who is not on this application: {files}."
+    query: "Please confirm whose documents these are and how they relate to the application: {files}."
+    pd_question: "{explanation} Whose documents are these, and should that person join the application?"
+
+  # --- Income (L-19, L-20)
+  - id: XL-23
+    title: Declared income against the income tax return
+    finding_title: Declared income not supported by the income tax return
+    area: income
+    products: [lap]
+    variable: lap_itr_income
+    sources: [income_tax_return, itr_acknowledgement]
+    comparison: tolerance
+    tolerance: lap_declared_income_variance
+    severity: serious
+    blocking: false
+    explanation: "{name} declared {declared} a year; the return for {year} shows {found} ({variance} apart, above {tolerance})."
+    query: "Please explain the difference between {name}'s declared income ({declared} a year) and the income in the return for {year} ({found})."
+    pd_question: "{explanation} What explains the difference for {subject}, and what other income is there?"
+
+  - id: XL-04
+    title: Salary slips against salary credits
+    finding_title: Salary credits do not match the salary slips
+    area: income
+    products: [lap]
+    variable: lap_salary_vs_bank
+    sources: [salary_slip, salary_certificate, bank_statement]
+    comparison: tolerance
+    tolerance: lap_salary_credit_variance
+    severity: serious
+    blocking: false
+    explanation: "The salary credited to {name} does not match the net pay on the salary slips: {items} (allowed {tolerance})."
+    query: "Please explain the difference between {name}'s net salary on the slips and the salary credited in the bank: {items}."
+    pd_question: "{explanation} Where is {subject}'s salary credited, and is any part paid another way?"
+
+  - id: XL-05
+    title: Form 16 against twelve months of salary slips
+    finding_title: Form 16 does not match the salary slips
+    area: income
+    products: [lap]
+    variable: lap_form16_vs_slips
+    sources: [form_16, salary_slip, salary_certificate]
+    comparison: tolerance
+    tolerance: lap_form16_salary_variance
+    severity: moderate
+    blocking: false
+    explanation: "{name}'s Form 16 shows gross salary of {left} for {year}; twelve months of the salary slips come to {right} ({variance} apart, above {tolerance})."
+    query: "Please explain the difference between the gross salary in {name}'s Form 16 ({left}) and twelve months of the slips ({right})."
+    pd_question: "{explanation} Has {subject}'s salary changed, and when?"
+
+  - id: XL-06
+    title: Employer agrees across the applicant's documents
+    finding_title: Employer differs between documents
+    area: income
+    products: [lap]
+    variable: lap_employer_name
+    sources: [salary_slip, form_16, salary_certificate, consumer_bureau_report]
+    comparison: exact
+    severity: moderate
+    blocking: false
+    explanation: "{name}'s employer is not the same on every document: {items}."
+    query: "Please confirm {name}'s present employer: {items}."
+    pd_question: "{explanation} Who is {subject}'s employer now, and since when?"
+
+  - id: XL-07
+    title: Turnover in the income tax return against business credits in the bank
+    finding_title: Turnover in the return not supported by bank credits
+    area: income
+    products: [lap]
+    variable: lap_itr_turnover_vs_bank
+    sources: [income_tax_return, bank_statement]
+    comparison: tolerance
+    tolerance: lap_itr_turnover_variance
+    severity: moderate
+    blocking: false
+    explanation: "{name}'s return for {year} shows turnover of {left}; business credits in the bank statements come to {right} ({variance} apart, above {tolerance})."
+    query: "Please explain the difference between {name}'s turnover in the return for {year} ({left}) and the business credits in the bank statements ({right})."
+    pd_question: "{explanation} Through which accounts does {subject}'s business receive its money?"
+
+  - id: XL-08
+    title: GST turnover against the return's turnover and the bank's credits
+    finding_title: GST turnover not supported by the return or the bank credits
+    area: income
+    products: [lap]
+    variable: lap_gst_turnover
+    sources: [gstr_3b, income_tax_return, bank_statement]
+    comparison: tolerance
+    tolerance: lap_gst_turnover_variance
+    severity: moderate
+    blocking: false
+    explanation: "{name}, {period}: {left_label} {left} against {right_label} {right}, a variance of {variance} (tolerance {tolerance})."
+    query: "Please explain the difference between {name}'s GST outward supplies ({left}) and the {right_label} ({right}) for {period}."
+    pd_question: "{explanation} Where does {subject}'s business bank the rest of its sales, or are they received in cash?"
+
+  - id: XL-09
+    title: Rent in the agreement against rent credited
+    finding_title: Rent credited does not match the rent agreement
+    area: income
+    products: [lap]
+    variable: lap_rent_vs_credits
+    sources: [rent_agreement, bank_statement]
+    comparison: tolerance
+    tolerance: lap_rent_variance
+    severity: moderate
+    blocking: false
+    explanation: "{name}'s rent agreement gives rent of {left} a month; the bank statements show {right} a month credited ({variance} apart, above {tolerance})."
+    query: "Please explain the difference between the rent in {name}'s agreement ({left} a month) and the rent credited ({right} a month)."
+    pd_question: "{explanation} How does {subject} receive the rent?"
+
+  # --- Bank accounts (L-11.2)
+  - id: XL-24
+    title: Bank statements are in an applicant's name
+    finding_title: Bank statement of someone not on the application
+    area: accounts
+    products: [lap]
+    variable: lap_bank_holders
+    sources: [bank_statement]
+    comparison: presence
+    tolerance: name_match
+    severity: moderate
+    blocking: false
+    explanation: "{files} are in the name of {holders}, who is not on this application."
+    query: "Please confirm whose account this is: {files} are in the name of {holders}."
+    pd_question: "{explanation} Whose account is this, and how is it connected to the applicants?"
+
+  # --- Obligations (L-18, L-21)
+  - id: XL-10
+    title: Live loans on the bureau report against instalments in the bank
+    finding_title: Loans on the bureau report and instalments in the bank do not agree
+    area: obligations
+    products: [lap]
+    variable: lap_bureau_vs_bank_emis
+    sources: [consumer_bureau_report, bank_statement]
+    comparison: tolerance
+    tolerance: emi_amount_match
+    severity: moderate
+    blocking: false
+    explanation: "For {name}: {items}."
+    query: "Please explain the loans of {name} with {lenders}: {items}."
+    pd_question: "{explanation} What is the position on {lenders}, and who pays it?"
+
+  - id: XL-11
+    title: Declared instalments against the loans evidenced
+    finding_title: Declared instalments are less than the loans evidenced
+    area: obligations
+    products: [lap]
+    variable: lap_bureau_obligations
+    sources: [consumer_bureau_report, bank_statement, application_form]
+    comparison: tolerance
+    tolerance: lap_obligation_variance
+    severity: serious
+    blocking: false
+    explanation: "{name} declared instalments of {declared} a month; the credit bureau report and the bank statements show {found} ({variance} apart, above {tolerance}), including {lenders}."
+    query: "Please confirm every running loan of {name} and its instalment: {lenders} is not in the {declared} a month declared."
+    pd_question: "{explanation} Does {subject} have any other loan, and is {lenders} still running?"
+
+  - id: XL-12
+    title: Outstanding of the loan taken over across its statement and the bureau
+    finding_title: Outstanding of the loan taken over differs between sources
+    area: obligations
+    products: [lap]
+    variable: lap_bt_outstanding
+    sources: [loan_statement, consumer_bureau_report]
+    comparison: tolerance
+    tolerance: lap_bt_outstanding_variance
+    severity: moderate
+    blocking: false
+    explanation: "The outstanding of the loan with {lender} is {left} in one source and {right} in another ({variance} apart, above {tolerance})."
+    query: "Please provide the latest statement and foreclosure figure for the loan with {lender}: the sources give {left} and {right}."
+    pd_question: "{explanation} What is the outstanding on the loan with {lender} today?"
+
+  # --- Property (L-03.4, L-22)
+  - id: XL-13
+    title: Owners on the title document are on the application
+    finding_title: Property owner on the title document differs from the application
+    area: property
+    products: [lap]
+    variable: lap_deed_owners
+    sources: [property_title]
+    comparison: set_equal
+    tolerance: name_match
+    severity: serious
+    blocking: true
+    explanation: "For {property}: {items}."
+    query: "Please add every owner on the title document to the application, or explain why not: {names}."
+    pd_question: "{explanation} Who owns {subject} now, and should the buyers on the title document join the application?"
+
+  - id: XL-14
+    title: Owner's name agrees across the property's documents
+    finding_title: Owner's name differs between the property's documents
+    area: property
+    products: [lap]
+    variable: lap_property_owner_names
+    sources: [property_tax_receipt, society_noc, valuation_report, property_title]
+    comparison: set_equal
+    tolerance: name_match
+    severity: moderate
+    blocking: false
+    explanation: "For {property}: {items}; {origin} names {reference}."
+    query: "Please explain why {items} for {property}, which {origin} gives as {reference}."
+    pd_question: "{explanation} In whose name is {subject}, and why do the documents name another?"
+
+  - id: XL-15
+    title: Property address agrees across its documents
+    finding_title: Property address differs between documents
+    area: property
+    products: [lap]
+    variable: lap_property_address
+    sources: [property_title, property_tax_receipt, valuation_report, society_noc, property_completion, application_form]
+    comparison: exact
+    severity: moderate
+    blocking: false
+    explanation: "The address of {property} differs between documents: {items}."
+    query: "Please confirm the full address of {property} as registered: {items}."
+    pd_question: "{explanation} What is the correct address of {subject}?"
+
+  - id: XL-16
+    title: Charges on the property are explained
+    finding_title: Charge on the property is not explained
+    area: property
+    products: [lap]
+    variable: lap_charges
+    sources: [encumbrance_certificate, cersai_search_report, title_search_report]
+    comparison: presence
+    severity: serious
+    blocking: true
+    explanation: "For {property}: {items}, which is not a loan declared, a live loan on the bureau report or the loan to be taken over."
+    query: "Please explain the charge on {property}: {items}, and provide its release or the loan it secures."
+    pd_question: "{explanation} What loan does this charge secure on {subject}, and will it be repaid before disbursal?"
+
+  - id: XL-17
+    title: Valuations of a property agree
+    finding_title: Valuation reports of a property differ
+    area: property
+    products: [lap]
+    variable: lap_valuation_variance
+    sources: [valuation_report]
+    comparison: tolerance
+    tolerance: lap_valuation_variance
+    severity: moderate
+    blocking: false
+    explanation: "The {count} valuation reports of {property} give market values from {right} to {left}, a variance of {variance} (tolerance {tolerance})."
+    query: "Please explain why the valuation reports of {property} differ: the market values run from {right} to {left}."
+    pd_question: "{explanation} Which valuation reflects {subject} better, and why do the valuers differ?"
+
+  - id: XL-18
+    title: Property is not on another appraisal
+    finding_title: Property is also on another appraisal
+    area: property
+    products: [lap]
+    variable: lap_property_on_other_case
+    sources: [property_title, property_tax_receipt, valuation_report, society_noc]
+    comparison: presence
+    severity: moderate
+    blocking: false
+    explanation: "{property} is also on {items}."
+    query: "Please confirm the status of {property}: it is also on {items}."
+    pd_question: "{explanation} Is {subject} offered or mortgaged elsewhere, and what is the other application for?"

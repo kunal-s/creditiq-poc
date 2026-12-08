@@ -28,6 +28,7 @@ from .configstore.schema import (
     TolerancesSection,
     cross_check,
 )
+from .intake import checklist_terms
 from .contracts.admin import (
     DisplayUnitOption,
     EditableDisplay,
@@ -102,7 +103,7 @@ def editable(root: Path) -> EditableSettings:
                                              for b in matrix.bands.get(p.key, [])]) for p in matrix.products],
             deviations=[EditableDeviation(category=d.category, label=categories.get(d.category, d.category),
                                           levels_above=d.levels_above, at_least=d.at_least)
-                        for d in matrix.deviations],
+                        for d in matrix.deviations if d.case_product is None],
         ),
         display=EditableDisplay(
             unit=statements.display_unit,
@@ -170,7 +171,8 @@ def _apply(root: Path, changes: SettingsChanges) -> tuple[dict[str, BaseModel], 
     except ValidationError as e:
         return {}, out, [f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in e.errors()]
     sections = {**reader.published_sections(root), **edited}
-    problems = cross_check(sections, reader.published_ingestion_sections(root), facilities=option_ids("facilities"))
+    problems = cross_check(sections, reader.published_ingestion_sections(root), facilities=option_ids("facilities"),
+                           products=option_ids("products"), checklist_terms=checklist_terms())
     return edited, out, problems
 
 
@@ -312,7 +314,7 @@ def _bands(matrix: ApprovalMatrixSection, changes: SettingsChanges, out: list, p
 
 def _deviations(matrix: ApprovalMatrixSection, policy: PolicySection, changes: SettingsChanges, out: list,
                 problems: list) -> None:
-    by_category = {d.category: d for d in matrix.deviations}
+    by_category = {d.category: d for d in matrix.deviations if d.case_product is None}
     labels = {c.key: c.label for c in policy.deviation_categories}
     authorities = {a.key: a.label for a in matrix.authorities}
     for category, change in changes.deviations.items():

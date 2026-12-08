@@ -13,6 +13,7 @@ import ast
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from types import SimpleNamespace
 
 from .configstore.schema import StatementsSection
 from .contracts import Evidence
@@ -105,7 +106,10 @@ def _find_all(doc, table: str, row_pattern, column: str, label_column: str = "pa
     return out
 
 
-_NUMBERING = re.compile(r"^\s*(?:\(?(?:[ivxlc]{1,6}|[a-z]|\d{1,2})[.)]|\((?:[ivxlc]{1,6}|[a-z]|\d{1,2})\))\s+", re.IGNORECASE)
+# Numbering is followed by a space, or runs straight into a capital ("II.ASSETS", "1.Share capital"); "1.5 per cent"
+# keeps its figure.
+_NUMBERING = re.compile(r"^\s*(?:\(?(?:[ivxlc]{1,6}|[a-z]|\d{1,2})[.)]|\((?:[ivxlc]{1,6}|[a-z]|\d{1,2})\))"
+                        r"(?:\s+|(?=(?-i:[A-Z])))", re.IGNORECASE)
 
 
 def fold_label(text: str) -> str:
@@ -126,6 +130,8 @@ def _match_rank(label: str, spec) -> int | None:
     """How well a folded label is the line: 0 it is a wording, 1 it begins with one, 2 it holds one; None not at all."""
     if spec.row:
         return 0 if re.search(spec.row, label, re.IGNORECASE) else None
+    if any(f" {fold_label(w)} " in f" {label} " for w in getattr(spec, "excluding", None) or [] if fold_label(w)):
+        return None
     best = None
     for w in spec.wordings:
         f = fold_label(w)
@@ -308,10 +314,19 @@ def _printed_lines(doc, cfg: StatementsSection, col: str) -> dict[str, Line]:
 
 
 def _derive(doc, cfg: StatementsSection, col: str, out: dict[str, Line]) -> dict[str, Line]:
+    """Every derived line whose parts are on the statement. A derived line may sum other derived lines (capital
+    employed: total assets less current liabilities), so each is worked out once its parts are, whatever order the
+    published configuration keeps them in (a published version stores them by name)."""
     scale = unit_scale(doc)
-    for key, expression in cfg.derived.items():
-        terms = _terms(expression)
-        if all(name in out for _, name in terms):
+    pending = {key: _terms(expression) for key, expression in cfg.derived.items()}
+    progress = True
+    while pending and progress:
+        progress = False
+        for key, terms in list(pending.items()):
+            if not all(name in out for _, name in terms):
+                continue
+            del pending[key]
+            progress = True
             out[key] = Line(
                 sum(sign * out[name].value for sign, name in terms),
                 [e for _, name in terms for e in out[name].evidence[:1]],
@@ -342,13 +357,33 @@ def gst_outward(doc, cfg: StatementsSection) -> Line | None:
 
 
 def itr_lines(doc, cfg: StatementsSection) -> dict[str, Line]:
-    """The configured lines of an income tax return's computation (TX-02, TX-03)."""
+    """The configured lines of an income tax return (TX-02 to TX-05): each from the first of its places the return
+    prints (its computation; the balance sheet and profit and loss account of a form for businesses), then each
+    derived line whose parts it prints and that it does not print itself."""
     out: dict[str, Line] = {}
-    for key, spec in cfg.itr_lines.items():
-        found = _find(doc, spec.table, spec if spec.wordings else spec.row, spec.column or "amount", spec.label)
-        if found:
-            out[key] = _line(doc, *found)
-    return out
+    for key, places in cfg.itr_lines.items():
+        for spec in places if isinstance(places, list) else [places]:
+            found = _find(doc, spec.table, spec if spec.wordings else spec.row, spec.column or "amount", spec.label)
+            if found:
+                out[key] = _line(doc, *found)
+                break
+    derived = _derive(doc, cfg, cfg.column, dict(out))
+    return {**{k: v for k, v in derived.items() if k not in out}, **out}
+
+
+def printed_row(doc, spec) -> Line | None:
+    """A row a table prints, found by its label as a statement line is (`spec`: its table, wordings, excluding,
+    column and label column), with the row's own label: the loan against property income programs read the rows of
+    a return's computation this way (engine/lap/income_programs.py)."""
+    found = _find_row(doc, SimpleNamespace(table=spec.table, wordings=list(spec.wordings), row=None, section=None,
+                                           group=None, label=spec.label, excluding=list(spec.excluding)),
+                      spec.column)
+    if found is None:
+        return None
+    number, cell, label = found
+    line = _line(doc, number, cell)
+    line.label, line.document_id = label, doc.id
+    return line
 
 
 def period_end(doc) -> date | None:

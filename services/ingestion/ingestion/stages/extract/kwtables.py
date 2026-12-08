@@ -16,6 +16,7 @@ from ...config.models import ColRule, ColumnDef, IngestionConfig, KwEntry, KwTab
 from ...pageindex import Line, Page
 from .. import keywords as K
 from ..periods import DATE, _date_of, _year_end_of, in_line, vocab
+from . import blocks
 from .normalise import to_number
 from .tables import NUM_RX, Header, Seg, TableResult, build_table, repair_running_balance, segments
 
@@ -32,7 +33,7 @@ def _rule(spec: KwTable, defs: list[ColumnDef]) -> TableRule:
                     emit=n not in spec.ignore or n in signed, join=spec.join.get(n, " ")) for n in names]
     return TableRule(start="", columns=cols, row_start=spec.row_start, row_start_col=spec.row_start_col,
                      text_only=spec.text_only, attach=spec.attach, skip_rows=spec.skip_rows, drop_lines=spec.drop_lines,
-                     max_attach=spec.max_attach, multi_page=spec.multi_page, optional=spec.optional,
+                     max_attach=spec.max_attach, gap=spec.gap, multi_page=spec.multi_page, optional=spec.optional,
                      dash_is_zero=spec.dash_is_zero, repair=None if spec.signed else spec.repair, y_tol=spec.y_tol)
 
 
@@ -273,8 +274,10 @@ class KwHeader(Header):
 def read(cfg: IngestionConfig, spec: KwTable, defs: list[ColumnDef], pages: list[Page],
          others: list[KwTable] | None = None) -> TableResult | None:
     """The table, by its headings; `others` are the document type's other tables, whose headers end it."""
+    if spec.block_labels and (blocked := blocks.read(cfg, spec, defs, pages)) is not None:
+        return blocked
     label_type = next((d.type for d in defs if d.name == spec.label), None)
-    header = KwHeader(cfg, spec, cfg.routing.reading.column_gap, others, label_type)
+    header = KwHeader(cfg, spec, spec.gap or cfg.routing.reading.column_gap, others, label_type)
     for p in pages:
         header._mark_titles(p)
     res = build_table(_rule(spec, defs), defs, pages, cfg.routing.reading, header)

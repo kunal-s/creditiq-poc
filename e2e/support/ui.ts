@@ -78,11 +78,21 @@ export async function navLinkNames(page: Page): Promise<string[]> {
  */
 export async function createCaseViaUi(
   page: Page,
-  opts: { message?: string; borrower?: string; channel?: string } = {},
+  opts: {
+    message?: string;
+    borrower?: string;
+    channel?: string;
+    /** Fixture documents attached on the start screen, uploaded once the case exists (optional). */
+    files?: string[];
+  } = {},
 ): Promise<string> {
+  // The screen opens on business banking; a loan against property has its own form.
   await page.goto("/appraisals/new");
   await page.getByTestId(`channel-${opts.channel ?? "email"}`).click();
   await page.getByTestId("message-input").fill(opts.message ?? SOURCING_MESSAGE);
+  if (opts.files?.length) {
+    await page.getByTestId("upload-input").setInputFiles(opts.files.map(fixtureFile));
+  }
   await page.getByRole("button", { name: "Read the message" }).click();
   await expect(page.getByTestId("proposed-case")).toBeVisible();
 
@@ -132,7 +142,7 @@ export async function settleProposedFields(page: Page): Promise<void> {
 }
 
 export function caseIdFromUrl(page: Page): string {
-  const match = /\/appraisals\/(BBG-\d{4}-\d{6})/.exec(page.url());
+  const match = /\/appraisals\/([A-Z]{2,4}-\d{4}-\d{6})/.exec(page.url());
   if (!match) throw new Error(`no case id in the url: ${page.url()}`);
   return match[1]!;
 }
@@ -209,6 +219,8 @@ export async function deleteCaseViaUi(page: Page, caseId: string): Promise<void>
   // Wait for the case screen before looking for the control: counting straight
   // after a goto finds nothing and would skip the deletion in silence.
   await expect(page.getByTestId("case-header")).toContainText(caseId);
+  // Deleting is in the case header's More menu (components/cases/DeleteCaseButton.tsx CaseMoreMenu).
+  await page.getByTestId("case-more").click();
   const open = page.getByTestId("delete-case");
   await expect(open).toBeVisible();
   await open.click();

@@ -82,7 +82,7 @@ def test_scenario_32_two_documents_on_one_page_are_both_read(cfg):
 
 
 def test_scenario_10_a_document_of_no_known_type_is_kept_with_its_best_guesses(cfg):
-    data = _pdf(cfg, ["DEED OF LEASE", "This deed of lease is made between the lessor and the lessee", "Monthly rent Rs 3,55,000"])
+    data = _pdf(cfg, ["DEED OF ASSIGNMENT OF COPYRIGHT", "This deed is made between the assignor and the assignee", "Royalty Rs 3,55,000"])
     r = Ingestor(cfg, Store(), None, None).process_file("C", FileSpec(file_id="f", sha256=sha256_hex(data), original_name="x.pdf",
                                                                       content_type="application/pdf"), data)
     assert r.documents == [] and r.decision == "human_review"

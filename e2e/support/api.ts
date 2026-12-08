@@ -24,6 +24,10 @@ import type {
   CaseProposal,
   CaseSummary,
   ConfigVersion,
+  IntakeCreated,
+  IntakeRefusal,
+  ProposalRequest,
+  ProposedField,
   CrossVerificationView,
   Dashboard,
   DashboardReadiness,
@@ -33,6 +37,13 @@ import type {
   Recalculation,
   FileRecord,
   Finding,
+  LapCaseCreate,
+  LapCaseDetail,
+  LapForm,
+  LapVerificationChange,
+  LapIncomeAssessment,
+  LapIncomeChoice,
+  LapVerifications,
   LogicalDocument,
   OutputFormat,
   OutputKind,
@@ -60,6 +71,9 @@ import type {
 } from "../../src/api/types";
 import { checklistPreview } from "../fixtures/data";
 import { usageCalls, usageSummary } from "../fixtures/modelUsage";
+import { LAP_FORM, lapLabel } from "../fixtures/lap";
+import { applyVerificationChange } from "../fixtures/lapVerifications";
+import { applyIncomeChoice } from "../fixtures/lapIncome";
 import {
   APPROVAL,
   APPROVAL_MATRIX,
@@ -109,6 +123,9 @@ import {
   xvDecision,
   xvView,
 } from "../fixtures/data";
+
+/** One value of the loan against property form: text, a number, a tick, a list. */
+type LapValue = string | number | boolean | string[] | null;
 
 type Reply = {
   status?: number;
@@ -362,6 +379,27 @@ export class MockApi {
   /** What a publish reports: the cases re-checked and those that could not be. */
   casesRerun = 3;
   casesFailed: string[] = [];
+  /** The loan against property form (GET /api/lap/form). */
+  lapForm: LapForm = structuredClone(LAP_FORM);
+  /** Loan against property cases created from the form, with what each was created with. */
+  lapCases = new Map<string, LapCaseDetail>();
+  /** The changes made to those cases after creation, as the engine's decision log would hold them. */
+  lapChanges: {
+    caseId: string;
+    kind: string;
+    key: string | null;
+    reason: string;
+    values: Record<string, LapValue> | undefined;
+  }[] = [];
+  /** The verifications of loan against property cases (GET /api/lap/cases/{id}/verifications). */
+  lapVerifications = new Map<string, LapVerifications>();
+  /** The changes made to them, as the engine's decision log would hold them. */
+  verificationChanges: { caseId: string; taskId: string; body: Partial<LapVerificationChange> }[] =
+    [];
+  /** The income by program of loan against property cases (GET /api/lap/cases/{id}/income). */
+  lapIncome = new Map<string, LapIncomeAssessment>();
+  /** The choices made on them, as the engine's decision log would hold them. */
+  incomeChoices: { caseId: string; key: string; body: LapIncomeChoice }[] = [];
   /** Requests received, as "METHOD /path" with the parsed JSON body if any. */
   calls: { key: string; body: unknown }[] = [];
   overrides: [string, RegExp, Handler][] = [];
@@ -472,6 +510,9 @@ export class MockApi {
       total: 0,
       attention: 0,
     });
+    // A product with a tab list neither counts nor points at the stages of the tabs it hides
+    // (engine/progress.py `_shown_stages`).
+    const tabs = META.products.find((p) => p.id === this.details.get(caseId)?.product)?.tabs;
     const stages = [
       documents,
       extraction,
@@ -479,7 +520,9 @@ export class MockApi {
       later("cross_verification"),
       later("policy"),
       later("outputs"),
-    ];
+    ].filter(
+      (s) => !tabs || tabs.includes(s.key === "cross_verification" ? "crossVerification" : s.key),
+    );
     const names = ["Documents", "Extraction", "Completeness", "CrossVerification"] as const;
     const first = stages.findIndex((s) => s.status !== "done");
     return {
@@ -613,6 +656,11 @@ export class MockApi {
       ],
       ["GET", /^\/api\/cases$/, () => ({ json: this.cases })],
       [
+        "POST",
+        /^\/api\/cases\/proposals$/,
+        (req) => ({ json: this.propose(req.postDataJSON() as ProposalRequest) }),
+      ],
+      [
         "GET",
         /^\/api\/dashboard$/,
         (req) => ({ json: this.dashboard(new URL(req.url()).searchParams) }),
@@ -625,6 +673,71 @@ export class MockApi {
         (req) => ({ json: checklistPreview(req.postDataJSON() as ChecklistPreviewRequest) }),
       ],
       ["POST", /^\/api\/cases$/, (req) => this.create(req.postDataJSON() as CaseCreate)],
+      ["GET", /^\/api\/lap\/form$/, () => ({ json: this.lapForm })],
+      ["POST", /^\/api\/lap\/cases$/, (req) => this.createLap(req.postDataJSON() as LapCaseCreate)],
+      [
+        "GET",
+        new RegExp(`^/api/lap/cases/${id}$`),
+        (_req, m) => {
+          const c = this.lapCases.get(decodeURIComponent(m[1]!));
+          return c
+            ? { json: c }
+            : { status: 404, json: { detail: "no loan against property case" } };
+        },
+      ],
+      [
+        "PUT",
+        new RegExp(`^/api/lap/cases/${id}/applicants/${id}$`),
+        (req, m) => this.changeLap(m[1]!, "applicant", m[2]!, req.postDataJSON()),
+      ],
+      [
+        "POST",
+        new RegExp(`^/api/lap/cases/${id}/applicants$`),
+        (req, m) => this.changeLap(m[1]!, "add", null, req.postDataJSON()),
+      ],
+      [
+        "POST",
+        new RegExp(`^/api/lap/cases/${id}/applicants/${id}/removal$`),
+        (req, m) => this.changeLap(m[1]!, "remove", m[2]!, req.postDataJSON()),
+      ],
+      [
+        "PUT",
+        new RegExp(`^/api/lap/cases/${id}/properties/${id}$`),
+        (req, m) => this.changeLap(m[1]!, "property", m[2]!, req.postDataJSON()),
+      ],
+      [
+        "PUT",
+        new RegExp(`^/api/lap/cases/${id}/loan$`),
+        (req, m) => this.changeLap(m[1]!, "loan", null, req.postDataJSON()),
+      ],
+      [
+        "GET",
+        new RegExp(`^/api/lap/cases/${id}/verifications$`),
+        (_req, m) => {
+          const view = this.lapVerifications.get(decodeURIComponent(m[1]!));
+          return view ? { json: view } : refused(404, "no loan against property form");
+        },
+      ],
+      [
+        "PATCH",
+        new RegExp(`^/api/lap/cases/${id}/verifications/${id}$`),
+        (req, m) => this.changeVerification(m[1]!, m[2]!, req.postDataJSON()),
+      ],
+      [
+        "GET",
+        new RegExp(`^/api/lap/cases/${id}/income$`),
+        (_req, m) => {
+          if (!this.can("finding.read")) return this.denied("finding.read");
+          const view = this.lapIncome.get(decodeURIComponent(m[1]!));
+          return view ? { json: view } : refused(404, "no loan against property form");
+        },
+      ],
+      [
+        "PUT",
+        new RegExp(`^/api/lap/cases/${id}/income/${id}$`),
+        (req, m) => this.chooseIncome(m[1]!, m[2]!, req.postDataJSON()),
+      ],
+      ["POST", /^\/api\/cases\/intake$/, (req) => this.intake(req)],
       [
         "GET",
         new RegExp(`^/api/cases/${id}$`),
@@ -1257,35 +1370,364 @@ export class MockApi {
     };
   }
 
+  /** A new case as engine/cases.py numbers it: a sequence per product prefix (BBG continues
+   * after the fixtures, at 31; LAP starts at 1). A loan against property with no borrower named
+   * takes its primary applicant's name; a business's facility lines give its facilities and
+   * amount when the case leaves them out. */
   private create(body: CaseCreate): Reply {
-    const n = 31 + this.cases.length - CASES.length;
+    const product = body.product ?? META.product_default ?? "bbg";
+    const prefix = META.products.find((p) => p.id === product)?.prefix ?? "BBG";
+    const made = this.cases.filter(
+      (c) => c.id.startsWith(`${prefix}-`) && !CASES.some((k) => k.id === c.id),
+    ).length;
+    const id = `${prefix}-2026-${String((prefix === "BBG" ? 31 : 1) + made).padStart(6, "0")}`;
+    const lines = body.groups?.["facilities"] ?? [];
+    const applicants = body.groups?.["applicants"] ?? [];
+    const primary =
+      applicants.find((r) => r["role"]?.value === "applicant") ?? applicants.find((r) => r["name"]);
+    const facilities = body.facilities?.length
+      ? body.facilities
+      : [...new Set(lines.map((r) => r["facility"]?.value ?? "").filter(Boolean))];
+    const amount =
+      body.amount_inr ||
+      lines.reduce((sum, r) => sum + (Number(r["amount_inr"]?.value ?? 0) || 0), 0);
     const s: CaseSummary = {
-      id: `BBG-2026-0000${n}`,
-      borrower: body.borrower,
-      constitution: body.constitution,
-      facilities: body.facilities,
-      amount_inr: body.amount_inr,
+      id,
+      borrower: body.borrower || primary?.["name"]?.value || "",
+      constitution: body.constitution ?? "unknown",
+      facilities,
+      amount_inr: amount,
       stage: "Intake",
       rm: this.user.name,
       created_at: "2026-09-29T09:00:00Z",
       open_review_items: 0,
       files_attention: 0,
       files_altered: 0,
+      product,
+      case_type: body.case_type ?? "unknown",
+      customer_type: body.customer_type ?? null,
+      bank_stage: body.bank_stage ?? "login",
     };
     this.cases.unshift(s);
     const d = detail(s, {
       pan: body.pan ?? null,
       gstin: body.gstin ?? null,
       header: body.header ?? {},
+      groups: body.groups ?? {},
+      tenure_months: body.tenure_months ?? null,
+      application_id: body.application_id ?? null,
     });
     this.details.set(s.id, d);
     return { status: 201, json: d };
+  }
+
+  /** engine/lap/create.py: an applicant's PAN already on another case is a 409 naming those
+   * cases unless a reason is given; otherwise the case LAP-2026-00000N, listed with the others.
+   * Nothing else is checked here (the engine's own tests check the form's rules). */
+  private createLap(body: LapCaseCreate): Reply {
+    const text = (v: unknown) => (typeof v === "string" && v ? v : null);
+    const pans = new Set(body.applicants.map((a) => text(a.values?.["pan"])).filter(Boolean));
+    const matches = this.cases.filter((c) => pans.has(this.details.get(c.id)?.pan ?? null));
+    if (matches.length > 0 && !body.duplicate_override_reason?.trim()) {
+      return {
+        status: 409,
+        json: {
+          detail: {
+            message: "an appraisal for the same applicant already exists",
+            duplicates: matches,
+          },
+        },
+      };
+    }
+    const id = `LAP-2026-${String(this.lapCases.size + 1).padStart(6, "0")}`;
+    const main = body.applicants[0]?.values ?? {};
+    const s: CaseSummary = {
+      id,
+      borrower: text(main["name"]) ?? "",
+      constitution: "unknown",
+      facilities: [],
+      amount_inr: Number(body.loan["loan_amount_inr"] ?? 0),
+      stage: "Intake",
+      rm: this.user.name,
+      created_at: "2026-11-30T09:00:00Z",
+      open_review_items: 0,
+      files_attention: 0,
+      files_altered: 0,
+      product: "lap",
+      case_type: text(body.loan["case_type"]),
+    };
+    this.cases.unshift(s);
+    const d = detail(s, {
+      pan: text(main["pan"]),
+      gstin: text(main["gstin"]),
+      udyam: text(main["udyam"]),
+      collateral_present: true,
+      channel: "other",
+      application_id: text(body.loan["application_id"]),
+      customer_id: text(body.loan["customer_id"]),
+      branch: text(body.loan["branch"]),
+      header: {},
+    });
+    this.details.set(id, d);
+    this.lapCases.set(id, {
+      case_id: id,
+      loan: body.loan,
+      applicants: body.applicants.map((a, i) => {
+        const role = text(a.values?.["role"]) ?? "";
+        const profile = text(a.values?.["profile"]);
+        return {
+          key: a.key,
+          seq: i + 1,
+          name: text(a.values?.["name"]) ?? "",
+          role,
+          profile,
+          values: a.values ?? {},
+          role_label: lapLabel("roles", role) ?? role,
+          profile_label: lapLabel("profiles", profile),
+        };
+      }),
+      properties: body.properties.map((p, i) => ({
+        key: p.key,
+        seq: i + 1,
+        values: p.values ?? {},
+      })),
+    });
+    return { status: 201, json: d };
+  }
+
+  /** engine/lap/edit.py: a change to a loan against property case after creation. A blank reason or
+   * a PAN that is not a PAN is a 422, the main applicant cannot be removed (409), a new applicant
+   * takes the next key and a removed key is not given again. Each accepted change is kept in
+   * `lapChanges` (the engine writes it to the decision log). Nothing else is checked here. */
+  private changeLap(
+    rawId: string,
+    kind: "applicant" | "add" | "remove" | "property" | "loan",
+    rawKey: string | null,
+    body: {
+      reason?: string;
+      values?: Record<string, LapValue>;
+      loan?: Record<string, LapValue>;
+    },
+  ): Reply {
+    const caseId = decodeURIComponent(rawId);
+    const key = rawKey === null ? null : decodeURIComponent(rawKey);
+    const lap = this.lapCases.get(caseId);
+    if (!lap) return { status: 404, json: { detail: "no loan against property case" } };
+    if (!body.reason?.trim())
+      return { status: 422, json: { detail: [{ msg: "a reason is needed" }] } };
+    const pan = body.values?.["pan"];
+    if (typeof pan === "string" && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) {
+      return {
+        status: 422,
+        json: {
+          detail: {
+            message: "the case cannot be created: 1 value refused",
+            missing: [],
+            invalid: [{ field: "values.pan", reason: "is not a valid PAN" }],
+          },
+        },
+      };
+    }
+    const text = (v: LapValue | undefined) => (typeof v === "string" && v ? v : null);
+    const person = (k: string, values: Record<string, LapValue>, seq: number) => {
+      const role = text(values["role"]) ?? "";
+      const profile = text(values["profile"]);
+      return {
+        key: k,
+        seq,
+        name: text(values["name"]) ?? "",
+        role,
+        profile,
+        values,
+        role_label: lapLabel("roles", role) ?? role,
+        profile_label: lapLabel("profiles", profile),
+      };
+    };
+    let next: LapCaseDetail = lap;
+    if (kind === "applicant" || kind === "remove") {
+      const row = lap.applicants.find((a) => a.key === key);
+      if (!row) return { status: 404, json: { detail: `no applicant ${key}` } };
+      if (kind === "remove" && row.role === "applicant") {
+        return {
+          status: 409,
+          json: { detail: "the applicant cannot be removed; every case has one" },
+        };
+      }
+      next =
+        kind === "remove"
+          ? {
+              ...lap,
+              applicants: lap.applicants
+                .filter((a) => a.key !== key)
+                .map((a, i) => ({ ...a, seq: i + 1 })),
+              properties: lap.properties.map((p) => ({
+                ...p,
+                values: Array.isArray(p.values["owners"])
+                  ? { ...p.values, owners: p.values["owners"].filter((o) => o !== key) }
+                  : p.values,
+              })),
+            }
+          : {
+              ...lap,
+              applicants: lap.applicants.map((a) =>
+                a.key === key ? person(a.key, { ...(body.values ?? {}) }, a.seq) : a,
+              ),
+            };
+    } else if (kind === "add") {
+      const used = [
+        ...lap.applicants.map((a) => a.key),
+        ...this.lapChanges.map((c) => c.key ?? ""),
+      ];
+      const n = Math.max(0, ...used.map((k) => Number(/^a(\d+)$/.exec(k)?.[1] ?? 0))) + 1;
+      const added = person(`a${n}`, { ...(body.values ?? {}) }, lap.applicants.length + 1);
+      this.lapChanges.push({
+        caseId,
+        kind,
+        key: added.key,
+        reason: body.reason,
+        values: body.values,
+      });
+      this.lapCases.set(caseId, { ...lap, applicants: [...lap.applicants, added] });
+      return { json: this.lapCases.get(caseId) };
+    } else if (kind === "property") {
+      if (!lap.properties.some((p) => p.key === key))
+        return { status: 404, json: { detail: `no property ${key}` } };
+      next = {
+        ...lap,
+        properties: lap.properties.map((p) =>
+          p.key === key ? { ...p, values: { ...(body.values ?? {}) } } : p,
+        ),
+      };
+    } else {
+      next = { ...lap, loan: { ...(body.loan ?? {}) } };
+      const summary = this.cases.find((c) => c.id === caseId);
+      if (summary) summary.case_type = text(next.loan["case_type"]);
+    }
+    this.lapChanges.push({
+      caseId,
+      kind,
+      key,
+      reason: body.reason,
+      values: body.values ?? body.loan,
+    });
+    this.lapCases.set(caseId, next);
+    return { json: next };
+  }
+
+  /** engine/lap/verifications.py: a change to one verification, with the permission to create
+   * cases (403 otherwise); an accepted change is kept in `verificationChanges`. */
+  private changeVerification(
+    rawId: string,
+    rawTask: string,
+    body: Partial<LapVerificationChange>,
+  ): Reply {
+    if (!this.can("case.create")) return this.denied("case.create");
+    const caseId = decodeURIComponent(rawId);
+    const taskId = decodeURIComponent(rawTask);
+    const view = this.lapVerifications.get(caseId);
+    if (!view) return refused(404, "no loan against property form");
+    const { reply, view: next } = applyVerificationChange(view, taskId, body, this.user);
+    if (reply.status === 200) {
+      this.lapVerifications.set(caseId, next);
+      this.verificationChanges.push({ caseId, taskId, body });
+    }
+    return reply;
+  }
+
+  /** engine/lap/income.py: a choice of program or of an other-income line, with the permission to
+   * decide (403 otherwise); an accepted choice is kept in `incomeChoices`. */
+  private chooseIncome(rawId: string, rawKey: string, body: LapIncomeChoice): Reply {
+    if (!this.can("review.decide")) return this.denied("review.decide");
+    const caseId = decodeURIComponent(rawId);
+    const key = decodeURIComponent(rawKey);
+    const view = this.lapIncome.get(caseId);
+    if (!view) return refused(404, "no loan against property form");
+    const { reply, view: next } = applyIncomeChoice(view, key, body, this.user);
+    if (reply.status === 200) {
+      this.lapIncome.set(caseId, next);
+      this.incomeChoices.push({ caseId, key, body });
+    }
+    return reply;
+  }
+
+  /** POST /api/cases/intake as engine/api.py answers it: the case part and the files together,
+   * refused whole (422, an IntakeRefusal) when the case part is unreadable or fewer files than the
+   * product needs arrive. */
+  private intake(req: Request): Reply {
+    if (!this.can("case.create")) return this.denied("case.create");
+    if (!this.can("document.upload")) return this.denied("document.upload");
+    const { fields, files } = multipartBody(req);
+    const refuse = (detail: IntakeRefusal): Reply => ({ status: 422, json: { detail } });
+    let body: CaseCreate;
+    try {
+      body = JSON.parse(fields["case"] ?? "") as CaseCreate;
+    } catch {
+      return refuse({
+        code: "case_part",
+        message: "no case in the request (multipart field 'case')",
+      });
+    }
+    const product = body.product ?? META.product_default ?? "bbg";
+    const min = META.intake?.[product]?.start.documents.min_files ?? 1;
+    if (files.length < min)
+      return refuse({
+        code: "too_few_files",
+        message: `at least ${min} document needed to create the case; ${files.length} received as new documents`,
+        min_files: min,
+        registered: files.length,
+      });
+    const created = this.create(body).json as CaseDetail;
+    const upload = this.register(created.id, files);
+    const result: IntakeCreated = { case: this.details.get(created.id)!, upload };
+    return { status: 201, json: result };
+  }
+
+  /** POST /api/cases/proposals: the message read (the fixture proposal) when there is text, the
+   * typed values on top with their source (an identifier box, or the form), and the duplicate
+   * check, with or without a message. */
+  private propose(body: ProposalRequest): CaseProposal {
+    const product = body.product ?? META.product_default ?? "bbg";
+    const boxes = META.intake?.[product]?.start.identifiers ?? [];
+    const customerType = body.fields?.["customer_type"] ?? null;
+    const typed: Record<string, ProposedField> = {};
+    for (const [key, raw] of Object.entries(body.fields ?? {})) {
+      const value = (raw ?? "").trim();
+      if (!value) continue;
+      const box = boxes.find((b) => b.id === key);
+      const code = box ? box.type !== "text" : ["pan", "gstin", "cin", "udyam"].includes(key);
+      const v = code ? value.toUpperCase() : value;
+      const pan = box ? box.type === "pan" : key === "pan";
+      const lifted = (box?.unless?.["customer_type"] ?? []).includes(customerType ?? "");
+      const note = pan ? panProblem(v, lifted ? null : (box?.holder ?? null)) : null;
+      typed[key] = {
+        value: v,
+        status: note ? "invalid" : "found",
+        note,
+        source: box ? "identifier" : "person",
+        candidates: [],
+      };
+    }
+    const read: CaseProposal = body.text
+      ? this.proposal
+      : { text_sha256: null, fields: {}, stripped: [], duplicates: [], missing_minimum: [] };
+    const fields = { ...read.fields, ...typed };
+    return {
+      ...read,
+      duplicates: this.proposal.duplicates ?? [],
+      fields,
+      missing_minimum: minimumMissing(product, fields, body.groups ?? {}),
+    };
   }
 
   private upload(req: Request, rawId: string): Reply {
     const caseId = decodeURIComponent(rawId);
     const text = req.postDataBuffer()?.toString("latin1") ?? "";
     const names = Array.from(text.matchAll(/filename="([^"]+)"/g), (m) => m[1]!);
+    return { status: 202, json: this.register(caseId, names) };
+  }
+
+  /** Files received for a case, by name, as the engine registers them (archives list members). */
+  private register(caseId: string, names: string[]): UploadResult {
     const existing = this.files.get(caseId) ?? [];
     const added: FileRecord[] = names.flatMap((name, i) => {
       if (name.endsWith(".zip")) {
@@ -1315,8 +1757,7 @@ export class MockApi {
       ];
     });
     this.files.set(caseId, [...existing, ...added]);
-    const result: UploadResult = { files: added, job_id: "job-1" };
-    return { status: 202, json: result };
+    return { files: added, job_id: "job-1" };
   }
 
   /** A file taken off the case with its documents; its content no longer counts as received. */
@@ -1486,6 +1927,7 @@ export class MockApi {
         source_kind: "finding",
         source_ref: ref,
         resolved: false,
+        no_longer_needed: false,
         evidence: [],
       };
       this.queries.set(caseId, [...queries, added]);
@@ -1674,7 +2116,7 @@ export class MockApi {
     if (method === "OPTIONS") return route.fulfill({ status: 204, headers: cors() });
     let body: unknown = null;
     try {
-      body = req.postDataJSON();
+      body = isMultipart(req) ? multipartBody(req) : req.postDataJSON();
     } catch {
       body = null;
     }
@@ -1698,6 +2140,65 @@ export class MockApi {
       body: JSON.stringify({ detail: `no mock for ${method} ${url.pathname}` }),
     });
   }
+}
+
+function isMultipart(req: Request): boolean {
+  return (req.headers()["content-type"] ?? "").startsWith("multipart/form-data");
+}
+
+/** A multipart body as the engine reads it: its text fields, and the names of its files. */
+export function multipartBody(req: Request): { fields: Record<string, string>; files: string[] } {
+  const boundary = /boundary=(.+)$/.exec(req.headers()["content-type"] ?? "")?.[1];
+  const raw = req.postDataBuffer()?.toString("utf8") ?? "";
+  const fields: Record<string, string> = {};
+  const files: string[] = [];
+  if (!boundary) return { fields, files };
+  for (const part of raw.split(`--${boundary}`)) {
+    const at = part.indexOf("\r\n\r\n");
+    if (at < 0) continue;
+    const head = part.slice(0, at);
+    const name = /name="([^"]*)"/.exec(head)?.[1];
+    const filename = /filename="([^"]*)"/.exec(head)?.[1];
+    if (filename !== undefined) files.push(filename);
+    else if (name) fields[name] = part.slice(at + 4).replace(/\r\n$/, "");
+  }
+  return { fields, files };
+}
+
+/** engine/intake.py missing_minimum, as engine/proposal.py feeds it: the product's minimum still
+ * lacking among the values proposed or typed (not those found invalid) and the rows. */
+function minimumMissing(
+  product: string,
+  fields: Record<string, ProposedField>,
+  groups: NonNullable<ProposalRequest["groups"]>,
+): string[] {
+  const p = META.products.find((x) => x.id === product);
+  const value = (k: string) => {
+    const f = fields[k];
+    return f && f.value && f.status !== "invalid" && f.status !== "not_found" ? f.value : "";
+  };
+  const rows = (section: string, field: string) =>
+    (groups[section] ?? []).some((r) => (r[field]?.value ?? "").trim() !== "");
+  const applicant = (groups["applicants"] ?? []).some((r) => (r["name"]?.value ?? "").trim());
+  const present: Record<string, boolean> = {
+    borrower: value("borrower") !== "" || applicant,
+    facilities: value("facilities") !== "" || rows("facilities", "facility"),
+    amount_inr: Number(value("amount_inr").replace(/,/g, "")) > 0,
+    applicants: rows("applicants", "name"),
+    customer_type: (p?.customer_types ?? []).some((c) => c.id === value("customer_type")),
+    tenure_months: Number(value("tenure_months")) > 0,
+    properties: rows("properties", "property_type"),
+  };
+  return (p?.minimum ?? []).filter((name) => present[name] === false);
+}
+
+/** engine/intake.py's PAN check: the format, then an individual's fourth letter. */
+function panProblem(value: string, holder: string | null): string | null {
+  if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(value))
+    return "Not a valid PAN (five letters, four digits, one letter).";
+  if (holder === "individual" && value[3] !== "P")
+    return "An individual's PAN has P as its fourth letter.";
+  return null;
 }
 
 function cors() {

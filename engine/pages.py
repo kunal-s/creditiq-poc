@@ -20,6 +20,7 @@ import sqlite3
 from pathlib import Path
 
 from . import filetypes
+from .pdfium_guard import PDFIUM
 from .store import case_files_dir, cases_dir
 
 RENDER_DPI = 150
@@ -85,19 +86,27 @@ def file_page_image(conn: sqlite3.Connection, root: Path, case_id: str, file_id:
 
 
 def _render_pdf(data: bytes, page: int) -> bytes:
+    """One page as PNG. Everything that touches pdfium, the closing of the page and its bitmap included, runs under
+    the engine's one pdfium lock (engine/pdfium_guard.py)."""
     import pypdfium2 as pdfium
 
-    pdf = pdfium.PdfDocument(data)
-    try:
-        if not 1 <= page <= len(pdf):
-            raise PageError(f"page {page} is outside 1-{len(pdf)}")
-        bitmap = pdf[page - 1].render(scale=RENDER_DPI / 72)
-        image = bitmap.to_pil()
-        out = io.BytesIO()
-        image.save(out, format="PNG")
-        return out.getvalue()
-    finally:
-        pdf.close()
+    with PDFIUM:
+        pdf = pdfium.PdfDocument(data)
+        try:
+            if not 1 <= page <= len(pdf):
+                raise PageError(f"page {page} is outside 1-{len(pdf)}")
+            leaf = pdf[page - 1]
+            bitmap = leaf.render(scale=RENDER_DPI / 72)
+            try:
+                image = bitmap.to_pil()
+                out = io.BytesIO()
+                image.save(out, format="PNG")
+                return out.getvalue()
+            finally:
+                bitmap.close()
+                leaf.close()
+        finally:
+            pdf.close()
 
 
 def _render_tiff(data: bytes, page: int) -> bytes:

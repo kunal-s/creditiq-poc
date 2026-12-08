@@ -2,7 +2,15 @@ import { AlertTriangle, CheckCircle2, CircleDashed, Info } from "lucide-react";
 import type { CaseProgress, Readiness } from "@/api/types";
 import { Panel } from "@/components/common/Panel";
 import { t } from "@/config/terminology";
-import { readyForCredit, scoreText, useChecklist, useTaxonomy } from "@/domain/checklist";
+import {
+  readyForCredit,
+  scoreText,
+  sectionOrder,
+  useChecklist,
+  useTaxonomy,
+} from "@/domain/checklist";
+import { useCase } from "@/domain/cases";
+import { LAP_PRODUCT } from "@/domain/lap";
 import { readinessWait } from "@/domain/progress";
 import { cn } from "@/lib/utils";
 import { DocumentReadiness, DocumentStatusList } from "./Readiness";
@@ -29,6 +37,7 @@ export function OverviewReadiness({
 }) {
   const checklist = useChecklist(caseId);
   const taxonomy = useTaxonomy();
+  const lap = useCase(caseId).data?.product === LAP_PRODUCT;
   const r = checklist.data;
 
   if (!r) {
@@ -71,7 +80,7 @@ export function OverviewReadiness({
       </summary>
       <div className="space-y-4 border-t border-border p-4">
         <OverviewStatus r={r} />
-        <ReadinessCard r={r} sections={taxonomy.data?.sections} />
+        <ReadinessCard r={r} sections={sectionOrder(r, taxonomy.data?.sections)} lap={lap} />
       </div>
     </details>
   );
@@ -109,7 +118,16 @@ function OverviewStatus({ r }: { r: Readiness }) {
 
 /** Document readiness, then every document's status under it; a provisional checklist says so
  * over the counts. */
-function ReadinessCard({ r, sections }: { r: Readiness; sections: string[] | undefined }) {
+function ReadinessCard({
+  r,
+  sections,
+  lap = false,
+}: {
+  r: Readiness;
+  sections: string[] | undefined;
+  /** A loan against property case: rows without the status symbol. */
+  lap?: boolean;
+}) {
   return (
     <div className="space-y-4" data-testid="journey-readiness">
       <Panel title={t("journey.readiness.title")} testId="readiness-panel-readiness">
@@ -120,7 +138,7 @@ function ReadinessCard({ r, sections }: { r: Readiness; sections: string[] | und
       </Panel>
       <Panel title={t("journey.status.title")} testId="readiness-panel-status">
         <div className="px-4 py-4">
-          <DocumentStatusList items={r.items} sections={sections} />
+          <DocumentStatusList items={r.items} sections={sections} plain={lap} />
         </div>
       </Panel>
     </div>

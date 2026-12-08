@@ -60,6 +60,8 @@ export const DECISIONS_BY_KIND: Record<ReviewKind, ReviewDecision[]> = {
   manual_entry: ["confirm"],
   finding: ["confirm", "waive"],
   integrity: ["confirm", "waive"],
+  // A verification's outcome that needs review: closed when the verification is reviewed on its own step.
+  verification: [],
   // Decided row by row on the Banking view of the Financials section, not from the queue.
   transactions: [],
 };
@@ -101,6 +103,7 @@ export const REVIEW_KINDS: ReviewKind[] = [
   "finding",
   "transactions",
   "integrity",
+  "verification",
 ];
 
 /** The open field review item for this value, if the user may see it. */

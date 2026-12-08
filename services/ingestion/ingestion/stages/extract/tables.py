@@ -208,7 +208,7 @@ def build_table(rule: TableRule, defs: list[ColumnDef], pages: list[Page], readi
         if not found:
             return None
         pi0, li0 = found
-    gap = reading.column_gap
+    gap = rule.gap or reading.column_gap
     cols = rule.columns
     end_rx = re.compile(rule.end, re.I) if rule.end else None
     start_rx = re.compile(rule.start, re.I) if rule.start else None

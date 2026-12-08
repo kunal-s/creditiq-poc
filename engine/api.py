@@ -14,13 +14,17 @@ import json
 from datetime import date
 import logging
 import os
+import shutil
 import sqlite3
 from contextlib import asynccontextmanager
 from typing import Literal
 
+import anyio
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 from python_multipart.exceptions import MultipartParseError
 
 from . import (
@@ -34,6 +38,8 @@ from . import (
     cam_copilot,
     cam_review,
     cam_templates,
+    case_create,
+    case_proposal,
     case_types,
     corrections,
     extra_data,
@@ -45,6 +51,7 @@ from . import (
     db,
     exports,
     facts,
+    intake,
     figure_edits,
     jobs,
     pages,
@@ -67,6 +74,9 @@ from . import (
     xv,
 )
 from .config import (
+    branch_for_label,
+    ProductConfig,
+    customer_type_options,
     feature_enabled,
     find_user_by_id,
     load_app_config,
@@ -76,6 +86,8 @@ from .config import (
     option_list,
     role_label,
 )
+from .config import product as config_product
+from .config import products as config_products
 from .configstore import reader as configstore_reader
 from .configstore.schema import ApprovalMatrixSection, ChecklistTaxonomySection, DocumentTypesSection, PolicySection
 from .contracts.case import CreateCaseRequest
@@ -123,6 +135,11 @@ from .contracts import (
     CaseProposal,
     ChecklistPreview,
     ChecklistPreviewRequest,
+    DuplicateConflict,
+    DuplicateConflictResponse,
+    IntakeCreated,
+    IntakeRefusal,
+    IntakeRefusalResponse,
     PdNote,
     PolicyAssessment,
     Spread,
@@ -161,20 +178,76 @@ from .contracts import (
     CamTemplateChoice,
     CamTemplateCreate,
     CamTemplates,
+    LapApplicantChange,
+    LapCaseCreate,
+    LapCaseDetail,
+    LapForm,
+    LapLoanChange,
+    LapPropertyChange,
+    LapRemoval,
 )
 from .deps import bearer_token, current_user, get_conn, require
+from .lap import create as lap_create, edit as lap_edit, intake as lap_intake, read as lap_read
+from .lap.config import load_lap_config
+from .contracts.lap_extras import (
+    IndicativeEligibility,
+    LapDocumentType,
+    LapDraft,
+    LapDraftBody,
+    LapDraftSummary,
+    LapPrefill,
+    LapPrefillRequest,
+)
+from .lap import (
+    document_types as lap_document_types,
+    drafts as lap_drafts,
+    indicative as lap_indicative,
+    prefill as lap_prefill,
+    verifications as lap_verifications,
+    verification_packs as lap_verification_packs,
+)
+from .contracts.lap_verifications import LapVerificationChange, LapVerifications
+from .contracts.lap_income import LapIncomeAssessment, LapIncomeChoice
+from .lap import income as lap_income
+from .lap.income_config import authored_programs as load_lap_income_programs
+from .contracts.lap_verification_packs import LapVerificationPack
+from .lap.policy import authored_policy as load_lap_policy
+from .lap.prefill_config import load_vocabulary as load_lap_vocabulary
+from .lap.verification_config import load_verification_config as load_lap_verification_config
+from .lap.required_fields import load_required_fields as load_lap_required_fields
 from .store import data_root
 from .units import UNITS
 from .util import now_iso
 
+_log = logging.getLogger("creditiq.api")
+
 # Keys from git-ignored files (workflow/private/), where the environment does not carry them.
 keys.load()
+# The LAP form's configuration is checked now, so a mistake in config/lap_intake.yaml stops the engine at start.
+load_lap_config()
+# So are the words a pasted message is read with (config/lap_prefill.yaml) and the policy of the indicative
+# eligibility (config/lap_grids.yaml, read at run time from the published section `lap_grids`).
+load_lap_vocabulary()
+load_lap_policy()
+# And the income programs (config/lap_income_programs.yaml, read at run time from the published section
+# `lap_income_programs`), against the form and the terminology.
+load_lap_income_programs()
+# And the verifications a case is checked by (config/lap_verifications.yaml), with every label it names.
+load_lap_verification_config()
+# And the bare minimum each applicant and property must show (config/lap_required_fields.yaml), against the
+# document fields, the form and the loan against property cross-checks it names.
+load_lap_required_fields()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """The processing worker runs beside the API (F-02.3); CREDITIQ_WORKER=0
-    leaves jobs to `creditiq jobs run`."""
+    leaves jobs to `creditiq jobs run`. The products (config/app.yaml) and their forms
+    (config/intake.yaml) are checked first, so a deployment file naming what is not defined stops
+    the engine at start rather than at the first new appraisal. What a stopped engine left in the
+    intake spool is removed."""
+    intake.schema()
+    uploads.clear_intake_spool(data_root())
     worker = None
     if os.environ.get("CREDITIQ_WORKER", "1") != "0":
         worker = jobs.Worker(data_root)
@@ -187,6 +260,15 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="CreditIQ engine (RBL Bank instance)", version="0.1.0", lifespan=lifespan)
+
+
+@app.exception_handler(configstore_reader.NoPublishedConfig)
+async def _no_published_config(_request: Request, exc: configstore_reader.NoPublishedConfig) -> Response:
+    """A read of configuration the published version does not hold (none published yet, or a section added
+    since the last publish) is 503 with the engine's words, so the screen says the configuration needs
+    publishing. Uncaught it would be a 500 without the CORS headers, which a browser reports as the service
+    being unreachable."""
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 # The frontend dev server and this API run as separate local processes.
 # Browsers treat localhost and 127.0.0.1 as distinct origins, so both are
@@ -262,6 +344,30 @@ def logout(token: str = Depends(bearer_token), conn: sqlite3.Connection = Depend
     auth.logout(conn, token)
 
 
+def _options(items: list[dict], ids: tuple[str, ...] | None = None) -> list[dict]:
+    """Option lists as the screens take them, in the configured order; `ids` keeps only those named."""
+    return [{"id": o["id"], "label": o["label"]} for o in items if ids is None or o["id"] in ids]
+
+
+def _product_meta(p: ProductConfig) -> dict:
+    """A product with the lists a case of it may carry (config/app.yaml `products`)."""
+    return {
+        "id": p.id, "label": p.label, "prefix": p.prefix,
+        "case_types": _options(option_list("case_types"), (*p.case_types, "unknown")),
+        "stages": _options(option_list("bank_stages"), p.stages),
+        "customer_types": _options(customer_type_options(), p.customer_types),
+        "programs": _options(load_app_config().get("programs", []), p.programs),
+        "minimum": list(p.minimum),
+        "form": _raw_product(p.id).get("form"),
+        "tabs": _raw_product(p.id).get("tabs"),
+    }
+
+
+def _raw_product(product_id: str) -> dict:
+    """A product's entry in config/app.yaml as written (its `form` and `tabs`)."""
+    return next((o for o in option_list("products") if o["id"] == product_id), {})
+
+
 @app.get("/api/meta", response_model=Meta)
 def meta(_: dict = Depends(current_user)) -> dict:
     cfg = load_app_config()
@@ -269,8 +375,12 @@ def meta(_: dict = Depends(current_user)) -> dict:
         "channels": [{"id": c["id"], "label": c["label"]} for c in cfg["channels"]],
         "constitutions": [{"id": c["id"], "label": c["label"]} for c in cfg["constitutions"]],
         "facilities": [{"id": f["id"], "label": f["label"]} for f in cfg["facilities"]],
-        "products": [{"id": o["id"], "label": o["label"]} for o in option_list("products")],
+        "products": [_product_meta(p) for p in config_products()],
         "product_default": option_default("products"),
+        "customer_types": _options(customer_type_options()),
+        "programs": _options(cfg.get("programs", [])),
+        "intake": intake.schema(),
+        "form_field_max_kb": uploads.limits().max_case_part // 1024,
         "case_types": [{"id": o["id"], "label": o["label"]} for o in option_list("case_types")],
         "branches": [{"id": o["id"], "label": o["label"]} for o in option_list("branches")],
         "bank_stages": [{"id": o["id"], "label": o["label"]} for o in option_list("bank_stages")],
@@ -278,6 +388,9 @@ def meta(_: dict = Depends(current_user)) -> dict:
         "case_create_minimum": cfg["case_create_minimum"],
         "features": {"integrity_checks": feature_enabled("integrity_checks"),
                      "model_usage": feature_enabled("model_usage")},
+        # A product created from the LAP form labels its cases with the form's case types.
+        "product_case_types": {o["id"]: [c.model_dump() for c in load_lap_config().options["case_types"]]
+                               for o in option_list("products") if o.get("form") == "lap"},
     }
 
 
@@ -320,13 +433,19 @@ def workbench_readiness(
         raise HTTPException(status_code=503, detail=str(e)) from e
 
 
-@app.post("/api/cases", response_model=CaseDetail, status_code=201)
+@app.post(
+    "/api/cases",
+    response_model=CaseDetail,
+    status_code=201,
+    responses={409: {"model": DuplicateConflictResponse,
+                     "description": "A matching case exists; give duplicate_override_reason to create anyway."}},
+)
 def create_case(
     body: CaseCreate, user: dict = Depends(require("case.create")), conn: sqlite3.Connection = Depends(get_conn)
 ):
     root = data_root()
     try:
-        created = cases.create_case(
+        created = case_create.create_case(
             conn,
             body,
             created_by=user["id"],
@@ -336,17 +455,171 @@ def create_case(
         )
     except cases.DuplicateCase as e:
         # F-04.5: offer "Open it" or "Create anyway" (with a reason).
-        raise HTTPException(
-            status_code=409,
-            detail={"message": str(e), "duplicates": [d.model_dump() for d in e.duplicates]},
-        ) from e
+        raise _duplicate_conflict(e, user) from e
     except cases.CaseError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+    _refresh_after_create(conn, root, created.id)
+    return cases.get_case(conn, created.id) or created
+
+
+def _duplicate_conflict(e: cases.DuplicateCase, user: dict) -> HTTPException:
+    """409 for a duplicate (F-04.5): the matching cases this user may open in full, and of any other RM's
+    only the number and the RM, so the check does not disclose what the user may not read."""
+    visible, elsewhere = cases.split_duplicates(e.duplicates, e.owners, user)
+    detail = DuplicateConflict(message=str(e), duplicates=visible, duplicates_elsewhere=elsewhere)
+    return HTTPException(status_code=409, detail=detail.model_dump())
+
+
+def _refresh_after_create(conn: sqlite3.Connection, root, case_id: str) -> None:
+    """The created case's derived state (checklist, parties, ...). The case is committed whatever happens
+    here: a failure is logged and the next refresh builds it."""
     try:
-        pipeline.refresh_case(conn, root, created.id)
+        pipeline.refresh_case(conn, root, case_id)
     except configstore_reader.NoPublishedConfig:
         pass  # derived state is built once configuration is published
-    return created
+    except Exception:
+        _log.exception("case %s was created; its derived state was not rebuilt", case_id)
+
+
+_INTAKE_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["case", "files"],
+                    "properties": {
+                        "case": {
+                            "type": "string",
+                            "description": "The case to create: a CaseCreate as JSON, at most "
+                                           "uploads.max_form_field_kb (Meta.form_field_max_kb).",
+                        },
+                        "files": {"type": "array", "items": {"type": "string", "format": "binary"}},
+                        "channel": {"type": "string", "description": "How the files arrived; default upload."},
+                    },
+                },
+                "encoding": {"case": {"contentType": "application/json"}},
+            }
+        },
+    }
+}
+
+
+def _refuse(code: str, message: str, **extra) -> HTTPException:
+    """422 with an IntakeRefusal: nothing was created."""
+    return HTTPException(status_code=422, detail=IntakeRefusal(code=code, message=message, **extra).model_dump())
+
+
+def _intake_refusal(e: cases.CaseError) -> HTTPException:
+    """The IntakeRefusal for a case the engine would not create."""
+    if isinstance(e, case_create.MinimumMissing):
+        return _refuse("minimum_missing", str(e), missing=e.missing)
+    if isinstance(e, case_create.TooFewFiles):
+        return _refuse("too_few_files", str(e), min_files=e.min_files, registered=e.registered)
+    if isinstance(e, case_create.IdentifierInvalid):
+        return _refuse("identifier_invalid", str(e))
+    return _refuse("case_invalid", str(e))
+
+
+def _intake_case(receiver: uploads.MultipartReceiver) -> CaseCreate:
+    """The `case` part of the one-request create, refused whole when it is missing, larger than the
+    configured limit (never cut short) or not a valid CaseCreate."""
+    if "case" in receiver.oversize_fields:
+        kb = receiver.limits.max_case_part // 1024
+        raise _refuse("case_part", f"the case part is larger than the {kb} KB limit")
+    text = receiver.fields.get("case")
+    if text is None or not text.strip():
+        raise _refuse("case_part", "no case in the request (multipart field 'case')")
+    try:
+        return CaseCreate.model_validate_json(text)
+    except ValidationError as e:
+        problems = "; ".join(f"{'.'.join(str(p) for p in err['loc']) or 'case'}: {err['msg']}" for err in e.errors())
+        raise _refuse("case_part", f"the case part is not a valid case: {problems}") from None
+
+
+def _upload_channel(receiver: uploads.MultipartReceiver) -> str:
+    """How the files arrived: a configured channel, or "upload" when the request names none."""
+    if "channel" in receiver.oversize_fields:
+        raise uploads.UploadError(f"the channel field is larger than the {receiver.limits.max_form_field // 1024} KB limit")
+    channel = (receiver.fields.get("channel") or "").strip() or "upload"
+    if channel != "upload" and channel not in option_ids("channels"):
+        raise uploads.UploadError(f"unknown channel {channel!r}")
+    return channel
+
+
+async def _receive(request: Request, spool, lim: uploads.Limits, text_fields: dict[str, int] | None = None):
+    """The multipart body streamed to the spool under the request limits (UploadError, MultipartParseError);
+    on a refusal the files spooled so far are removed."""
+    uploads.check_content_length(request.headers.get("content-length"), lim)
+    receiver = uploads.MultipartReceiver(request.headers.get("content-type", ""), spool, lim, text_fields)
+    try:
+        async for chunk in request.stream():
+            await run_in_threadpool(receiver.write, chunk)
+        receiver.finish()
+    except BaseException:
+        receiver.discard()
+        raise
+    return receiver
+
+
+def _create_with_files(root, body: CaseCreate, user: dict, channel: str, receiver: uploads.MultipartReceiver,
+                       staging) -> tuple[CaseDetail, UploadResult]:
+    conn = db.connect(root)
+    try:
+        created, result = case_create.create_case_with_files(
+            conn, root, body, created_by=user["id"], config_version=_published_version(),
+            name_threshold=parties.name_tolerance(root), channel=channel, parts=receiver.parts, staging=staging,
+        )
+        _refresh_after_create(conn, root, created.id)
+        return cases.get_case(conn, created.id) or created, result
+    finally:
+        conn.close()
+
+
+async def _remove_staging(staging) -> None:
+    """The request's staging folder removed even when the request is cancelled part-way."""
+    with anyio.CancelScope(shield=True):
+        await run_in_threadpool(shutil.rmtree, staging, True)
+
+
+@app.post(
+    "/api/cases/intake",
+    response_model=IntakeCreated,
+    status_code=201,
+    openapi_extra=_INTAKE_BODY,
+    responses={409: {"model": DuplicateConflictResponse,
+                     "description": "A matching case exists; give duplicate_override_reason to create anyway."},
+               422: {"model": IntakeRefusalResponse, "description": "Nothing was created."}},
+)
+async def create_case_with_files(request: Request, user: dict = Depends(require("case.create"))):
+    """The New appraisal screen's Create: the case (multipart field `case`, a CaseCreate as JSON) and its
+    files (field `files`, repeatable; single files or ZIP archives) in one request, stored together or not
+    at all. Refused (422, an IntakeRefusal) when the body is over the request limits, the case part is
+    missing, too large or invalid, the product's minimum is not met, an identifier is not valid for its
+    box, or fewer files than the product needs are received as new documents; 409 on a duplicate without
+    an override reason. Needs document.upload as well as case.create."""
+    if "document.upload" not in user["permissions"]:
+        raise HTTPException(status_code=403, detail=f"role {user['role']!r} lacks 'document.upload'")
+    root, lim = data_root(), uploads.limits()
+    staging = await run_in_threadpool(uploads.intake_staging, root)
+    try:
+        try:
+            receiver = await _receive(request, staging / "incoming", lim,
+                                      {"case": lim.max_case_part, "channel": lim.max_form_field})
+            channel = _upload_channel(receiver)
+        except (uploads.UploadError, MultipartParseError) as e:
+            raise _refuse("bad_body", str(e)) from e
+        body = _intake_case(receiver)
+        try:
+            created, result = await run_in_threadpool(_create_with_files, root, body, user, channel, receiver, staging)
+        except cases.DuplicateCase as e:
+            raise _duplicate_conflict(e, user) from e
+        except cases.CaseError as e:
+            raise _intake_refusal(e) from e
+    finally:
+        await _remove_staging(staging)
+    return {"case": created, "upload": result}
 
 
 @app.get("/api/cases/{case_id}", response_model=CaseDetail)
@@ -426,6 +699,283 @@ def delete_case(
         raise HTTPException(status_code=409, detail=str(e)) from e
     except cases.CaseError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+# --- Loan against property (L-01 to L-04): cases created from their own form ---
+
+
+@app.get("/api/lap/form", response_model=LapForm)
+def lap_form(user: dict = Depends(require("case.create"))) -> LapForm:
+    """L-02: the form a LAP case is created from (config/lap_intake.yaml): its sections, the lists its
+    fields offer, and the signed-in user's branch, which the loan takes when none is chosen."""
+    config = load_lap_config()
+    return LapForm(options=config.options, sections=list(config.sections),
+                   branch_default=branch_for_label(user.get("branch")))
+
+
+@app.post("/api/lap/cases", response_model=CaseDetail, status_code=201)
+def create_lap_case(
+    body: LapCaseCreate, user: dict = Depends(require("case.create")), conn: sqlite3.Connection = Depends(get_conn)
+):
+    """L-02: create a LAP case from its form. 422 names each value missing and each value refused (with
+    its reason); 409 lists the cases with an applicant's PAN or the application ID (L-02.3), as the
+    business-banking create does, until a duplicate_override_reason is given."""
+    root = data_root()
+    try:
+        created = lap_create.create_lap_case(conn, body, created_by=user["id"], config_version=_published_version())
+    except lap_intake.LapRefused as e:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": e.code, "message": e.message, "missing": e.missing, "invalid": e.invalid},
+        ) from e
+    except lap_create.DuplicateLapCase as e:
+        raise HTTPException(
+            status_code=409,
+            detail={"message": str(e), "duplicates": [d.model_dump() for d in e.duplicates]},
+        ) from e
+    try:
+        pipeline.refresh_case(conn, root, created.id)
+    except configstore_reader.NoPublishedConfig:
+        pass  # derived state is built once configuration is published
+    return created
+
+
+@app.get("/api/lap/cases/{case_id}", response_model=LapCaseDetail)
+def get_lap_case(
+    case_id: str, user: dict = Depends(require("case.read")), conn: sqlite3.Connection = Depends(get_conn)
+):
+    """What a LAP case's form stored: the loan, the applicants and the properties. 404 for a case this
+    user may not see, and for a case not created from the form."""
+    _case_for(conn, case_id, user)
+    lap = lap_read.lap_case(conn, case_id)
+    if lap is None:
+        raise HTTPException(status_code=404, detail=f"case {case_id!r} has no loan against property form")
+    return lap
+
+
+def _lap_change(conn: sqlite3.Connection, case_id: str, user: dict, make) -> LapCaseDetail:
+    """A change to a LAP case after creation (L-03.7): needs the permission to create cases and sight of
+    this case (404 otherwise). 422 names each value missing or refused, as creation does; 404 for a row
+    the case does not have; 409 for a change that is not allowed. The query list follows the change."""
+    _case_for(conn, case_id, user)
+    try:
+        detail = make()
+    except lap_intake.LapRefused as e:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": e.code, "message": e.message, "missing": e.missing, "invalid": e.invalid},
+        ) from e
+    except lap_edit.LapEditError as e:
+        raise HTTPException(status_code=404 if e.missing else 409, detail=str(e)) from e
+    try:
+        pipeline.refresh_case(conn, data_root(), case_id)
+    except configstore_reader.NoPublishedConfig:
+        pass  # derived state is built once configuration is published
+    return detail
+
+
+@app.put("/api/lap/cases/{case_id}/applicants/{key}", response_model=LapCaseDetail)
+def change_lap_applicant(
+    case_id: str, key: str, body: LapApplicantChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-03.7: change an applicant's profile, role, other income or any value of the row, with a reason."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.change_applicant(
+        conn, case_id, key, body.values, actor=user["id"], reason=body.reason))
+
+
+@app.post("/api/lap/cases/{case_id}/applicants", response_model=LapCaseDetail, status_code=201)
+def add_lap_applicant(
+    case_id: str, body: LapApplicantChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-03.7: add a co-applicant or guarantor, under the next key, with a reason."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.add_applicant(
+        conn, case_id, body.values, actor=user["id"], reason=body.reason))
+
+
+@app.post("/api/lap/cases/{case_id}/applicants/{key}/removal", response_model=LapCaseDetail)
+def remove_lap_applicant(
+    case_id: str, key: str, body: LapRemoval, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-03.7: take a co-applicant or guarantor off the case, with a reason. The applicant cannot be
+    removed. Documents on file stay, unattributed where they matched this person."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.remove_applicant(
+        conn, case_id, key, actor=user["id"], reason=body.reason))
+
+
+@app.put("/api/lap/cases/{case_id}/properties/{key}", response_model=LapCaseDetail)
+def change_lap_property(
+    case_id: str, key: str, body: LapPropertyChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-04: change a property's values and its owners, with a reason."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.change_property(
+        conn, case_id, key, body.values, actor=user["id"], reason=body.reason))
+
+
+@app.put("/api/lap/cases/{case_id}/loan", response_model=LapCaseDetail)
+def change_lap_loan(
+    case_id: str, body: LapLoanChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapCaseDetail:
+    """L-01.3: change the loan's values, the case type among them, with a reason."""
+    return _lap_change(conn, case_id, user, lambda: lap_edit.change_loan(
+        conn, case_id, body.loan, actor=user["id"], reason=body.reason))
+
+
+# --- Loan against property: intake extras (L-02.1, L-02.4, L-05, TC-L14) ---
+
+
+@app.post("/api/lap/proposals", response_model=LapPrefill)
+def propose_lap_values(body: LapPrefillRequest, _: dict = Depends(require("case.create"))) -> LapPrefill:
+    """L-02.1: read a pasted RM message into proposed values for the LAP form, each with where in the message
+    it was read. Stores nothing; the person reviews and applies."""
+    return lap_prefill.propose(body.text)
+
+
+def _draft_call(make):
+    try:
+        return make()
+    except lap_drafts.DraftRefused as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except lap_drafts.DraftNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@app.get("/api/lap/drafts", response_model=list[LapDraftSummary])
+def list_lap_drafts(user: dict = Depends(require("case.create")), conn: sqlite3.Connection = Depends(get_conn)):
+    """L-02.4: this person's saved forms, the latest first."""
+    return lap_drafts.list_mine(conn, user["id"])
+
+
+@app.post("/api/lap/drafts", response_model=LapDraft, status_code=201)
+def save_lap_draft(body: LapDraftBody, user: dict = Depends(require("case.create")),
+                   conn: sqlite3.Connection = Depends(get_conn)):
+    """L-02.4: save the form as a draft. A draft has no case ID and no checklist, and holds no files."""
+    return _draft_call(lambda: lap_drafts.save(conn, user["id"], body))
+
+
+@app.get("/api/lap/drafts/{draft_id}", response_model=LapDraft)
+def get_lap_draft(draft_id: str, user: dict = Depends(require("case.create")),
+                  conn: sqlite3.Connection = Depends(get_conn)):
+    return _draft_call(lambda: lap_drafts.get(conn, user["id"], draft_id))
+
+
+@app.put("/api/lap/drafts/{draft_id}", response_model=LapDraft)
+def replace_lap_draft(draft_id: str, body: LapDraftBody, user: dict = Depends(require("case.create")),
+                      conn: sqlite3.Connection = Depends(get_conn)):
+    return _draft_call(lambda: lap_drafts.save(conn, user["id"], body, draft_id))
+
+
+@app.delete("/api/lap/drafts/{draft_id}", status_code=204)
+def delete_lap_draft(draft_id: str, user: dict = Depends(require("case.create")),
+                     conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+    _draft_call(lambda: lap_drafts.delete(conn, user["id"], draft_id))
+    return Response(status_code=204)
+
+
+@app.get("/api/lap/cases/{case_id}/indicative-eligibility", response_model=IndicativeEligibility)
+def lap_indicative_eligibility(case_id: str, user: dict = Depends(require("case.read")),
+                               conn: sqlite3.Connection = Depends(get_conn)):
+    """L-05: what the values declared on the form allow (the calculator of L-23). Indicative, never part of
+    the CAM. 404 for a case this user may not see, and for a case not created from the form."""
+    _case_for(conn, case_id, user)
+    result = lap_indicative.indicative(conn, case_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"case {case_id!r} has no loan against property form")
+    return result
+
+
+# --- Loan against property: verifications (L-15) ---
+
+
+def _verification_call(conn: sqlite3.Connection, case_id: str, user: dict, make) -> LapVerifications:
+    """404 for a case this user may not see, for a case not created from the form and for a task the case
+    does not have; 409 for an outcome before the report is received; 422 for a value refused."""
+    _case_for(conn, case_id, user)
+    try:
+        return make()
+    except lap_verifications.VerificationError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
+
+
+@app.get("/api/lap/cases/{case_id}/verifications", response_model=LapVerifications)
+def lap_verification_list(case_id: str, user: dict = Depends(require("case.read")),
+                          conn: sqlite3.Connection = Depends(get_conn)) -> LapVerifications:
+    """L-15: the case's legal and technical verifications of each property and its RCU, proposed from
+    config/lap_verifications.yaml as the case now stands, each with where it stands."""
+    return _verification_call(conn, case_id, user, lambda: lap_verifications.list_tasks(conn, case_id))
+
+
+@app.patch("/api/lap/cases/{case_id}/verifications/{task_id}", response_model=LapVerifications)
+def change_lap_verification(
+    case_id: str, task_id: str, body: LapVerificationChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapVerifications:
+    """L-15.3, L-15.4: change a verification (its status, vendor, dates, outcome, remarks or linked
+    document), with a reason kept in the decision log. Only the fields sent change."""
+    return _verification_call(conn, case_id, user, lambda: lap_verifications.change(
+        conn, case_id, task_id, body, actor=user["id"]))
+
+
+@app.get("/api/lap/cases/{case_id}/verifications/{task_id}/pack", response_model=LapVerificationPack)
+def lap_verification_pack(case_id: str, task_id: str, user: dict = Depends(require("case.read")),
+                          conn: sqlite3.Connection = Depends(get_conn)) -> LapVerificationPack:
+    """L-15.3: what goes to the agency for one verification: the loan and the property or applicant, the contacts
+    masked, and the documents with why each was chosen. Nothing is sent."""
+    return _verification_call(conn, case_id, user, lambda: lap_verification_packs.build(conn, case_id, task_id))
+
+
+@app.get("/api/lap/cases/{case_id}/verifications/{task_id}/pack.pdf", response_class=Response)
+def lap_verification_pack_pdf(case_id: str, task_id: str, user: dict = Depends(require("case.read")),
+                              conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+    """The same pack as a PDF."""
+    pack = _verification_call(conn, case_id, user, lambda: lap_verification_packs.build(conn, case_id, task_id))
+    return Response(content=lap_verification_packs.render_pdf(pack), media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{case_id}-{pack.kind}-pack.pdf"'})
+
+
+# --- Loan against property: income by program (L-20) ---
+
+
+def _income_call(make) -> LapIncomeAssessment:
+    """404 for a case not created from the form and for an applicant whose income does not count; 422 for a
+    program or line the applicant does not have; 409 for one that cannot be worked out yet. A version published
+    before the income programs existed is 503 (the NoPublishedConfig handler)."""
+    try:
+        return make()
+    except lap_income.IncomeError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
+
+
+@app.get("/api/lap/cases/{case_id}/income", response_model=LapIncomeAssessment)
+def lap_income_assessment(case_id: str, user: dict = Depends(require("finding.read")),
+                          conn: sqlite3.Connection = Depends(get_conn)) -> LapIncomeAssessment:
+    """L-20: each applicant's income under every program their documents support, with its working, the program
+    applied (chosen, or proposed until someone chooses), the other income and the combined eligible income."""
+    case = _assessed_case(conn, case_id, user)
+    return _income_call(lambda: lap_income.assess(conn, data_root(), case))
+
+
+@app.put("/api/lap/cases/{case_id}/income/{key}", response_model=LapIncomeAssessment)
+def choose_lap_income(case_id: str, key: str, body: LapIncomeChoice, user: dict = Depends(require("review.decide")),
+                      conn: sqlite3.Connection = Depends(get_conn)) -> LapIncomeAssessment:
+    """L-20.4, L-20.1a: apply a program to an applicant (or set their income aside), or include or leave out one
+    of their other-income lines, with a reason kept in the decision log."""
+    case = _assessed_case(conn, case_id, user)
+    return _income_call(lambda: lap_income.choose(conn, data_root(), case, key, body, actor=user["id"]))
+
+
+@app.get("/api/lap/document-types", response_model=list[LapDocumentType])
+def lap_document_type_list(_: dict = Depends(require("case.read"))):
+    """TC-L14: the document types a person may assign by hand on a loan against property case, beyond the
+    published ones."""
+    try:
+        return lap_document_types.pending_types(data_root())
+    except configstore_reader.NoPublishedConfig as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
 
 # --- Documents and data (F-05, F-07 to F-09, F-15) ---
@@ -966,7 +1516,6 @@ _DOWNLOAD = {200: {"description": "The file, as an attachment.",
                                for media in exports.MEDIA_TYPES.values()}}}
 _OUTPUTS = {"cam": "draft CAM", "pd_note": "PD note"}
 _FORMATS = {"docx": "Word", "pdf": "PDF", "xlsx": "Excel"}
-_log = logging.getLogger("creditiq.api")
 
 
 def _download(conn: sqlite3.Connection, user: dict, case: CaseDetail, output: str, fmt: str,
@@ -1052,26 +1601,48 @@ def review_queue(
 
 @app.post("/api/cases/proposals", response_model=CaseProposal)
 def propose_case(
-    body: ProposalRequest, _: dict = Depends(require("case.create")), conn: sqlite3.Connection = Depends(get_conn)
+    body: ProposalRequest, user: dict = Depends(require("case.create")), conn: sqlite3.Connection = Depends(get_conn)
 ):
-    """F-04: parse a pasted message into a proposed case. Stores nothing."""
+    """F-04: what the start screen has so far, as a proposed case: a pasted message read into fields (when
+    there is one), the values typed so far (they win), the duplicate check and the product's minimum still
+    missing. Stores nothing."""
     if body.channel not in option_ids("channels"):
         raise HTTPException(status_code=422, detail=f"unknown channel {body.channel!r}")
+    if body.product is not None and body.product not in option_ids("products"):
+        raise HTTPException(status_code=422, detail=f"unknown product {body.product!r}")
+    if case_create.has_own_form(body.product):
+        # Its own form reads a message (POST /api/lap/proposals) and says what it requires.
+        raise HTTPException(status_code=422, detail=f"product {body.product!r} is created from its own form")
     try:
-        return proposal.propose(conn, data_root(), body.text)
+        proposed = case_proposal.propose(conn, data_root(), body.text, product=body.product, typed=body.fields,
+                                    groups=body.groups)
     except configstore_reader.NoPublishedConfig as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    # F-03: of another RM's matching case, an RM sees only its number and RM.
+    visible, elsewhere = cases.split_duplicates(proposed.duplicates, cases.owners_of(conn, proposed.duplicates), user)
+    return proposed.model_copy(update={"duplicates": visible, "duplicates_elsewhere": elsewhere})
 
 
 @app.post("/api/cases/checklist-preview", response_model=ChecklistPreview)
 def checklist_preview(body: ChecklistPreviewRequest, _: dict = Depends(require("case.create"))):
     """F-12 at intake: the documents the proposed application will need, from the
-    values on the New appraisal screen. Stores nothing; no case is needed."""
+    values on the New appraisal screen (its product, customer and case type, and what
+    its form declares). Stores nothing; no case is needed."""
+    from .checklist import declared_names, row_sections
     from .completeness import items_for
 
-    for value, key in ((body.constitution, "constitutions"), (body.product, "products"), (body.case_type, "case_types")):
-        if value is not None and value not in option_ids(key):
-            raise HTTPException(status_code=422, detail=f"unknown {key[:-1]} {value!r}")
+    if body.product is not None and body.product not in option_ids("products"):
+        raise HTTPException(status_code=422, detail=f"unknown product {body.product!r}")
+    chosen = config_product(body.product)
+    if body.constitution not in option_ids("constitutions"):
+        raise HTTPException(status_code=422, detail=f"unknown constitution {body.constitution!r}")
+    for value, allowed, label in ((body.case_type, (*chosen.case_types, "unknown"), "case type"),
+                                  (body.customer_type, chosen.customer_types, "customer type")):
+        if value is not None and value not in allowed:
+            raise HTTPException(status_code=422, detail=f"unknown {label} {value!r} for {chosen.label}")
+    if case_create.has_own_form(body.product):
+        # A product created from its own form has no business-banking checklist to preview.
+        raise HTTPException(status_code=422, detail=f"product {body.product!r} is created from its own form")
     unknown = set(body.facilities) - option_ids("facilities")
     if unknown:
         raise HTTPException(status_code=422, detail=f"unknown facilities {sorted(unknown)}")
@@ -1083,8 +1654,11 @@ def checklist_preview(body: ChecklistPreviewRequest, _: dict = Depends(require("
             facilities=body.facilities,
             amount_inr=body.amount_inr,
             collateral_present=body.collateral_present,
-            product=body.product,
+            product=chosen.id,
             case_type=body.case_type,
+            customer_type=body.customer_type,
+            declared=declared_names(body.fields),
+            rows=row_sections(body.groups),
         )
         taxonomy = configstore_reader.load_checklist_taxonomy(root)
         types = configstore_reader.load_document_types(root).types
@@ -1159,17 +1733,12 @@ async def _receive_upload(case_id: str, request: Request, user: dict):
 
     await run_in_threadpool(check_case)
     try:
-        receiver = uploads.MultipartReceiver(
-            request.headers.get("content-type", ""), uploads.spool_dir(root, case_id), uploads.limits()
-        )
-        async for chunk in request.stream():
-            await run_in_threadpool(receiver.write, chunk)
-        receiver.finish()
+        receiver = await _receive(request, uploads.spool_dir(root, case_id), uploads.limits())
+        channel = _upload_channel(receiver)
     except (uploads.UploadError, MultipartParseError) as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     if not receiver.parts:
         raise HTTPException(status_code=422, detail="no files in the upload (multipart field 'files')")
-    channel = (receiver.fields.get("channel") or "upload").strip()[:40] or "upload"
     return root, receiver, channel
 
 
@@ -1443,16 +2012,18 @@ async def edit_field(case_id: str, field_id: str, request: Request,
             conn.close()
 
     await run_in_threadpool(check_case)
+    lim = uploads.limits()
     try:
-        receiver = uploads.MultipartReceiver(
-            request.headers.get("content-type", ""), uploads.spool_dir(root, case_id), uploads.limits()
-        )
-        async for chunk in request.stream():
-            await run_in_threadpool(receiver.write, chunk)
-        receiver.finish()
+        receiver = await _receive(request, uploads.spool_dir(root, case_id), lim,
+                                  {"value": lim.max_form_field, "reason": lim.max_form_field})
     except (uploads.UploadError, MultipartParseError) as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+    if receiver.oversize_fields:
+        receiver.discard()
+        raise HTTPException(status_code=422, detail=f"{', '.join(sorted(receiver.oversize_fields))} larger than "
+                                                    f"the {lim.max_form_field // 1024} KB limit")
     if len(receiver.parts) > 1:
+        receiver.discard()
         raise HTTPException(status_code=422, detail="attach one file to a change")
     part = receiver.parts[0] if receiver.parts else None
 

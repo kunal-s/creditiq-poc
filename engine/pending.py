@@ -153,9 +153,10 @@ def fill(conn: sqlite3.Connection, root: Path, case_id: str, as_of: date, client
     if not todo:
         return []
     from .ingest_client import IngestError
-    from .pipeline import effective_types
+    from .pipeline import case_product, effective_types
     from .store import case_files_dir
 
+    product = case_product(conn, case_id)
     docs = _documents(conn, case_id)
     types = {t.id: t.name for t in reader.load_document_types(root).types}
     hosts = _year_hosts(conn, root, case_id)
@@ -184,7 +185,7 @@ def fill(conn: sqlite3.Connection, root: Path, case_id: str, as_of: date, client
                        "file": {"file_id": file_id, "sha256": first["sha256"], "original_name": first["original_name"],
                                 "content_type": first["content_type"], "label_hint": first["label_hint"]},
                        "pages": pages, "fields": [{"name": p.name, "period_end": p.period_end} for p in asked],
-                       "select": stage == "sweep"}
+                       "select": stage == "sweep", "product": product}
             try:
                 answer = client.fill(request, (case_files_dir(case_id, root) / first["stored_name"]).read_bytes())
             except (IngestError, OSError):

@@ -439,6 +439,9 @@ class IngestRequest(C):
     case_ref: str
     config_version: str
     files: list[FileSpec]
+    product: str | None = None
+    """The case's product (`bbg`, `lap`): its files are classified only among the switched-on types whose `products`
+    name it or that name none (document_types.json). None: among every switched-on type."""
 
 
 # --- Filling the case's pending fields (Epic 6) ------------------------------------------------------------------
@@ -463,6 +466,8 @@ class FillRequest(C):
     """The pages that may be read; with `select`, the model reads those of them that score highest for the fields."""
     fields: list[FillField]
     select: bool = True
+    product: str | None = None
+    """The case's product, as IngestRequest.product: the configuration is read as that product's cases see it."""
 
 
 class FillValue(C):

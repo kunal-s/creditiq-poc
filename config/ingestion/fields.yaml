@@ -276,7 +276,7 @@ types:
     # the statement must have. A sum is checked only where all its rows are printed, so a statement that prints no
     # "other income" line is not held to it.
     table_contracts: &statement_contracts
-      profit_and_loss:
+      profit_and_loss: &pl_contract
         label: particulars
         columns: [current_period, previous_period]
         rows:
@@ -291,7 +291,7 @@ types:
           - total_income = revenue_from_operations + other_income
           - profit_before_exceptional = total_income - total_expenses
         min_rows: 8
-      balance_sheet:
+      balance_sheet: &bs_contract
         label: particulars
         columns: [current_period, previous_period]
         rows:
@@ -411,7 +411,7 @@ types:
   income_tax_return:
     # The model reads the fields from the first page and the pages that score highest for them (the computation
     # sections, Part B-TI and B-TTI, by their aliases); code checks every value against its page and validators.yaml checks the figures against each other. Identifiers stay rule-based.
-    # The aliases and patterns below are the fallback when no model is configured; with a model they are not used.
+    # The aliases and patterns below are the fallback when no model is configured or the model cannot be asked (no recording to replay, or unavailable).
     extraction: model
     identity: {name: taxpayer_name, pan: pan}
     fields:
@@ -419,13 +419,15 @@ types:
       taxpayer_name: {aliases: ['Name of (?:the )?(?:assessee|taxpayer)', 'Assessee Name', 'Taxpayer Name', 'Name'], llm_hint: 'the name of the company or person filing, printed under "Name" in Part A on the first page (not a question or a label)'}
       assessment_year: {aliases: ['Assessment Year', 'A\.?Y\.?'], llm_hint: 'the assessment year of the return, written like 2024-25, printed beside "Assessment Year" on the first page'}
       financial_year: {aliases: ['Financial Year', 'Previous Year'], patterns: ['for the (FY\d{4})'], llm_hint: 'the financial year the return covers, written like 2023-24, copied as the year span only (2023-24), without the words before it, from a heading such as "FINANCIAL YEAR 2023-24"'}
-      filing_date: {aliases: ['Date of (?:e-?)?Filing', 'Filing Date', 'e-?Filed on', 'Filed on', 'Date of Submission'], llm_hint: 'the date of filing, printed as "Date of Filing" in the header at the top of the first page'}
+      filing_date: {aliases: ['Date of (?:e-?)?Filing', 'Filing Date', 'e-?Filed on', 'Filed on', 'Date of Submission'], patterns: [{regex: 'e-?filing Acknowledgement[^\n]*\n(?:[^\n]*\n)?[^\n]*?\bDate(?:\s*\(DD/MM/YYYY\))?\s+(\d{1,2}[-/]\d{1,2}[-/]\d{4})\b', flags: i}], llm_hint: 'the date of filing, printed as "Date of Filing" in the header at the top of the first page'}
       acknowledgement_number: {aliases: ['e-?Filing Acknowledgement(?: Number| No\.?)?', 'Acknowledgement (?:Number|No\.?)', 'Ack(?:nowledgement)?\.? (?:Number|No\.?)', 'Receipt (?:Number|No\.?)'], llm_hint: 'the acknowledgement number, printed as "Acknowledgement Number" in the header at the top of the first page'}
       gross_total_income: {aliases: ['Gross Total Income'], patterns: ['Gross Total Income\s+([\d,]+)'], llm_hint: 'Part B-TI, the row "Gross Total income (7 - 8)", item 9; the amount in the last column'}
       total_income: {aliases: ['Total Income', 'Total Taxable Income'], llm_hint: 'Part B-TI, the row "Total income (9 - 11c - 12)", item 13; the amount in the last column'}
       tax_payable: {aliases: ['Total Tax and Interest Payable', 'Total Tax Payable', 'Net Tax Payable'], llm_hint: 'Part B-TTI, the row "Aggregate liability (7 + 8e)", item 9; the amount in the last column'}
       tax_paid: {aliases: ['Taxes Paid \(TDS \+ Advance \+', 'Total Taxes Paid', 'Taxes Paid'], llm_hint: 'Part B-TTI, the row "Total Taxes Paid (10a+10b+10c+10d)", item 10e; the amount in the last column'}
       refund_amount: {aliases: ['Tax Payable / \(Refund\)', 'Refund(?:able)? Amount', 'Refund Due'], llm_hint: 'Part B-TTI, the row "Refund (If 10e is greater than 9)", item 12; the amount in the last column'}
+      # Gross receipts of a profession, or turnover of a business, the return states for presumptive income (sections 44AD and 44ADA); read by rule only.
+      presumptive_receipts: {patterns: [{regex: '^\s*(?:Gross receipts|Turnover)[^\n]*?u/s\s*44ADA?\b[^\n]*?(\d[\d,]{4,})\s*$', flags: im}], llm_hint: 'the gross receipts or turnover declared under the presumptive scheme (section 44AD or 44ADA), the amount only; null if the return does not declare them'}
       itr_form: {patterns: ['\b(ITR-\s?[1-7])\b'], llm_hint: 'the ITR form number printed in the heading of the return, for example "ITR-6"'}
       filing_section: {aliases: ['Filed u/s', 'Filed under section'], llm_hint: 'the section the return was filed under, as printed, for example "139(1)" for an original return, "139(4)" belated or "139(5)" revised'}
       verification_mode: {aliases: ['Verified (?:by|using|through)', 'Mode of verification'], llm_hint: 'how the return was verified, as printed: digital signature certificate (DSC) or electronic verification code (EVC); null if not stated'}
@@ -436,6 +438,35 @@ types:
         headings:
           particulars: [particulars, description, head of income]
           amount: [amount]
+      # The forms for businesses (ITR-3, 5, 6) print the balance sheet and the profit and loss account among their
+      # schedules (keywords.yaml: income_tax_return contains them), one year each; an acknowledgement with a statement
+      # of income prints neither.
+      balance_sheet: &itr_statement {<<: *statement_table, part: balance_sheet, optional: true, model: false, form: &itr_form {headings: capitals, sections: '^\W*(?:PART|SCHEDULE)\b'}}
+      profit_and_loss: {<<: *itr_statement, part: profit_and_loss, form: {<<: *itr_form, opens: [trading account]}}
+    # The return's statements: one year each, its own wording ("Net Profit before taxes"), no total of expenses. The
+    # form prints each schedule for both sets of accounting standards; the one filled in is the reading kept.
+    table_contracts:
+      balance_sheet:
+        label: particulars
+        columns: [current_period]
+        rows:
+          total_assets: [total assets]
+          total_equity_and_liabilities: [total equity and liabilities, total liabilities and equity]
+        must_have: [total_assets]
+        identities:
+          - total_assets = total_equity_and_liabilities
+        zero_is_missing: true
+        min_rows: 8
+      profit_and_loss:
+        label: particulars
+        columns: [current_period]
+        rows:
+          revenue_from_operations: [revenue from operations, income from operations, net sales, turnover]
+          profit_before_tax: [profit before tax, profit before taxes, profit loss before tax]
+          profit_after_tax: [profit after tax, profit for the year]
+        must_have: [revenue_from_operations, profit_before_tax]
+        zero_is_missing: true
+        min_rows: 8
   gstr_3b:
     extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
     identity: {name: legal_name, gstin: gstin}
@@ -519,13 +550,13 @@ types:
     extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
     identity: {name: account_holder_name}
     fields:
-      account_holder_name: {aliases: ['Account Name'], llm_hint: 'the name of the account holder, as printed'}
-      account_number: {patterns: ['\bAccount(?:\s+(?:No\.?|Number))?\s+(\d{9,18})\b'], llm_hint: 'the account number, digits only as printed'}
+      account_holder_name: {aliases: ['Account Name'], patterns: [{regex: '^\s*STATEMENT OF ACCOUNT\s*\n\s*((?:(?:MRS?|MS|DR|SHRI|SMT)\.?\s+)?[A-Z][A-Z.]*(?:\s[A-Z][A-Z.]*){1,5})(?=\s{2,}|\s*$)', flags: m}, {regex: '^\s*(\S.*?)(?=\s{2,}|\s*$)[^\n]*\n\s*Prop(?:rietor)?\.?\s*:', flags: m}, {regex: '^[^\n]*\bBank(?:[ \t]+(?:Limited|Ltd\.?))?[ \t]*\n[ \t]*(?!STATEMENT\b|ACCOUNT\b|PAGE\b)((?:(?:MRS?|MS|DR|SHRI|SMT|M/S)\.?[ \t]+)?[A-Z][A-Z0-9.&()-]*(?:[ \t][A-Z0-9.&()-]+){1,7})(?=[ \t]{2,}|[ \t]*$)', flags: m}], llm_hint: 'the name of the account holder, as printed'}
+      account_number: {patterns: ['\bAccount(?:\s+(?:No\.?|Number))?\s+(\d{9,18})\b', '\bAccount\s+(?:No\.?|Number)\s*:\s*(\d{9,18})\b'], llm_hint: 'the account number, digits only as printed'}
       bank_name: {patterns: ['^(.+?\bBank)\s*$'], llm_hint: 'the name of the bank that issued the statement'}
       branch: {patterns: ['Branch\s*/\s*IFSC\s+(.+?)\s*/\s*[A-Z]{4}0[A-Z0-9]{6}\b'], llm_hint: 'the branch name, as printed'}
       ifsc: {identifier: ifsc, validators: ['format:ifsc']}
-      statement_period_start: {patterns: ['Statement\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})\s+to\s+\d{1,2}\s+[A-Za-z]+\s+\d{4}'], llm_hint: 'the first date of the statement period, copied as printed'}
-      statement_period_end: {patterns: ['Statement\s+\d{1,2}\s+[A-Za-z]+\s+\d{4}\s+to\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})'], llm_hint: 'the last date of the statement period, copied as printed'}
+      statement_period_start: {patterns: ['Statement\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})\s+to\s+\d{1,2}\s+[A-Za-z]+\s+\d{4}', 'Statement\s+from\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})\s+to\s+\d{1,2}\s+[A-Za-z]+\s+\d{4}', 'Statement\s+From\s*:\s*(\d{1,2}/\d{1,2}/\d{4})\s+To\s*:\s*\d{1,2}/\d{1,2}/\d{4}', 'for the period\s+(\d{1,2}-\d{1,2}-\d{4})\s+-\s+\d{1,2}-\d{1,2}-\d{4}'], llm_hint: 'the first date of the statement period, copied as printed'}
+      statement_period_end: {patterns: ['Statement\s+\d{1,2}\s+[A-Za-z]+\s+\d{4}\s+to\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})', 'Statement\s+from\s+\d{1,2}\s+[A-Za-z]+\s+\d{4}\s+to\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})', 'Statement\s+From\s*:\s*\d{1,2}/\d{1,2}/\d{4}\s+To\s*:\s*(\d{1,2}/\d{1,2}/\d{4})', 'for the period\s+\d{1,2}-\d{1,2}-\d{4}\s+-\s+(\d{1,2}-\d{1,2}-\d{4})'], llm_hint: 'the last date of the statement period, copied as printed'}
       opening_balance: {patterns: ['Opening Balance\s*\([^)]*\)\s+([\d,]+)'], llm_hint: 'the opening balance of the period, the amount only, as printed'}
       closing_balance: {patterns: ['Closing Balance\s*\([^)]*\)\s+([\d,]+)'], llm_hint: 'the closing balance of the period, the amount only, as printed'}
       currency: {patterns: ['Currency\s+([A-Z]{3})\b'], llm_hint: 'the currency code, for example INR'}
@@ -548,8 +579,9 @@ types:
           balance: [balance, closing balance, running balance, balance amt]
           amount: [amount, transaction amount, txn amount]     # one column for both directions ...
           dr_cr: [dr cr, cr dr, dr/cr, cr/dr, type]              # ... with its marker
+          mode: [mode]                                           # how it was paid (cash, net banking): not read
         signed: {amount: amount, marker: dr_cr, debit: debit, credit: credit}
-        ignore: [amount, dr_cr]
+        ignore: [amount, dr_cr, mode]
         join: {reference_number: ""}
         multi_page: true
         repair: {kind: running_balance, debit: debit, credit: credit, balance: balance}
@@ -743,3 +775,521 @@ types:
       major_activity: {llm_hint: 'the major activity (manufacturing or services), as printed'}
       nic_codes: {llm_hint: 'the National Industry Classification codes, one entry per code with its description, as printed'}
       address: {llm_hint: 'the official address of the enterprise, as printed'}
+
+  # ---- Loan against property (document_types.json `products: [lap]`). The field keys are those of the LAP document
+  # shortlist (workflow/docs/2026-12-03-lap-shortlist). The model reads each field; code checks it on its page; the
+  # aliases and patterns are the reading without a model. A person's documents carry an identity for matching them to
+  # an applicant: PAN, then the Aadhaar number's last four digits, then the name (engine/lap/checklist.py _owner).
+  # The application form lists every applicant: each per-applicant field is a list, one element per applicant in the
+  # form's order, and it carries no identity (it is the case's, not one applicant's).
+  application_form:
+    extraction: model
+    fields:
+      applicant_name: {patterns: [{regex: '^\s*Name of (?:the )?(?:applicant|co-applicant|guarantor)\s*:?\s*(\S.*?)\s*$', flags: im, multi: true}], llm_hint: 'the name of each applicant, co-applicant and guarantor, one entry per person in the order of the form'}
+      applicant_role: {patterns: [{regex: '^\s*(?:Role|Applicant type|Relationship to the loan)\s*:?\s*(Applicant|Co-applicant|Guarantor)\b', flags: im, multi: true}], llm_hint: 'the role of each person on the form (applicant, co-applicant or guarantor), one entry per person in the same order'}
+      applicant_pan: {patterns: [{regex: '^\s*PAN(?: No\.?)?\s*:?\s*([A-Z]{5}\d{4}[A-Z])\b', flags: m, multi: true}], llm_hint: 'the PAN of each person on the form, one entry per person in the same order'}
+      applicant_dob: {patterns: [{regex: '^\s*Date of birth\s*:?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})', flags: im, multi: true}], llm_hint: 'the date of birth of each person on the form, as printed, one entry per person in the same order'}
+      loan_amount: {aliases: ['Loan amount applied for(?: \(Rs\.?\))?', 'Loan amount required(?: \(Rs\.?\))?', 'Loan amount(?: \(Rs\.?\))?'], llm_hint: 'the loan amount applied for, in rupees, the amount only'}
+      tenor_months: {aliases: ['Tenor(?: \(months\))?', 'Tenure(?: \(months\))?', 'Loan tenure(?: \(months\))?'], llm_hint: 'the tenor of the loan applied for, in months, the number only'}
+      end_use: {aliases: ['End use of the loan', 'End use', 'Purpose of the loan', 'Purpose of loan'], llm_hint: 'the end use or purpose of the loan, as written'}
+      property_address: {aliases: ['Property address', 'Address of the property(?: offered)?'], llm_hint: 'the address of the property offered as security, as written'}
+      signatures_present: {patterns: ['^\s*Signature of (?:the )?(?:applicant|co-applicant)[^:\n]*:\s*(\S.*)$'], llm_hint: 'true when every applicant has signed the form; null when a signature place is blank'}
+      application_date: {aliases: ['Application date', 'Date of application'], llm_hint: 'the date of the application, as written'}
+      residence_pin: {patterns: [{regex: '^\s*PIN code\s*:?\s*(\d{6}(?:\s+\d{6})*)\s*$', flags: im, multi: true, split: '\s+'}], llm_hint: 'the PIN code of the current residence of each person on the form, one entry per person in the same order'}
+      residence_address: {patterns: [{regex: '^\s*(?:Current residence address|Residential address|Present address)\s*:?\s*(\S.*?)\s*$', flags: im, multi: true}], llm_hint: 'the current residence address of each person on the form, one entry per person in the same order'}
+      profile: {patterns: [{regex: '^\s*Occupation\s*:?\s*(\S.*?)\s*$', flags: im, multi: true}], llm_hint: 'the occupation of each person on the form (salaried, self-employed professional, self-employed non-professional), one entry per person in the same order'}
+      employer_or_business: {patterns: [{regex: '^\s*(?:Employer or business name|Name of (?:the )?employer(?: or business)?)\s*:?\s*(\S.*?)\s*$', flags: im, multi: true}], llm_hint: 'the employer or business of each person on the form, one entry per person in the same order'}
+      monthly_income_declared: {patterns: [{regex: '^\s*(?:Monthly income|Net monthly income)(?: \(Rs\.?\))?\s*:?\s*([\d,]+)', flags: im, multi: true}], llm_hint: 'the monthly income declared by each person on the form, the amount only, one entry per person in the same order'}
+      property_type: {aliases: ['Property type and occupancy', 'Property type', 'Type of property'], llm_hint: 'the type and occupancy of the property offered (self-occupied residential, let-out, commercial), as written'}
+      declared_property_value: {aliases: ['Property value declared(?: \(Rs\.?\))?', 'Value of the property(?: \(Rs\.?\))?', 'Market value of the property(?: \(Rs\.?\))?'], llm_hint: 'the value of the property the applicant declares, in rupees, the amount only'}
+      photograph_affixed: {llm_hint: 'true when a photograph of every applicant is affixed on the form; null when a photograph place is empty'}
+    table_keywords:
+      existing_loans_declared:
+        label: lender
+        headings:
+          lender: [name of lender, lender, name of bank or financial institution]
+          loan_type: [loan type, type of loan, facility]
+          outstanding: [outstanding, amount outstanding, balance outstanding]
+          emi: [emi, monthly instalment, instalment]
+          borrower: [borrower]
+        ignore: [borrower]
+        end_words: [total monthly obligations, bank accounts]
+        skip_rows: ['^Total\b']
+  pan_card:
+    extraction: model
+    identity: {pan: pan, name: name, dob: date_of_birth}
+    fields:
+      pan: {identifier: pan, validators: ['format:pan']}
+      name: {aliases: ['Name'], llm_hint: 'the card holder''s name as printed under "Name"'}
+      father_name: {aliases: ["Father's Name", 'Father Name'], llm_hint: 'the father''s name as printed under "Father''s Name"'}
+      date_of_birth: {aliases: ['Date of Birth'], llm_hint: 'the date of birth as printed'}
+      signature_present: {llm_hint: 'true when the card shows the holder''s signature; null if not'}
+      photo_present: {llm_hint: 'true when the card shows the holder''s photograph; null if not'}
+  # Only the last four digits of an Aadhaar number are read, and only from a number printed masked (XXXX XXXX 1234):
+  # an unmasked copy leaves aadhaar_last4 and is_masked missing and goes to a person. Neither is read by the model.
+  aadhaar_masked:
+    extraction: model
+    identity: {aadhaar: aadhaar_last4, name: name, dob: date_of_birth}
+    fields:
+      aadhaar_last4: {patterns: ['(?:\b[X*]{4}\s?){2}(\d{4})\b'], llm: false}
+      is_masked: {patterns: ['((?:\b[X*]{4}\s?){2}\d{4})\b'], llm: false}
+      name: {patterns: [{regex: '^\s*To\b[^\n]*\n\s*([A-Z][A-Za-z.]+(?: [A-Z][A-Za-z.]+){1,4})(?=\s{2,}|\s*$)', flags: m}, {regex: '^\s*([A-Z][A-Za-z.]+(?: [A-Z][A-Za-z.]+){1,4})(?=\s{2,}|\s*$)[^\n]*\n\s*Date of Birth', flags: m}], llm_hint: 'the name of the Aadhaar holder, as printed'}
+      date_of_birth: {aliases: ['Date of Birth/DOB', 'Date of Birth', 'DOB', 'Year of Birth'], llm_hint: 'the date of birth (or the year of birth when only the year is printed), as printed'}
+      address: {patterns: [{regex: '^\s*(?:[SDWC]/O:?[^\n]*\n)((?:[^\n]*\n){0,3}?[^\n]*\b\d{6})\s*$', flags: im}], llm_hint: 'the address printed on the Aadhaar, as printed'}
+      pin_code: {patterns: ['(?:PIN(?:\s*Code)?\s*:?\s*|-\s*)(\d{6})\b'], llm_hint: 'the PIN code of the address, six digits'}
+      gender: {patterns: ['\b(Female|Male|Transgender)\b'], llm_hint: 'the gender, as printed'}
+      care_of: {patterns: ['^\s*((?:S|D|W|C)/O:?\s*[A-Za-z][A-Za-z .]+?)\s*,?\s*$'], llm_hint: 'the relation printed before the address (S/O, D/O, W/O or C/O and the name), as printed'}
+      issue_date: {aliases: ['Issue Date', 'Date of Issue', 'Download Date'], llm_hint: 'the issue or download date, as printed'}
+  salary_slip:
+    extraction: model
+    identity: {pan: employee_pan, name: employee_name}
+    fields:
+      employer_name: {patterns: ['\A\s*(.+?(?:Private Limited|Pvt\.? Ltd\.?|Limited|Ltd\.?|LLP))\s*$'], llm_hint: 'the name of the employer issuing the slip'}
+      employee_name: {aliases: ['Employee name', 'Name of (?:the )?employee', 'Name', 'Employee'], ends_before: '\sEmp(?:loyee)?\.?\s?(?:No|Number|ID|Code)\b', llm_hint: 'the name of the employee'}
+      pay_month: {patterns: ['(?:for the month of|pay slip for|salary slip for|pay period|month)\s*:?\s*([A-Za-z]+[\s,-]+\d{4})'], llm_hint: 'the month the slip is for, as printed (for example "March 2026")'}
+      gross_salary: {aliases: ['Gross earnings', 'Gross salary', 'Total earnings', 'Gross pay'], llm_hint: 'the gross salary (total earnings) for the month, the amount only'}
+      net_pay: {aliases: ['Net pay(?: \(Rs\.?\))?', 'Net salary(?: \(Rs\.?\))?', 'Net amount payable', 'Take home pay'], llm_hint: 'the net pay for the month, the amount only'}
+      employee_pan: {identifier: pan, validators: ['format:pan']}
+      employee_id: {aliases: ['Employee ID', 'Employee code', 'Emp(?:loyee)? No\.?'], llm_hint: 'the employee ID or code, as printed'}
+      designation: {aliases: ['Designation'], llm_hint: 'the designation, as printed'}
+      date_of_joining: {aliases: ['Date of joining', 'DOJ'], llm_hint: 'the date of joining, as printed'}
+      uan: {aliases: ['UAN', 'PF (?:No\.?|number)'], llm_hint: 'the UAN or provident fund number, as printed'}
+      salary_account: {aliases: ['Bank account', 'Bank A/c No\.?', 'Salary account'], llm_hint: 'the bank account the salary is paid into, as printed'}
+    table_keywords:
+      earnings:
+        label: component
+        headings:
+          component: [earnings]
+          amount: [amount]
+      deductions:
+        label: component
+        headings:
+          component: [deductions]
+          amount: [amount]
+  form_16:
+    extraction: model
+    identity: {pan: employee_pan, name: employee_name}
+    fields:
+      employer_name: {patterns: ['Name and address of the Employer\s*:?\s*([^,\n]+)'], llm_hint: 'the name of the employer (the deductor), without its address'}
+      employer_tan: {patterns: ['TAN of the (?:Deductor|Employer)\s*:?\s*([A-Z]{4}\d{5}[A-Z])'], validators: ['format:tan'], llm_hint: 'the TAN of the employer, as printed'}
+      employee_pan: {patterns: ['PAN of the Employee\s*:?\s*([A-Z]{5}\d{4}[A-Z])', {regex: 'PAN of the\s+([A-Z]{5}\d{4}[A-Z])\s*\n\s*Employee\b', flags: i}], validators: ['format:pan'], llm_hint: 'the PAN of the employee, as printed (not the PAN of the deductor)'}
+      employee_name: {patterns: ['Name and address of\b.*?Name and address of\s+([A-Z][A-Za-z .]+?)\s*,'], llm_hint: 'the name of the employee, the name only (not the employer)'}
+      assessment_year: {patterns: ['Assessment Year\s*:?\s*(\d{4}\s*-\s*\d{2,4})'], llm_hint: 'the assessment year, written like 2026-27'}
+      gross_salary: {patterns: [{regex: 'Gross Salary.*?\(d\)\s*Total\s+([\d,]+)', flags: is}], llm_hint: 'Part B, item 1(d): the total gross salary, the amount only'}
+      taxable_income: {patterns: ['Total taxable income\s+([\d,]+)'], llm_hint: 'Part B: the total taxable income, the amount only'}
+      tds: {patterns: ['^\s*Total\s+[\d,]+\s+([\d,]+)\s+[\d,]+\s*$'], llm_hint: 'Part A: the total amount of tax deducted, the amount only'}
+      exemptions: {patterns: ['Total amount of exemptions? claimed under section 10\s+([\d,]+)'], llm_hint: 'Part B: the total exemptions claimed under section 10, the amount only'}
+  consumer_bureau_report:
+    extraction: model
+    identity: {pan: pan, name: name, dob: date_of_birth}
+    fields:
+      name: {aliases: ['Name', 'Consumer name'], llm_hint: 'the name of the person the report is about'}
+      date_of_birth: {aliases: ['Date of birth', 'DOB'], patterns: ['\bDOB/Age\s+(\d{1,2}[-/.]\d{1,2}[-/.]\d{4})'], llm_hint: 'the date of birth of the person, as printed'}
+      pan: {identifier: pan, validators: ['format:pan']}
+      report_date: {aliases: ['Report date', 'Date of report', 'Date of issue'], patterns: ['^\s*CONTROL NUMBER\b.*?\bDATE\s+(\d{1,2}[-/.]\d{1,2}[-/.]\d{4})'], llm_hint: 'the date of the report, as printed'}
+      dpd_values: {patterns: [{regex: '^\s*((?:\d{3}\s+){5,}\d{3})\s*$', flags: m, multi: true, split: '\s+'}, {regex: '\b(\d{3})/(?:STD|SMA|SUB|DBT|LSS|XXX)\b', flags: m, multi: true}], llm_hint: 'every days-past-due value the report prints for the accounts, one entry per month and account, in the order printed (000 when there is no delay)'}
+      score: {aliases: ['Credit score(?! as of)', 'CIBIL score'], patterns: [{regex: 'CREDIT SCORE\b[\s\S]{0,400}?^[ \t]*(\d{3})(?:[ \t]+(?:Score factors|Score range)\b.*)?$', flags: im}, {regex: '^\s*Score Name\s{2,}.+?\s{2,}Score\s{2,}(\d{3})\b', flags: im}], llm_hint: 'the credit score, the number only'}
+      employment: {aliases: ['Employer', 'Employer name'], llm_hint: 'the employer reported, as printed; null if none'}
+      address: {patterns: [{regex: '^\s*Address\s+(\S[^\n]*\n[^\n]*?\b\d{6}\b)', flags: m, strip: '\s*Mobile\b\s*\S*'}], llm_hint: 'the address of the person as the report prints it, with its PIN code'}
+      bureau: {patterns: ['^\s*(.+?Credit Information Compan(?:y|ies)\b[^\n]*?)\s*$'], llm_hint: 'the credit information company that issued the report, as printed'}
+    table_keywords:
+      accounts:
+        label: lender
+        headings:
+          lender: [lender, member name, credit grantor]
+          account_type: [account type, type]
+          ownership: [ownership]
+          account_number: [account no, account number, number]
+          sanctioned_amount: [sanctioned, sanctioned amount, credit limit, highest credit, highest, credit]
+          current_balance: [balance, current balance, current]
+          emi: [emi]
+          date_opened: [opened, date opened]
+          date_reported: [date reported, reported]
+          overdue: [overdue]
+          dpd_history: [dpd 12m, dpd, payment history]
+          status: [status]
+        ignore: [date_reported, overdue]
+        gap: 7
+        row_start: '^XXXX'
+        row_start_col: account_number
+        # Reports that print each account as a block of "label value" pairs (blocks.py): the labels as printed.
+        start_words: [account information, account details]
+        end_words: [enquiry information, inquiries, enquiries]
+        block_labels:
+          lender: [member name, credit grantor]
+          account_type: [account type]
+          ownership: [ownership]
+          account_number: [account number, 'account #']
+          sanctioned_amount: [sanctioned, disbd amt/high credit, high credit, sanctioned amount]
+          current_balance: [current balance]
+          emi: [emi amount, instlamt/freq, instalment amount, installment amount]
+          date_opened: [date opened/disbursed, disbursed date, date opened]
+          date_closed: [date closed, closed date]
+          status: [account status, status]
+        block_ignore: [amount/credit limit, credit limit, amount overdue, overdue amt, date reported, info. as of, last paid amt, dpd, payment history/asset classification]
+        block_patterns: {emi: '^\s*([\d,]+)'}
+      enquiries:
+        label: date
+        headings:
+          date: [date, enquiry date]
+          lender: [lender, member name]
+          purpose: [purpose, enquiry purpose]
+          amount: [amount]
+      addresses:
+        label: address
+        headings:
+          address: [address]
+          date_reported: [date reported]
+      phone_numbers:
+        label: number
+        headings:
+          number: [number, phone number, telephone]
+          type: [type]
+  # The title deed of a property: a sale or conveyance deed, or a gift, partition or allotment deed.
+  property_title:
+    extraction: model
+    fields:
+      instrument: {patterns: ['^\s*(SALE DEED|DEED OF SALE|CONVEYANCE DEED|DEED OF CONVEYANCE|GIFT DEED|PARTITION DEED|RELEASE DEED|ALLOTMENT LETTER)\s*$'], llm_hint: 'the kind of deed (sale, conveyance, gift, partition, allotment), as its heading prints it'}
+      seller_names: {patterns: [{regex: '^[ \t]*(?:\(\d+\)[ \t]+)?(?:Shri|Sri|Smt|Mrs|Mr|Ms|Dr|Kum|M/s)\.?[ \t]+([A-Z][A-Za-z.'']*(?:\s+[A-Z][A-Za-z.'']*){0,5}?)(?=[ \t]*,)(?=(?:(?!hereinafter).)*?hereinafter\b.{0,60}?\bthe\s+(?i:VENDORS?|SELLERS?|TRANSFERORS?|DEVELOPERS?|PROMOTERS?)\b)', flags: ms, multi: true}, {regex: '^\s*(?:Vendor|Seller|Transferor)s?\s*\d*\s*:\s*(?:(?:Mr|Mrs|Ms|Smt|Shri|Sri)\.?\s+)?([A-Z][A-Za-z .]+?)\s*,', flags: m, multi: true}], llm_hint: 'the sellers (vendors), one entry per person, the name only'}
+      buyer_names: {patterns: [{regex: '^[ \t]*(?:\(\d+\)[ \t]+)?(?:Shri|Sri|Smt|Mrs|Mr|Ms|Dr|Kum|M/s)\.?[ \t]+([A-Z][A-Za-z.'']*(?:\s+[A-Z][A-Za-z.'']*){0,5}?)(?=[ \t]*,)(?=(?:(?!hereinafter).)*?hereinafter\b.{0,60}?\bthe\s+(?i:PURCHASERS?|VENDEES?|BUYERS?|TRANSFEREES?|ALLOTTEES?)\b)', flags: ms, multi: true}, {regex: '^\s*(?:Purchaser|Buyer|Transferee)s?\s*\d*\s*:\s*(?:(?:Mr|Mrs|Ms|Smt|Shri|Sri)\.?\s+)?([A-Z][A-Za-z .]+?)\s*,', flags: m, multi: true}], llm_hint: 'the buyers (purchasers), who own the property now, one entry per person, the name only'}
+      # The schedule, under a heading alone on its line: "SCHEDULE OF THE PROPERTY", "SCHEDULE OF PROPERTY", "THE
+      # SCHEDULE ABOVE REFERRED TO", "DESCRIPTION OF THE PROPERTY", "SCHEDULE" (a "(Description of ...)" line under it
+      # is skipped). A deed that describes the land in Schedule 'A' (the First Schedule) and the unit sold in Schedule
+      # 'B' (the Second Schedule) gives the unit. The words of a sentence ("described in the Schedule hereunder") are
+      # not a heading. The schedule ends at the boundaries, the attestation, the receipt or the registration
+      # endorsement.
+      property_description:
+        patterns:
+          - {regex: '(?:\A|\n)[ \t]*(?:THE[ \t]+)?(?:SCHEDULE[ \t]*[-–]?[ \t]*[''"‘’]?B[''"‘’]?|SECOND[ \t]+SCHEDULE(?:[ \t]+(?:HEREIN)?ABOVE[ \t]+REFERRED[ \t]+TO)?)[ \t]*:?[ \t]*\n(?:[ \t]*\([^\n]*\)[ \t]*\n)?(.+?)(?:\n\s*Bounded|\n\s*IN WITNESS|\n\s*REGISTRATION ENDORSEMENT|\n[ \t]*RECEIPT[ \t]*(?:\n|\Z)|\Z)', flags: is, span_pages: true}
+          - {regex: '(?:\A|\n)[ \t]*(?:THE[ \t]+)?(?:(?:FIRST[ \t]+)?SCHEDULE(?:[ \t]+OF[ \t]+(?:THE[ \t]+)?PROPERT(?:Y|IES)|[ \t]+(?:HEREIN)?ABOVE[ \t]+REFERRED[ \t]+TO|[ \t]*[-–]?[ \t]*[''"‘’]?A[''"‘’]?)?|DESCRIPTION[ \t]+OF[ \t]+(?:THE[ \t]+)?PROPERT(?:Y|IES))[ \t]*:?[ \t]*\n(?:[ \t]*\([^\n]*\)[ \t]*\n)?(.+?)(?:\n\s*Bounded|\n\s*IN WITNESS|\n\s*REGISTRATION ENDORSEMENT|\n[ \t]*RECEIPT[ \t]*(?:\n|\Z)|\Z)', flags: is, span_pages: true}
+        llm_hint: 'the property as the schedule describes it (flat or house number, floor, building or wing, survey, CTS or plot number, locality, city, PIN)'
+      area: {patterns: ['admeasuring\s+(?:about\s+)?([\d,]+(?:\.\d+)?)\s*(?:sq|square)'], llm_hint: 'the area of the property, the number only (its unit and basis are in the description)'}
+      consideration: {patterns: ['consideration of Rs\.?\s*([\d,]+)', 'total consideration[^\d\n]*([\d,]+)'], llm_hint: 'the consideration paid, in rupees, the amount only'}
+      stamp_duty: {aliases: ['Stamp duty paid', 'Stamp duty'], llm_hint: 'the stamp duty paid, in rupees, the amount only'}
+      registration_number: {patterns: ['(?:Serial No\.?|Document No\.?|Registration No\.?)\s*:?\s*([A-Z0-9][A-Z0-9/-]*\d)'], llm_hint: 'the registration (document serial) number, as printed'}
+      registration_date: {patterns: [{regex: 'Sub-Registrar,?[^\n]*\n?\s*on\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})', flags: is}], llm_hint: 'the date of registration, as printed'}
+      sub_registrar_office: {patterns: ['office of the (Sub-Registrar,?\s*[A-Za-z]+(?:\s+\d+)?)'], llm_hint: 'the sub-registrar office where the deed is registered, as printed'}
+      execution_date: {aliases: ['Date of execution'], llm_hint: 'the date the deed was executed, as printed'}
+      boundaries: {patterns: [{regex: '((?:On or towards the )?North\s*:.+?West\s*:[^\n]+)', flags: is}], llm_hint: 'the boundaries of the property (north, south, east, west), as printed'}
+      stamp_value: {aliases: ['Market value as per the ready reckoner', 'Market value for stamp duty'], llm_hint: 'the market value the stamp authority assessed, in rupees, the amount only; null if not stated'}
+    table_keywords:
+      owner_shares:
+        label: owner
+        headings:
+          owner: [purchaser, owner, name of the purchaser]
+          share: [share, share percent]
+  property_tax_receipt:
+    extraction: model
+    fields:
+      assessee_name: {aliases: ['Assessee name', 'Name of the assessee', 'Owner name', 'Name of owner', 'Assessee / owner', 'Assessee or owner', 'Owner / assessee'], llm_hint: 'the assessee (owner) the receipt is in the name of'}
+      property_id: {aliases: ['Property No\.?', 'Property ID', 'Property number', 'Assessment No\.?'], llm_hint: 'the property or assessment number, as printed'}
+      property_address: {aliases: ['Property address', 'Address of the property'], llm_hint: 'the address of the property, as printed'}
+      tax_period: {aliases: ['Tax period', 'Period', 'Financial year'], llm_hint: 'the period the tax is paid for, as printed (for example 2026-27)'}
+      amount_paid: {aliases: ['Amount paid(?: \(Rs\.?\))?', 'Total amount paid', 'Amount received'], llm_hint: 'the amount paid, in rupees, the amount only'}
+      payment_date: {aliases: ['Payment date', 'Date of payment', 'Receipt date'], llm_hint: 'the date the tax was paid, as printed'}
+      municipal_body: {patterns: ['^\s*(.+?(?:Municipal Corporation|Municipal Council|Nagar Panchayat|Nagar Parishad|Gram Panchayat))\s*$'], llm_hint: 'the municipal body that issued the receipt'}
+      receipt_number: {aliases: ['Receipt No\.?', 'Receipt number'], llm_hint: 'the receipt number, as printed'}
+      arrears: {aliases: ['Arrears(?: \(Rs\.?\))?'], llm_hint: 'the arrears shown, in rupees, the amount only; 0 when none'}
+      property_use: {aliases: ['Use', 'Property use', 'Usage'], llm_hint: 'the use of the property (residential, commercial), as printed'}
+  valuation_report:
+    extraction: model
+    fields:
+      valuer: {aliases: ['Valuer', 'Name of the valuer'], llm_hint: 'the valuer, the firm and the signatory, as printed'}
+      inspection_date: {aliases: ['Date of inspection', 'Inspection date'], llm_hint: 'the date of the inspection, as printed'}
+      report_date: {aliases: ['Date of report', 'Report date'], llm_hint: 'the date of the report, as printed'}
+      property_address: {aliases: ['Property address', 'Address of the property'], patterns: [{regex: '^.{0,60}?At site:\s*(.+?\b\d{6})\b', flags: ms, strip: '(?<=[,.])\s+documents(?=\s)'}, {regex: '^\s*Address\s{2,}(.+?\b\d{6})\b', flags: ms}], llm_hint: 'the address of the property valued, as printed'}
+      property_type: {aliases: ['Property type', 'Type of property'], llm_hint: 'the type of property, as printed'}
+      owner_names: {patterns: [{regex: 'Owner\(s\) as per title document:\s*(.+?(?:\n[A-Z][A-Za-z.-]*(?: [A-Z][A-Za-z.-]*){0,2}(?=[ \t]*$))?)\s*$', flags: m, multi: true, split: ',\s*|\s+and\s+', strip: '^(?:Dr|Mr|Mrs|Ms|Shri|Sri|Smt|Kum)\.?\s+'}, {regex: '^\s*Owner\(s\) as per\s{2,}(.+?)\s*$', flags: m, multi: true, split: ',\s*|\s+and\s+', strip: '^(?:Dr|Mr|Mrs|Ms|Shri|Sri|Smt|Kum)\.?\s+'}, {regex: '^\s*Owner\(s\):\s*(.+?)\s*$', flags: m, multi: true, split: ',\s*|\s+and\s+', strip: '^(?:Dr|Mr|Mrs|Ms|Shri|Sri|Smt|Kum)\.?\s+'}, {regex: '^\s*Name of the owners?[^:\n]*:\s*(.+?)\s*$', flags: im, multi: true, split: ',\s*|\s+and\s+'}], llm_hint: 'the owners as per the documents the valuer saw, one entry per person'}
+      land_area: {aliases: ['Land area(?: \(sq\. ?m\.?\))?', 'Plot area(?: \(sq\. ?m\.?\))?'], llm_hint: 'the land area, the number only'}
+      built_up_area: {aliases: ['Built-up area(?: \(sq\. ?m\.?\))?', 'Built up area(?: \(sq\. ?m\.?\))?'], llm_hint: 'the built-up area, the number only'}
+      carpet_area: {aliases: ['Carpet area(?: \(sq\. ?m\.?\))?'], llm_hint: 'the carpet area, the number only'}
+      age_years: {aliases: ['Age of the building(?: \(years\))?', 'Age of the property(?: \(years\))?'], llm_hint: 'the age of the building in years, the number only'}
+      residual_life_years: {aliases: ['Residual life(?: \(years\))?', 'Remaining life(?: \(years\))?'], llm_hint: 'the residual life of the building in years, the number only'}
+      land_rate: {aliases: ['Land rate(?: \(Rs\.? per sq\. ?m\.?\))?', 'Rate of land'], llm_hint: 'the land rate, in rupees, the amount only'}
+      market_value: {aliases: ['Market value(?: \(Rs\.?\))?', 'Fair market value(?: \(Rs\.?\))?'], llm_hint: 'the market value of the property, in rupees, the amount only'}
+      distress_value: {aliases: ['Distress value(?: \(Rs\.?\))?', 'Forced sale value(?: \(Rs\.?\))?'], llm_hint: 'the distress (forced sale) value, in rupees, the amount only'}
+      deviations: {aliases: ['Deviations and remarks', 'Deviations', 'Remarks'], llm_hint: 'the deviations and remarks the valuer notes (unauthorised construction, plan deviations, demolition risk), as written'}
+      approvals_seen: {aliases: ['Approvals seen'], llm_hint: 'the approvals the valuer saw (plan, occupancy certificate), as written'}
+      occupancy: {aliases: ['Occupied by', 'Occupancy'], llm_hint: 'who occupies the property (owner, tenant, vacant), as written'}
+      geo_coordinates: {aliases: ['Latitude and longitude', 'Geo-coordinates', 'GPS coordinates'], llm_hint: 'the latitude and longitude, as printed'}
+      valuer_registration: {aliases: ["Valuer's registration number", 'Registration No\.?'], llm_hint: 'the valuer''s registration number, as printed'}
+  fi_report:
+    extraction: model
+    identity: {name: applicant_name}
+    fields:
+      applicant_name: {aliases: ['Applicant name', 'Name of the applicant'], llm_hint: 'the applicant the visit was about, as printed'}
+      fi_type: {aliases: ['Verification type', 'Type of verification'], llm_hint: 'the kind of verification: residence or office (business premises), as printed'}
+      address_verified: {aliases: ['Address verified', 'Address visited'], llm_hint: 'the address that was visited, as printed'}
+      pin: {aliases: ['PIN', 'PIN code', 'Pincode'], llm_hint: 'the PIN code of the address visited'}
+      occupation: {aliases: ['Occupation / business activity', 'Occupation', 'Business activity'], llm_hint: 'the occupation or business activity the agency found'}
+      years_at_address: {aliases: ['Years at address', 'Period of stay'], llm_hint: 'the number of years the applicant has been at the address, the number only'}
+      outcome: {aliases: ['Outcome', 'Result of verification', 'Status'], llm_hint: 'the outcome of the visit (positive, negative or refer), as printed'}
+      remarks: {aliases: ['Remarks', 'Agency remarks'], llm_hint: 'the remarks of the agency, as written'}
+      report_date: {aliases: ['Report date', 'Date of report'], llm_hint: 'the date of the report, as printed'}
+      agency: {aliases: ['Agency', 'Verification agency'], llm_hint: 'the verification agency'}
+  title_search_report:
+    extraction: model
+    fields:
+      advocate: {patterns: [{regex: '^\s*([A-Za-z][A-Za-z .,&]*?,?\s+(?:Advocates?|Associates|and Associates))\s*$', flags: im}], llm_hint: 'the advocate or firm that gave the report'}
+      property_description: {patterns: [{regex: 'Description of the property\s*:\s*(.+?)\s*$', flags: im}, {regex: '^\s*\d+\.\s+Description of the property\s*:\s*(.+?)\s*$', flags: im}], llm_hint: 'the description of the property searched, as printed'}
+      owners: {patterns: [{regex: 'Owner\(s\) as per the title chain\s*:\s*(.+?)\s*$', flags: im, multi: true, split: ',\s*|\s+and\s+', strip: '^(?:Dr|Mr|Mrs|Ms|Shri|Sri|Smt|Kum)\.?\s+'}], llm_hint: 'the owners as per the title chain, one entry per person'}
+      period_searched: {patterns: [{regex: '^\s*\d+\.\s+Period searched\s*:\s*(.+?)\s*$', flags: im}], llm_hint: 'the period the search covers, as printed'}
+      encumbrances_found: {patterns: [{regex: '^\s*\d+\.\s+Encumbrances found\s*:\s*(.+?)\s*$', flags: im}], llm_hint: 'the encumbrances found, as written (nil when none)'}
+      opinion: {patterns: [{regex: '^\s*(?:\d+\.\s+)?Opinion\s*:\s*(Clear with conditions|Not clear|Clear)\b', flags: im}], llm_hint: 'the advocate''s opinion of the title: clear, clear with conditions or not clear'}
+      report_date: {patterns: [{regex: '^\s*Date\s*:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})', flags: im}], llm_hint: 'the date of the report, as printed'}
+    table_keywords:
+      chain_of_title:
+        label: instrument
+        headings:
+          date: [date]
+          instrument: [instrument]
+          from: [from]
+          to: [to]
+          registration: [registration]
+  encumbrance_certificate:
+    extraction: model
+    fields:
+      property_description: {aliases: ['Property description'], llm_hint: 'the property searched, as printed'}
+      period_from: {patterns: ['Period searched\s+From\s+(\d{1,2}/\d{1,2}/\d{4})'], llm_hint: 'the start of the period searched, as printed'}
+      period_to: {patterns: ['Period searched\s+From\s+\d{1,2}/\d{1,2}/\d{4}\s+to\s+(\d{1,2}/\d{1,2}/\d{4})'], llm_hint: 'the end of the period searched, as printed'}
+      issuing_office: {aliases: ['Issuing office'], llm_hint: 'the registration office that issued the certificate'}
+      certificate_number: {aliases: ['Certificate No\.?', 'Certificate number'], llm_hint: 'the certificate number, as printed'}
+      issue_date: {aliases: ['Date of issue'], llm_hint: 'the date of issue, as printed'}
+    table_keywords:
+      encumbrances:
+        label: nature
+        headings:
+          date: [date]
+          nature: [nature of transaction, nature]
+          executant: [executant]
+          holder: [claimant]
+          document: [document no, document number]
+          amount: [amount]
+          remarks: [remarks]
+  cersai_search_report:
+    extraction: model
+    fields:
+      search_date: {aliases: ['Search date', 'Date of search'], llm_hint: 'the date of the search, as printed'}
+      searched_for: {aliases: ['Property searched', 'Borrower searched'], llm_hint: 'the property or borrower searched, as printed'}
+      charges_found: {aliases: ['Security interests found'], llm_hint: 'the number of security interests found, the number only'}
+    table_keywords:
+      charges:
+        label: lender
+        headings:
+          security_interest_id: [security interest id]
+          asset_id: [asset id]
+          lender: [secured creditor]
+          type: [type]
+          amount: [amount]
+          date: [date of creation]
+          status: [status]
+  rcu_report:
+    extraction: model
+    fields:
+      subject: {aliases: ['Applicant name', 'Subject'], llm_hint: 'the applicant or documents the report is about'}
+      outcome: {aliases: ['Outcome', 'Result'], llm_hint: 'the outcome (positive, negative or refer), as printed'}
+      remarks: {aliases: ['Remarks'], llm_hint: 'the remarks of the unit, as written'}
+      report_date: {aliases: ['Report date', 'Date of report'], llm_hint: 'the date of the report, as printed'}
+      agency: {aliases: ['Agency', 'Unit'], llm_hint: 'the agency or unit that gave the report'}
+  loan_statement:
+    extraction: model
+    fields:
+      lender: {patterns: ['\A\s*(.+?(?:Bank|Finance|Financial Services|Capital)(?: Limited| Ltd\.?)?)\s*$'], llm_hint: 'the lender that issued the statement'}
+      account_number: {aliases: ['Loan account number', 'Loan account no\.?', 'Loan A/c No\.?', 'Account number'], llm_hint: 'the loan account number, as printed'}
+      outstanding: {aliases: ['Principal outstanding(?: as on [0-9A-Za-z/.-]+)?(?: \(Rs\.?\))?', 'Outstanding (?:amount|balance)(?: \(Rs\.?\))?', 'Total outstanding'], llm_hint: 'the principal outstanding, in rupees, the amount only'}
+      emi: {aliases: ['EMI(?: \(Rs\.?\))?', 'EMI amount', 'Instalment amount'], llm_hint: 'the EMI, in rupees, the amount only'}
+      sanctioned_amount: {aliases: ['Sanctioned amount(?: \(Rs\.?\))?', 'Loan amount(?: \(Rs\.?\))?', 'Amount financed'], llm_hint: 'the sanctioned loan amount, in rupees, the amount only'}
+      roi: {aliases: ['Rate of interest(?: \(% p\.a\.\))?', 'ROI', 'Interest rate'], llm_hint: 'the rate of interest, the number only'}
+      borrower_names: {patterns: [{regex: '(?:^|\s{2,})(?:Co-?borrowers?|Borrowers?)\s{2,}((?:Dr|Mr|Mrs|Ms|Shri|Sri|Smt)\.?\s+)?([A-Z][A-Za-z.'']*(?:[ ][A-Za-z.'']+){0,5}?)(?=\s{2,}|\s*$)', flags: m, multi: true, group: 2}, {regex: '^\s*(?:Borrowers?|Name of (?:the )?borrowers?)\s*:\s*(.+?)\s*$', flags: im, multi: true, split: ',\s*|\s+and\s+'}], llm_hint: 'the borrowers, one entry per person'}
+    table_keywords:
+      repayment_track:
+        label: due_date
+        headings:
+          due_date: [due date, instalment date]
+          paid_date: [paid date, payment date, realisation date]
+          amount: [amount, emi paid, amount paid]
+          days_past_due: [days past due, dpd]
+
+  # ---- Loan against property: the documents of the rest of the checklist (a person's signature and salary proofs, the
+  # business and professional registrations, the property's approvals, and the existing lender's papers).
+  signature_proof:
+    extraction: model
+    identity: {name: person_name}
+    fields:
+      person_name: {aliases: ['Account holder', 'Name of the account holder'], llm_hint: 'the account holder, as the letter prints it'}
+      signatory_name: {patterns: ['specimen signature of\s+(?:(?:Mr|Mrs|Ms|Dr|Shri|Smt|Sri)\.?\s+)?([A-Z][A-Za-z .]+?)\s*,'], llm_hint: 'the person whose specimen signature is verified, the name only'}
+      bank_name: {patterns: ['\A\s*(.+?(?:Bank|Co-operative Bank|Cooperative Bank)(?: Limited| Ltd\.?)?)\s*$'], llm_hint: 'the bank that issued the letter'}
+      account_number: {aliases: ['Account number', 'Account No\.?', 'A/c No\.?'], llm_hint: 'the account number, as printed'}
+      account_type: {aliases: ['Account type', 'Type of account'], llm_hint: 'the type of the account (savings, current), as printed'}
+      letter_date: {patterns: ['\bDate\s*:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date of the letter, as printed'}
+  salary_certificate:
+    extraction: model
+    identity: {pan: employee_pan, name: employee_name}
+    fields:
+      employee_name: {patterns: ['certify that\s+(?:(?:Mr|Mrs|Ms|Dr|Shri|Smt|Sri)\.?\s+)?([A-Z][A-Za-z .]+?)\s*,\s*bearing'], llm_hint: 'the employee the certificate is about, the name only'}
+      employee_pan: {patterns: ['employee(?:''s)? PAN\s*:?\s*([A-Z]{5}\d{4}[A-Z])\b'], validators: ['format:pan'], llm_hint: 'the PAN of the employee when the certificate prints it (not the employer''s PAN); null if not printed'}
+      employer_name: {patterns: ['\A\s*(.+?(?:Private Limited|Pvt\.? Ltd\.?|Limited|Ltd\.?|LLP|Society|Trust|Company))\s*$'], llm_hint: 'the employer issuing the certificate'}
+      employee_id: {aliases: ['Employee ID', 'Employee code', 'bearing Employee ID'], llm_hint: 'the employee ID, as printed'}
+      designation: {patterns: ['\bas\s+(.+?)\s+in the\b', '\bas\s+(.+?)\s+since\b'], llm_hint: 'the designation, as printed'}
+      date_of_joining: {patterns: ['\bsince\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date of joining, as printed'}
+      certificate_date: {patterns: ['\bDate\s*:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date of the certificate, as printed'}
+      gross_monthly_salary: {aliases: ['Gross monthly earnings', 'Gross monthly salary', 'Gross salary per month'], llm_hint: 'the gross monthly salary, the amount only'}
+      net_monthly_salary: {aliases: ['Net monthly salary', 'Net salary per month'], llm_hint: 'the net monthly salary, the amount only'}
+  gst_registration:
+    extraction: model
+    identity: {name: legal_name, gstin: gstin}
+    fields:
+      legal_name: {patterns: ['Legal Name\s+(\S.*?)\s*$'], llm_hint: 'the legal name of the registrant, as printed'}
+      gstin: {identifier: gstin, validators: ['format:gstin']}
+      trade_name: {patterns: ['Trade Name(?:, if any)?\s+(\S.*?)\s*$'], llm_hint: 'the trade name, as printed; null if none'}
+      constitution_of_business: {aliases: ['Constitution of Business'], llm_hint: 'the constitution of business (proprietorship, partnership, company), as printed'}
+      registration_date: {aliases: ['Date of Liability', 'Date of registration'], llm_hint: 'the date of liability to register, as printed'}
+      address: {patterns: [{regex: 'Address of Principal Place of\s+(.+?)\n\s*\d+\.\s', flags: is}], llm_hint: 'the address of the principal place of business, as printed'}
+      certificate_date: {aliases: ['Date of issue of Certificate'], llm_hint: 'the date of issue of the certificate, as printed'}
+  professional_registration:
+    extraction: model
+    identity: {name: person_name}
+    fields:
+      person_name: {patterns: ['Name of the registrant\s+(?:(?:Dr|Mr|Mrs|Ms|Shri|Smt|Sri)\.?\s+)?(\S.*?)\s*$'], llm_hint: 'the registrant, the name only without a title'}
+      qualification: {patterns: [{regex: '^\s*Qualification\s+Awarding[^\n]*\n(.+?)\n\s*Name of the registrant', flags: ims}], llm_hint: 'the qualifications listed, as printed'}
+      registration_number: {patterns: ['Registration No\.?\s+([A-Z0-9][A-Z0-9/.-]*\d)'], llm_hint: 'the registration number, as printed'}
+      issuing_body: {patterns: ['\A\s*(.+?(?:Council|Institute|Board|Association))\s*$'], llm_hint: 'the council or body that registers, as printed'}
+      registration_date: {aliases: ['Date of first registration', 'Date of registration'], llm_hint: 'the date of first registration, as printed'}
+      valid_until: {aliases: ['Valid up to', 'Valid upto', 'Valid until'], llm_hint: 'the date the registration is valid up to, as printed'}
+  property_completion:
+    extraction: model
+    fields:
+      certificate_number: {patterns: ['^\s*No\.\s*([A-Z0-9][A-Z0-9/.-]*\d)\b'], llm_hint: 'the certificate number, as printed'}
+      certificate_date: {patterns: ['\bDate\s*:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date of the certificate, as printed'}
+      issuing_authority: {patterns: ['\A\s*(.+?(?:Municipal Corporation|Municipal Council|Corporation|Council|Development Authority))\s*$'], llm_hint: 'the authority that issued the certificate'}
+      building_name: {aliases: ['Name of the building'], llm_hint: 'the building certified, as printed'}
+      property_address: {aliases: ['Land', 'Survey No\.?'], llm_hint: 'the land or property address, as printed'}
+      built_up_area: {aliases: ['Built-up area(?: \(as sanctioned and as built\))?'], llm_hint: 'the built-up area as built, the number only'}
+  approved_plan:
+    extraction: model
+    fields:
+      permission_number: {patterns: ['^\s*No\.\s*([A-Z0-9][A-Z0-9/.-]*\d)\b'], llm_hint: 'the building permission or licence number, as printed'}
+      permission_date: {patterns: ['\bDate\s*:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date of the permission, as printed'}
+      issuing_authority: {patterns: ['\A\s*(.+?(?:Municipal Corporation|Municipal Council|Corporation|Council|Development Authority))\s*$'], llm_hint: 'the authority that sanctioned the plan'}
+      applicant_name: {patterns: ['^\s*To,?\s*\n\s*(?:M/s\s+)?(.+?)\s*$'], llm_hint: 'the person or firm the permission is given to, the name only'}
+      building_name: {patterns: ['building\s+"([^"]+)"'], llm_hint: 'the building sanctioned, as named'}
+      property_address: {patterns: ['\b(Survey No\.[^\n]*?(?:Village|Taluk)[^\n.]*)'], llm_hint: 'the land or property the plan is for, as printed'}
+  society_noc:
+    extraction: model
+    fields:
+      society_name: {patterns: ['\A\s*(.+?(?:Housing Society|Society) Limited)\s*$'], llm_hint: 'the housing society that issued the certificate'}
+      noc_number: {patterns: ['^\s*No\.\s*([A-Z0-9][A-Z0-9/.-]*\d)\b'], llm_hint: 'the reference number of the certificate, as printed'}
+      noc_date: {patterns: ['\bDate\s*:\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date of the certificate, as printed'}
+      member_names: {aliases: ['Name of the members', 'Name of the member'], llm_hint: 'the members named, as printed'}
+      flat_number: {aliases: ['Flat', 'Flat No\.?'], llm_hint: 'the flat or unit, as printed'}
+      share_certificate_number: {patterns: ['Share certificate\s+No\.\s*(\d+)'], llm_hint: 'the share certificate number, as printed'}
+      dues_paid_up_to: {patterns: ['Paid up to\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date up to which the dues are paid, as printed'}
+  lender_document_list:
+    extraction: model
+    fields:
+      lender_name: {patterns: ['\A\s*(.+?(?:Bank|Finance|Financial Services|Capital|Housing Finance)(?: Limited| Ltd\.?)?)\s*$'], llm_hint: 'the lender holding the documents'}
+      loan_account_number: {patterns: ['(?:Loan )?A/c No\.?\s*([A-Z0-9][A-Z0-9/-]*\d)', 'Loan account (?:number|no\.?)\s*:?\s*([A-Z0-9][A-Z0-9/-]*\d)'], llm_hint: 'the loan account number, as printed'}
+      letter_date: {patterns: ['\bDate\s*:\s*(\d{1,2}[-/.][A-Za-z0-9]{2,3}[-/.]\d{4})'], llm_hint: 'the date of the letter, as printed'}
+      borrower_names: {patterns: [{regex: '^\s*((?:Mr|Mrs|Ms|Dr|Shri|Smt)\.?\s+[A-Z][A-Za-z .]+?)\s*$', flags: m, multi: true}], llm_hint: 'the borrowers the letter is addressed to, one entry per person'}
+  repayment_schedule:
+    extraction: model
+    fields:
+      lender_name: {patterns: ['\A\s*(.+?(?:Bank|Finance|Financial Services|Capital|Housing Finance)(?: Limited| Ltd\.?)?)\s*$'], llm_hint: 'the lender'}
+      loan_account_number: {aliases: ['Loan account No\.?', 'Loan account number', 'Loan A/c No\.?'], llm_hint: 'the loan account number, as printed'}
+      borrower_names: {aliases: ['Borrower', 'Borrowers'], llm_hint: 'the borrowers, as printed'}
+      sanctioned_amount: {aliases: ['Sanctioned amount(?: \(Rs\.?\))?', 'Loan amount(?: \(Rs\.?\))?'], llm_hint: 'the sanctioned amount, in rupees, the amount only'}
+      emi_amount: {aliases: ['EMI(?: \(Rs\.?\))?', 'EMI amount'], llm_hint: 'the EMI, in rupees, the amount only'}
+      tenure: {aliases: ['Tenure', 'Tenor'], llm_hint: 'the tenure, as printed'}
+      rate_of_interest: {aliases: ['Rate of interest', 'Interest rate'], llm_hint: 'the rate of interest, as printed'}
+      first_emi_date: {aliases: ['First EMI date'], llm_hint: 'the date of the first EMI, as printed'}
+
+  # ---- Loan against property: more documents of the checklist (a person's Form 60, the business's list of directors and
+  # shareholders, a lease, the land record of agricultural income) and the existing lender's foreclosure letter.
+  form_60:
+    extraction: model
+    identity: {name: person_name}
+    fields:
+      person_name: {patterns: [{regex: 'Verification\s*:\s*I,\s*(?:(?:Mr|Mrs|Ms|Dr|Shri|Smt|Sri)\.?\s+)?([A-Za-z][A-Za-z .]+?)\s*,\s*do hereby declare', flags: ims}, {regex: 'Signature of the declarant\s*:\s*(\S.*?)\s*$', flags: im}], llm_hint: 'the person making the declaration, the full name as printed'}
+      declaration_date: {patterns: ['Verified (?:today|on)\s*,?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})', 'Date of the transaction\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date of the declaration (the date it was verified), as printed'}
+      address: {llm_hint: 'the address of the declarant, the flat, road, town and state with the PIN code, joined in one line'}
+  directors_shareholders_list:
+    extraction: model
+    fields:
+      entity_name: {patterns: [{regex: '\A\s*(.+?(?:Private Limited|Pvt\.? Ltd\.?|Limited|Ltd\.?|LLP))\s*$', flags: im}], llm_hint: 'the company, firm or LLP the list is about'}
+      as_at_date: {patterns: ['\bas\s+(?:on|at)\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date the list is as at, as printed'}
+    table_keywords:
+      directors_table:
+        label: name
+        start_words: [directors, partners]
+        end_words: [shareholders, partners and their]
+        text_only: continuation
+        header_span: 3
+        headings:
+          name: [name, name of director, name of partner]
+          din: [din, dpin]
+          designation: [designation]
+          date_of_appointment: [date of appointment, date of, appointment, appointed on]
+          pan: [pan, pan no]
+        optional: true
+      shareholders_table:
+        label: name
+        start_words: [shareholders]
+        headings:
+          name: [name of shareholder, name of the shareholder, shareholder]
+          folio: [folio, folio no]
+          shares: [equity shares, number of shares, shares held, no of shares]
+          holding_percent: [holding, percentage, share holding, shareholding]
+        optional: true
+  rent_agreement:
+    extraction: model
+    fields:
+      landlord_name: {patterns: [{regex: '\bBETWEEN\s+(?:M/s\.?\s+|Mr\.?\s+|Mrs\.?\s+|Ms\.?\s+|Shri\s+|Smt\.?\s+)?(.+?)\s*,\s+(?:a|an|aged|residing|having|son|daughter|wife|the)\b', flags: s}], llm_hint: 'the landlord (the lessor or licensor), the name only'}
+      tenant_name: {patterns: [{regex: '^\s*AND\s+(?:M/s\.?\s+|Mr\.?\s+|Mrs\.?\s+|Ms\.?\s+|Shri\s+|Smt\.?\s+)?(.+?)\s*,\s+(?:a|an|aged|residing|having|son|daughter|wife|the)\b', flags: ms}], llm_hint: 'the tenant (the lessee or licensee), the name only'}
+      property_address: {patterns: [{regex: '\bowner of\s+(.+?)\s*,\s*bearing\b', flags: is}, {regex: '\bowner of\s+(.+?)\s*,\s+and has agreed', flags: is}], llm_hint: 'the property let, as described'}
+      monthly_rent: {patterns: ['(?:monthly\s+(?:rent|licence fee|license fee|compensation)|rent)\s+of\s+(?:Rs\.?|INR|₹)\s*([\d,]+)'], llm_hint: 'the monthly rent in rupees, the amount only'}
+      start_date: {patterns: [{regex: '\bcommenc\w+\s+(?:on|from)\s+(?:the\s+)?(\d{1,2}(?:st|nd|rd|th)?\s+day\s+of\s+[A-Za-z]+\s*,?\s+\d{4})', flags: is}], llm_hint: 'the date the term starts, as printed'}
+      end_date: {patterns: [{regex: '\b(?:ending|expiring|ends)\s+(?:on|at)\s+(?:the\s+)?(\d{1,2}(?:st|nd|rd|th)?\s+day\s+of\s+[A-Za-z]+\s*,?\s+\d{4})', flags: is}], llm_hint: 'the date the term ends, as printed'}
+      security_deposit: {patterns: [{regex: 'security deposit of\s+(?:Rs\.?|INR|₹)\s*([\d,]+)', flags: is}], llm_hint: 'the security deposit in rupees, the amount only'}
+      registration_number: {patterns: [{regex: '(?:registered as Document No\.?|^\s*Document No\.?|Registration (?:No\.?|Number))\s*:?\s*([A-Z][A-Z0-9/-]*\d)', flags: im}], llm_hint: 'the registration number of the agreement, from the registrar''s endorsement; null if not registered'}
+  land_record:
+    extraction: model
+    fields:
+      holder_names: {patterns: [{regex: '^\s*\d+\s{2,}((?:Shri|Smt|Mr|Mrs|Ms)\.?\s+)?([A-Z][A-Za-z.'']*(?:[ ][A-Za-z.'']+){0,5}?)\s{2,}\d+(?:\.\d+)?\s*$', flags: m, multi: true, group: 2}], llm_hint: 'the holders (occupants) of the land named in the record, one entry per person, the name only'}
+      village: {aliases: ['Village'], llm_hint: 'the village the land is in'}
+      gat_number: {aliases: ['Gat number', 'Gat No\.?', 'Survey number', 'Survey No\.?', 'Khasra number'], llm_hint: 'the gat, survey or khasra number, as printed'}
+      area_hectare: {patterns: ['Total area\s+(\d+(?:\.\d+)?)\s*(?:H\.?\s*R|hectare|ha)\b'], llm_hint: 'the total area in hectares, the number only'}
+      land_use: {patterns: ['Land use\s+(Agricultural|Non-agricultural|Non agricultural|Residential|Commercial)\b'], llm_hint: 'the land use: agricultural or non-agricultural, as printed'}
+      tenure: {patterns: ['Tenure\s+(\S.*?)\s*$'], llm_hint: 'the tenure of the holding, as printed'}
+      issue_date: {patterns: ['(?:Extract issued on|Date of issue|Issued on)\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})'], llm_hint: 'the date the extract was issued, as printed'}
+      agricultural_income: {patterns: [{regex: 'crop income\b.*?(?:Rs\.?|INR|₹)\s*([\d,]+)', flags: is}], llm_hint: 'the crop or agricultural income the record states for the holder, in rupees, the amount only; null if it states none'}
+    table_keywords:
+      holders:
+        label: name
+        start_words: [occupants, holders]
+        end_words: [form xii, crops grown]
+        headings:
+          name: [name of the holder, name of holder]
+          area: [area h r, area]
+        optional: true
+      crops:
+        label: year
+        start_words: [crops grown]
+        end_words: [other rights and encumbrances]
+        headings:
+          year: [year]
+          crop: [crop]
+          area: [area, area h r]
+          irrigation: [irrigation]
+        optional: true
+  foreclosure_letter:
+    extraction: model
+    fields:
+      lender_name: {patterns: [{regex: '\A\s*(.+?(?:Bank|Finance|Financial Services|Capital|Housing Finance|Finserv)(?: Limited| Ltd\.?)?)\s*$', flags: i}], llm_hint: 'the lender that issued the letter'}
+      borrower_names: {patterns: [{regex: '^\s*(?:Borrowers?|Name of (?:the )?borrowers?)\s{2,}(.+?)\s*$', flags: im, split: ',\s*|\s+and\s+', strip: '^(?:Dr|Mr|Mrs|Ms|Shri|Sri|Smt)\.?\s+'}, {regex: '^\s*(?:Borrowers?|Name of (?:the )?borrowers?)\s*:\s*(.+?)\s*$', flags: im, split: ',\s*|\s+and\s+', strip: '^(?:Dr|Mr|Mrs|Ms|Shri|Sri|Smt)\.?\s+'}], llm_hint: 'the borrowers the letter is about, one entry per person, the name only'}
+      loan_account_number: {aliases: ['Loan account number', 'Loan account no\.?', 'Loan A/c No\.?'], llm_hint: 'the loan account number, as printed'}
+      letter_date: {patterns: ['\bDate\s*:\s*(\d{1,2}[-/.][A-Za-z0-9]{2,3}[-/.]\d{4})'], llm_hint: 'the date of the letter, as printed'}
+      principal_outstanding: {aliases: ['Principal outstanding(?: \(Rs\.?\))?'], llm_hint: 'the principal outstanding, in rupees, the amount only'}
+      interest_due: {aliases: ['Interest due(?: \(Rs\.?\))?', 'Accrued interest(?: \(Rs\.?\))?'], llm_hint: 'the interest due up to the date of the letter, in rupees, the amount only'}
+      charges: {aliases: ['Foreclosure charges(?: \(Rs\.?\))?', 'Pre-?closure charges(?: \(Rs\.?\))?', 'Charges(?: \(Rs\.?\))?'], llm_hint: 'the foreclosure and other charges, in rupees, the amount only (0 when nil)'}
+      total_payoff_amount: {aliases: ['Total payoff amount(?: \(Rs\.?\))?', 'Total amount payable(?: \(Rs\.?\))?', 'Foreclosure amount(?: \(Rs\.?\))?'], llm_hint: 'the total amount payable to close the loan, in rupees, the amount only'}
+      valid_until: {aliases: ['Valid until', 'Valid up to', 'Valid upto'], llm_hint: 'the date up to which the amount stands, as printed'}

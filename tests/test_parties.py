@@ -158,3 +158,80 @@ def test_a_parallel_din_list_gives_each_named_person_a_din_only_when_counts_agre
     # One person without a printed DIN: the lists cannot be paired, so none is trusted.
     del fields["authorized_person_dins[1]"]
     assert [e["din"] for e in party_entries(fields, spec)] == [None, None]
+
+
+def test_people_named_on_the_form_are_parties_of_the_case(client, published_data_root):
+    """F-10.2: the intake form's people (a business's directors, a loan against property's applicants) are
+    parties with the form as their source; a document naming one of them adds to that party."""
+    cell = {"proposed": None, "source": "person"}
+    rm = sign_in(client, RM)
+    case_id = make_case(client, rm, published_data_root, borrower="Heronbay Polymers Pvt Ltd",
+                        groups={"people": [{"name": {"value": "Tarun Velankar", **cell},
+                                            "role": {"value": "director", **cell}},
+                                           {"name": {"value": "Ishita Barve", **cell}}]})
+    upload(client, rm, case_id, [("kyc tarun velankar heronbay.pdf", fixture_file("kyc tarun velankar heronbay.pdf"))])
+    run_jobs(published_data_root)
+    parties = client.get(f"/api/cases/{case_id}/parties", headers=rm).json()
+    tarun = [p for p in parties if "Velankar" in p["name"]]
+    assert len(tarun) == 1 and tarun[0]["role"] == "director" and tarun[0]["source"] == "intake"
+    assert tarun[0]["kyc_document_ids"]
+    ishita = next(p for p in parties if p["name"] == "Ishita Barve")
+    assert ishita["role"] == "promoter"   # no role given: the people section's default
+
+
+def test_intake_people_marks_the_primary_person(monkeypatch):
+    import copy
+
+    from engine import intake
+    from engine.config import product
+    from engine.parties import intake_people
+
+    def row(name, role=None):
+        return {"name": {"value": name}, **({"role": {"value": role}} if role else {})}
+
+    # A people section whose primary role is the borrower itself (config/intake.yaml `people.primary_role`).
+    cfg = copy.deepcopy(intake.load_intake_config())
+    next(s for s in cfg["bbg"]["sections"] if s["id"] == "people")["people"]["primary_role"] = "proprietor"
+    monkeypatch.setattr(intake, "load_intake_config", lambda: cfg)
+    rows = {"people": [row("Asha Rao", "director"), row("Vikram Rao", "proprietor"), row("  "),
+                       row("Neel Rao", "uncle")]}
+    people = intake_people(product("bbg"), rows)
+    assert [(p["name"], p["role"], p["primary"]) for p in people] == [
+        ("Asha Rao", "director", False), ("Vikram Rao", "proprietor", True), ("Neel Rao", "promoter", False)]
+    # A product created from its own form names its people there (engine/lap), none here.
+    assert intake_people(product("lap"), rows) == []
+
+
+def test_a_lap_files_name_suggests_lap_types_only_on_a_lap_case():
+    """F-10.1: a loan against property file named for its document ("02 pan card meera", "21 bureau report meera")
+    suggests the LAP type it holds, so it is not reported as named for another document; a business banking case
+    reads the same name exactly as before."""
+    from engine.parties import hint_types
+
+    assert hint_types("02 pan card meera") == {"company_pan", "director_kyc"}
+    assert {"pan_card"} <= hint_types("02 pan card meera", "lap")
+    assert "aadhaar_masked" in hint_types("04 aadhaar meera", "lap")
+    assert "consumer_bureau_report" in hint_types("21 bureau report meera", "lap")
+    assert "provisional_financial_statements" in hint_types("25 provisional financials h1 fy2026 27", "lap")
+    assert hint_types("47 approved plan") == set() and hint_types("47 approved plan", "lap") == {"approved_plan"}
+    assert hint_types("47 approved plan", "bbg") == set()
+
+
+def test_a_person_listed_with_title_designation_and_din_is_one_party():
+    """A board resolution may list each authorised person as printed ("Mr. A B C, Managing Director (DIN ...)"). The
+    item keeps its text; its DIN is read by the identifier's name and form; and it is the same party as the director
+    named alone elsewhere, by the words of the name, with no list of titles or designations."""
+    from engine.configstore.schema import PartyList
+    from engine.parties import _contains, party_entries
+
+    fields = {"authorized_persons[0]": ("Mr. Arvind Rao Pendyala, Managing Director (DIN 07714208)", 1),
+              "authorized_persons[1]": ("Pendyala, Lakshmi Prasanna", 1)}
+    got = party_entries(fields, PartyList(field="authorized_persons", role="director"))
+    assert [(e["name"], e["din"]) for e in got] == [
+        ("Mr. Arvind Rao Pendyala, Managing Director (DIN 07714208)", "07714208"),
+        ("Pendyala, Lakshmi Prasanna", None),
+    ]
+    assert _contains(got[0]["name"], "Arvind Rao Pendyala")                 # the same director
+    assert _contains("Lakshmi Prasanna Pendyala, Director", got[1]["name"])  # a name written surname first
+    assert not _contains(got[0]["name"], "Lakshmi Prasanna Pendyala")       # another director
+    assert not _contains(got[0]["name"], "Pendyala")                        # one word is not a name

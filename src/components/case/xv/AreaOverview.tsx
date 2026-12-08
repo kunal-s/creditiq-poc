@@ -10,6 +10,7 @@ import {
   isIdentifier,
   itemById,
   severityBreakdown,
+  useAreaPurpose,
 } from "@/domain/crossVerification";
 import { cn } from "@/lib/utils";
 import { AREA_STATUS, highlightMark } from "./styles";
@@ -29,6 +30,7 @@ export function AreaOverview({
   onOpen: (area: XvArea["area"]) => void;
   onOpenFinding: (findingId: string) => void;
 }) {
+  const purposeOf = useAreaPurpose(view.case_id);
   const areas = areasOf(view);
   if (areas.length === 0) return null;
   return (
@@ -45,6 +47,7 @@ export function AreaOverview({
           <AreaCard
             key={area.area}
             area={area}
+            purpose={purposeOf(area.area)}
             top={itemById(view, area.top_finding_id)?.finding}
             active={area.area === active}
             decided={(id) => itemById(view, id)?.adjudicated ?? false}
@@ -59,6 +62,7 @@ export function AreaOverview({
 
 function AreaCard({
   area,
+  purpose,
   active,
   top,
   decided,
@@ -66,6 +70,8 @@ function AreaCard({
   onOpenFinding,
 }: {
   area: XvArea;
+  /** The area's purpose line, in the case's product's words. */
+  purpose: string;
   active: boolean;
   top: Finding | undefined;
   /** Whether the discrepancy of this finding is accepted or dismissed. */
@@ -137,7 +143,7 @@ function AreaCard({
           )}
         </div>
         <p className="mt-0.5 break-words text-[11.5px] leading-snug text-muted-foreground">
-          {t(`crossVerification.area.${area.area}.purpose`)}
+          {purpose}
         </p>
       </div>
 

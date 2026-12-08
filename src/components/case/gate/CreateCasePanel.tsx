@@ -39,6 +39,7 @@ export function ReadinessPanel({
   r,
   gate,
   blockingFindings = 0,
+  lap = false,
 }: {
   caseId: string;
   r: Readiness;
@@ -46,7 +47,13 @@ export function ReadinessPanel({
   gate: AssessmentGate | null;
   /** Failed blocking cross-checks (F-19.5): shown here, decided on their tab. */
   blockingFindings?: number;
+  /** A loan against property case: the gate sends the case to credit review (L-12, credit
+   * review gate), so its words say that. */
+  lap?: boolean;
 }) {
+  // The gate's words: a loan against property case's own, otherwise the business banking ones.
+  const gateWord = (key: string, vars?: Record<string, string | number>) =>
+    t(lap ? `assessment.lap.${key}` : `assessment.${key}`, vars);
   const mutation = useOpenAssessment(caseId);
   const mayCreate = useCan("review.decide");
   const taxonomy = useTaxonomy();
@@ -57,6 +64,7 @@ export function ReadinessPanel({
   const blocking = r.items.filter((i) => i.blocking);
   const blockingDone = blocking.filter((i) => DONE.has(i.status)).length;
   const pending = gate && !gate.open;
+  // A loan against property case's required fields are its own, each naming the applicant or the property.
   const conditions = pending ? gateConditions(gate) : [];
   const met = conditions.filter((c) => c.met).length;
   // What stands in the way, named on the action and on the count of conditions.
@@ -78,7 +86,8 @@ export function ReadinessPanel({
       threshold: r.gate_pct,
       met: r.gate_met,
     },
-    ...(taxonomy.data
+    // A loan against property case has its own stages (L-06.4): only the review gate applies to it here.
+    ...(taxonomy.data && !r.groups?.length
       ? [
           {
             label: t("readiness.disbursementGate"),
@@ -98,8 +107,8 @@ export function ReadinessPanel({
   ] as const;
   const verdict = pending
     ? gate.can_open
-      ? t("assessment.gateTitle")
-      : t("assessment.gateTitleBlocked")
+      ? gateWord("gateTitle")
+      : gateWord("gateTitleBlocked")
     : ready
       ? t("readinessGates.readyForCredit")
       : t("readiness.notReady");
@@ -108,14 +117,14 @@ export function ReadinessPanel({
   return (
     <Panel
       title={t("caseHeader.readiness")}
-      subtitle={pending ? t("assessment.gateIntro") : undefined}
+      subtitle={pending ? gateWord("gateIntro") : undefined}
       testId="create-case-panel"
       action={
         pending && (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span
               className="flex items-center gap-2"
-              title={t("assessment.conditionsHelp")}
+              title={gateWord("conditionsHelp")}
               data-testid="gate-progress"
             >
               <span className="flex gap-1" aria-hidden>
@@ -137,7 +146,7 @@ export function ReadinessPanel({
                 onClick={() => mutation.mutate(undefined)}
                 title={
                   gate.can_open
-                    ? t("assessment.createHelp")
+                    ? gateWord("createHelp")
                     : `${t("assessment.createBlocked")} ${unmet}`
                 }
                 data-testid="create-case"
@@ -149,7 +158,7 @@ export function ReadinessPanel({
                 )}
               >
                 {mutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
-                {mutation.isPending ? t("assessment.creating") : t("assessment.create")}
+                {mutation.isPending ? gateWord("creating") : gateWord("create")}
               </button>
             )}
           </span>
@@ -179,12 +188,12 @@ export function ReadinessPanel({
             </p>
             {gate?.open && gate.opened_at && (
               <p className="mt-0.5 text-[12px] text-primary" data-testid="assessment-created">
-                {t("assessment.created", { at: gate.opened_at.slice(0, 10) })}
+                {gateWord("created", { at: gate.opened_at.slice(0, 10) })}
               </p>
             )}
             {gate?.open && gate.opened_anyway && (
               <p className="mt-0.5 text-[12px] text-muted-foreground" data-testid="created-anyway">
-                {t("assessment.anyway.recorded", { reason: gate.opened_anyway })}
+                {gateWord("anyway.recorded", { reason: gate.opened_anyway })}
               </p>
             )}
             {blockingFindings > 0 && (
@@ -364,7 +373,7 @@ export function ReadinessPanel({
                 className="text-[12px] font-medium text-primary hover:underline"
                 data-testid="create-anyway-open"
               >
-                {t("assessment.anyway.open")}
+                {gateWord("anyway.open")}
               </button>
             ) : (
               <form
@@ -375,17 +384,17 @@ export function ReadinessPanel({
                 }}
               >
                 <p className="text-[12.5px] font-semibold text-foreground">
-                  {t("assessment.anyway.title")}
+                  {gateWord("anyway.title")}
                 </p>
-                <p className="text-[12px] text-muted-foreground">{t("assessment.anyway.help")}</p>
+                <p className="text-[12px] text-muted-foreground">{gateWord("anyway.help")}</p>
                 <label className="grid gap-1">
-                  <span className="field-label">{t("assessment.anyway.reason")}</span>
+                  <span className="field-label">{gateWord("anyway.reason")}</span>
                   <textarea
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     rows={3}
                     maxLength={2000}
-                    placeholder={t("assessment.anyway.placeholder")}
+                    placeholder={gateWord("anyway.placeholder")}
                     className="w-full rounded border border-border bg-surface px-2 py-1.5 text-[12.5px] focus:outline-none focus:ring-2 focus:ring-primary/40"
                     data-testid="create-anyway-reason"
                   />
@@ -405,7 +414,7 @@ export function ReadinessPanel({
                     {mutation.isPending && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
                     )}
-                    {t("assessment.anyway.submit")}
+                    {gateWord("anyway.submit")}
                   </button>
                   <button
                     type="button"
@@ -415,7 +424,7 @@ export function ReadinessPanel({
                     }}
                     className="rounded border border-border px-3 py-1.5 text-[12.5px] text-muted-foreground hover:bg-surface-muted"
                   >
-                    {t("assessment.anyway.cancel")}
+                    {gateWord("anyway.cancel")}
                   </button>
                 </div>
               </form>

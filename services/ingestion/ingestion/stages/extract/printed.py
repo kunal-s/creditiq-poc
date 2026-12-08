@@ -43,7 +43,10 @@ def find(raw: str, text: str, text_ratio: float) -> tuple[int, int] | None:
     if len(needle) < 4:
         return None          # too short to tell a near match from a coincidence
     al = fuzz.partial_ratio_alignment(needle, low)
-    if al is not None and al.score >= text_ratio:
+    # A text shorter than the value is aligned inside it ("LIMITED" within "X PRIVATE LIMITED" scores 100): only a
+    # match that covers the value, within the ratio, prints it. A fragment is left for the lines joined to find.
+    covered = 100 * (al.src_end - al.src_start) / len(needle) if al is not None else 0
+    if al is not None and al.score >= text_ratio and covered >= text_ratio:
         a, b = al.dest_start, al.dest_end
         while a > 0 and text[a - 1].isalnum():          # widen to whole words: the text as printed
             a -= 1

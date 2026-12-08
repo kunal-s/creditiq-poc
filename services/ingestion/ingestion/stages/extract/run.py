@@ -12,6 +12,7 @@ from ...pageindex import Page
 from . import llm_extract, llm_tables
 from . import extra as extra_data
 from . import contract as table_contract
+from . import formrows
 from . import kwtables, units
 from .evidence import evidence_for_lines
 from .fields import Found, extract_scalar
@@ -55,18 +56,63 @@ def _missing(f: FieldDef, rule: FieldRule, reason: str) -> dict:
             "required": f.required, "key_field": bool(rule.key_field) or f.required}
 
 
-def cue_pages(rules: dict[str, FieldRule], names: list[str], pages: list[Page], limit: int) -> list[Page]:
+def cue_pages(rules: dict[str, FieldRule], names: list[str], pages: list[Page], limit: int, select: str = "count") -> list[Page]:
     """Story 6.7: the pages the model reads for the fields `names`: the first page, and the `limit` pages on which the
     most of those fields have a cue (an alias, a pattern, or the identifier's own form), in page order. A document
     of no more pages than that is read whole; with no cue anywhere, its first pages are read."""
     if len(pages) <= limit + 1:
         return pages
+    if select == "cover":
+        return _cover_pages(rules, names, pages, limit)
     scored = list(zip(cue_scores(rules, names, pages[1:]), pages[1:]))
     best = [p for s, p in sorted(scored, key=lambda x: (-x[0], x[1].no)) if s > 0][:limit]
     if not best:
         return pages[:limit + 1]
     keep = {pages[0].no} | {p.no for p in best}
     return [p for p in pages if p.no in keep]
+
+
+def _cover_pages(rules: dict[str, FieldRule], names: list[str], pages: list[Page], limit: int) -> list[Page]:
+    """llm.fill_pages_select `cover`: the first page, then, one at a time, the page with cues for the most fields no page
+    chosen so far has (at equal count, the page whose fields have the fewest other pages with a cue, then the earlier
+    page), until every field with a cue on a later page has one or `limit` pages are chosen. A field with no cue at all
+    may be on any page: when one is asked for, the pages left are the ones with cues for the most fields (`count`)."""
+    rest = pages[1:]
+    cues = _cues(rules, names)
+    hits = {n: {p.no for p in rest if any(rx.search(p.text()) for rx in rxs)} for n, rxs in cues.items()}
+    open_ = {n: h for n, h in hits.items() if h}
+    if not open_:
+        return pages[:limit + 1]
+    chosen: set[int] = set()
+    while open_ and len(chosen) < limit:
+        def gain(p: Page) -> tuple:
+            mine = [n for n, h in open_.items() if p.no in h]
+            return len(mine), sum(1 / len(open_[n]) for n in mine), -p.no
+        best = max((p for p in rest if p.no not in chosen), key=gain)
+        if gain(best)[0] == 0:
+            break
+        chosen.add(best.no)
+        open_ = {n: h for n, h in open_.items() if best.no not in h}
+    if any(n not in cues for n in names):
+        counts = {p.no: sum(1 for h in hits.values() if p.no in h) for p in rest}
+        for p in sorted(rest, key=lambda p: (-counts[p.no], p.no)):
+            if len(chosen) >= limit or counts[p.no] == 0:
+                break
+            chosen.add(p.no)
+    return [p for p in pages if p.no == pages[0].no or p.no in chosen]
+
+
+def _cues(rules: dict[str, FieldRule], names: list[str]) -> dict[str, list[re.Pattern]]:
+    """Each field's cues (its aliases, patterns and identifier form), for the fields that have any."""
+    out: dict[str, list[re.Pattern]] = {}
+    for n in names:
+        rule = rules.get(n, FieldRule())
+        rxs = [re.compile(a, re.I) for a in rule.aliases] + [re.compile(p.regex, re.I | re.M) for p in rule.pattern_list()]
+        if rule.identifier and rule.identifier in IDENTIFIER_PATTERNS:
+            rxs.append(re.compile(IDENTIFIER_PATTERNS[rule.identifier]))
+        if rxs:
+            out[n] = rxs
+    return out
 
 
 def cue_scores(rules: dict[str, FieldRule], names: list[str], pages: list[Page]) -> list[int]:
@@ -80,6 +126,18 @@ def cue_scores(rules: dict[str, FieldRule], names: list[str], pages: list[Page])
         if rxs:
             cues.append(rxs)
     return [sum(1 for rxs in cues if any(rx.search(p.text()) for rx in rxs)) for p in pages]
+
+
+def _by_rules(cfg: IngestionConfig, f: FieldDef, rule: FieldRule, pages: list[Page]) -> tuple[dict, list[str]] | None:
+    """A field read by its rules (identifier, aliases, patterns): the field's entry and the lines it claims; None when
+    it has no rule or the rules find nothing."""
+    if not (rule.identifier or rule.aliases or rule.patterns):
+        return None
+    accept = None if f.type == "array" else (lambda c, k=_kind(f, rule): normalise(str(c.raw), k)[1] is None)
+    found = extract_scalar(rule, pages, accept, cfg.fields.identifier_reading)
+    if not found:
+        return None
+    return _finish(f, rule, found), list(found.evidence.line_ids)
 
 
 def _extract_instance(cfg: IngestionConfig, doc_type: str, pages: list[Page], model: ModelClient | None,
@@ -97,13 +155,11 @@ def _extract_instance(cfg: IngestionConfig, doc_type: str, pages: list[Page], mo
             out_fields[f.name] = _missing(f, rule, "not_found")
             pending.append(f)
             continue
-        accept = None if f.type == "array" else (lambda c, k=_kind(f, rule): normalise(str(c.raw), k)[1] is None)
-        found = (extract_scalar(rule, pages, accept, cfg.fields.identifier_reading)
-                 if (rule.identifier or rule.aliases or rule.patterns) else None)
-        if found:
-            out_fields[f.name] = _finish(f, rule, found)
-            if out_fields[f.name]["status"] == "found":
-                claimed.update(found.evidence.line_ids)
+        got = _by_rules(cfg, f, rule, pages)
+        if got is not None:
+            out_fields[f.name] = got[0]
+            if got[0]["status"] == "found":
+                claimed.update(got[1])
                 continue
         else:
             out_fields[f.name] = _missing(f, rule, "not_found")
@@ -114,7 +170,7 @@ def _extract_instance(cfg: IngestionConfig, doc_type: str, pages: list[Page], mo
     trace: list[dict] = []
     if pending and model is not None:
         hints = {f.name: rules_f.get(f.name, FieldRule()).llm_hint for f in pending}
-        read = cue_pages(rules_f, [f.name for f in pending], pages, cfg.llm.fill_pages) if model_first else pages
+        read = cue_pages(rules_f, [f.name for f in pending], pages, cfg.llm.fill_pages, cfg.llm.fill_pages_select) if model_first else pages
         found, reasons, trace = llm_extract.fill(cfg, td.display_name, pending, hints, read, model, prompt, subs)
         for f in pending:
             rule = rules_f.get(f.name, FieldRule())
@@ -123,6 +179,13 @@ def _extract_instance(cfg: IngestionConfig, doc_type: str, pages: list[Page], mo
                 claimed.update(found[f.name].evidence.line_ids)
             elif f.name in reasons:
                 out_fields[f.name] = _missing(f, rule, reasons[f.name])
+                # The model could not be asked (unavailable, or no recording to replay): a model-first field is then
+                # read by its rules, as it is when no model is configured. Its reason stays when they find nothing.
+                if model_first and reasons[f.name].startswith("model_unavailable:"):
+                    got = _by_rules(cfg, f, rule, pages)
+                    if got is not None and got[0]["status"] == "found":
+                        out_fields[f.name] = got[0]
+                        claimed.update(got[1])
     elif pending and model is None:
         for f in pending:
             out_fields[f.name]["reason"] = "not_found"
@@ -169,7 +232,10 @@ def _extract_instance(cfg: IngestionConfig, doc_type: str, pages: list[Page], mo
             # when its reading holds a row the table must have: otherwise it is some other table of the document.
             others = list(rules.table_keywords.values())
             readings = []
-            if kt:
+            if kt and kt.form is not None:
+                # A statutory form's rows (formrows.py): each schedule it prints proposes the table.
+                readings += formrows.readings(cfg, kt, t.columns, pages, others)
+            if kt and not (kt.form is not None and kt.form.only):
                 titled = kwtables.read(cfg, kt, t.columns, pages, others)
                 readings += [titled] if titled is not None else []
                 held = {tuple(titled.claimed[:3])} if titled is not None else set()

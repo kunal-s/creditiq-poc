@@ -30,6 +30,8 @@ from .schema import (
     TolerancesSection,
     TxnClassificationSection,
 )
+from .lap_grids_schema import LapGridsSection
+from .lap_income_schema import LapIncomeSection
 
 
 class NoPublishedConfig(RuntimeError):
@@ -65,7 +67,11 @@ def _load_section(data_root: Path, section: str) -> dict:
 def published_sections(data_root: Path) -> dict[str, BaseModel]:
     """Every authored section of the version now published, validated (the Administration
     screen's edits are checked against the rest of the version, F-00.6)."""
-    return {name: model.model_validate(_load_section(data_root, name)) for name, model in SECTION_MODELS.items()}
+    held = published_version(data_root)["section_hashes"]
+    # A section added since the version was published (lap_grids, lap_income_programs) is absent until the next
+    # publish from the files.
+    return {name: model.model_validate(_load_section(data_root, name)) for name, model in SECTION_MODELS.items()
+            if name in held}
 
 
 def published_ingestion_sections(data_root: Path) -> dict[str, dict]:
@@ -135,6 +141,17 @@ def load_cam(data_root: Path) -> CamSectionConfig:
 
 def load_crosschecks(data_root: Path) -> CrossChecksSection:
     return CrossChecksSection.model_validate(_load_section(data_root, "crosschecks"))
+
+
+def load_lap_grids(data_root: Path) -> LapGridsSection:
+    """The loan against property grids (engine/lap/policy.py checks them against the form)."""
+    return LapGridsSection.model_validate(_load_section(data_root, "lap_grids"))
+
+
+def load_lap_income_programs(data_root: Path) -> LapIncomeSection:
+    """The loan against property income programs (engine/lap/income_config.py checks them against the form). A
+    version published before the section existed raises NoPublishedConfig."""
+    return LapIncomeSection.model_validate(_load_section(data_root, "lap_income_programs"))
 
 
 def section_path(data_root: Path, section: str) -> Path:

@@ -66,9 +66,17 @@ class DocumentTypeDef(Strict):
     enabled: bool = True
     """A switched-off type is never offered to the classifier: not scored, not looked for by the second
     pass, not in the model's list. A person can still assign it, and its rules stay checked at publish."""
+    products: list[str] | None = Field(default=None, min_length=1)
+    """The products whose cases the classifier may give this type (`bbg`, `lap`); absent: every product. For a request
+    of another product the type is as if switched off (IngestionConfig.for_product); a person can still assign it."""
     schema_: SchemaDef = Field(alias="schema")
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    def offered_to(self, product: str | None) -> bool:
+        """Whether the classifier may give a case of `product` this type: switched on, and of that product or of
+        every product. No product: every switched-on type."""
+        return self.enabled and (product is None or self.products is None or product in self.products)
 
 
 class DocumentTypesConfig(Strict):
@@ -81,9 +89,9 @@ class DocumentTypesConfig(Strict):
     def by_id(self) -> dict[str, DocumentTypeDef]:
         return {d.document_type: d for d in self.documents}
 
-    def enabled_ids(self) -> set[str]:
-        """The types the classifier may choose (`enabled`)."""
-        return {d.document_type for d in self.documents if d.enabled}
+    def enabled_ids(self, product: str | None = None) -> set[str]:
+        """The types the classifier may choose (`enabled`), for a case of `product` when one is given (`products`)."""
+        return {d.document_type for d in self.documents if d.offered_to(product)}
 
 
 # --- fields.yaml -------------------------------------------------------------------------------
@@ -106,6 +114,10 @@ class FieldRule(Strict):
     normaliser: str | None = None
     next_line: bool = True
     take: Literal["segment", "rest"] = "segment"
+    ends_before: str | None = None
+    """A label value: a regex (any case) the value ends before, for a label printed after it on the same line closer
+    than a column gap (routing.yaml `reading.column_gap`), which therefore does not split it off ("Name of Employee :
+    A B C Employee No. : 17"). The value is kept whole when the regex would leave nothing of it."""
     validators: list[str] = Field(default_factory=list)
     key_field: bool | None = None
     page_match: str | None = None
@@ -140,6 +152,32 @@ class ColRule(Strict):
     align: Literal["left", "right"] = "left"
     emit: bool = True
     join: str = " "   # how text from wrapped lines is joined
+
+
+class KwForm(Strict):
+    """A table printed as a statutory form's rows (an income tax return's balance sheet schedule): no column headings, each
+    row a line "[index] label [item code] amount", the item code being the number the form gives the row ("4A", "Bviii",
+    "22i"). Read by stages/extract/formrows.py."""
+
+    value: str | None = None
+    """The column the amount goes to (default: the table's first year column, `periods`)."""
+    index: str = r"^(?:\(?(?:[ivxlc]{1,6}|[a-zA-Z]|\d{1,3}[a-z]?)\)?\.?|[IVX]{1,5})$"
+    """A row's leading index ("iv", "B", "13"): set aside from its label."""
+    code: str = r"^(?:\d{1,3}[A-Za-z]{0,6}|[A-Za-z]{1,2}[ivx]{0,6}|[IVX]{1,5})$"
+    """The item code printed before a row's amount."""
+    only: bool = True
+    """Only this reader proposes the table: the readers by column headings take a form's other tables for it."""
+    code_required: bool = True
+    """A line with an amount but no item code is not one of the form's rows (a small table printed within it)."""
+    opens: list[str] = Field(default_factory=list)
+    """Titles that open the table besides its part's (a trading account before the profit and loss account)."""
+    headings: Literal["title", "capitals"] = "title"
+    """Which lines are the form's headings (that open, carry on or end the table): every title line (keywords.py
+    zones), or only title lines printed in capitals; a form that prints its headings in capitals has label lines near
+    the top of a page that name other statements ("Balance in profit and loss account")."""
+    sections: str | None = None
+    """A title line matching this pattern heads a section of the form ("PART A-OI", "SCHEDULE BP"): one that does not
+    name the table ends it."""
 
 
 class KwTable(Strict):
@@ -185,6 +223,8 @@ class KwTable(Strict):
     dash_is_zero: bool = False
     repair: dict | None = None
     y_tol: float | None = None
+    gap: float | None = Field(default=None, gt=0)
+    """The width of a gap that separates two columns in this table, where the page's default (reading.column_gap) is wider than the space between its narrow columns."""
     model: bool = True
     """When no header is found, the model maps the table from the pages the keyword scorer chooses for it (its part,
     or its headings); every value is read from the line it names, and the document goes to a person once for it."""
@@ -192,6 +232,19 @@ class KwTable(Strict):
     """What a column holds, in words, for the model, where its name does not say."""
     model_pages: int = Field(default=4, ge=1)
     """The most pages shown to the model for the table."""
+    block_labels: dict[str, list[str]] = Field(default_factory=dict)
+    """A table printed as one block of "label value" pairs per record (a credit report's accounts), not as a grid: each
+    column's labels as printed. The region runs from a line holding one of `start_words` to one holding an `end_words`;
+    a record ends where a label it already holds comes round again. Read before the headings (blocks.py)."""
+    block_min: int = Field(default=3, ge=1)
+    """A record is a block only when it holds at least this many columns with a value: a grid's header line, which
+    names a few labels with no values, is not one."""
+    block_ignore: list[str] = Field(default_factory=list)
+    """Labels inside the block that belong to no column (a second line of a wrapped label, a date reported)."""
+    block_patterns: dict[str, str] = Field(default_factory=dict)
+    """A column's value is the first group of this pattern in what follows its label ("24,300/MONTHLY" -> 24,300)."""
+    form: KwForm | None = None
+    """Read as a statutory form's rows (KwForm), besides the other readers."""
     signed: dict[str, str] | None = None
     """One amount column for both directions (Story 5.10): {amount, marker, debit, credit}, the columns by role. Each
     row's amount goes to debit or credit by its marker column or the marker printed with it (numbers.debit_markers,
@@ -214,11 +267,14 @@ class TableRule(Strict):
     multi_page: bool = False
     optional: bool = False   # a statement the document type may legitimately lack: still reported missing, but not a reason for review
     y_tol: float | None = None
+    gap: float | None = None
     dash_is_zero: bool = False   # a statement prints nil as a dash: the cell is 0, not unread
     repair: dict | None = None  # {kind: running_balance, debit, credit, balance}: arithmetic repair, recorded
 
 
-IDENTITY_KEYS = {"name", "pan", "din", "dob", "gstin", "cin"}
+IDENTITY_KEYS = {"name", "pan", "din", "dob", "gstin", "cin", "aadhaar"}
+"""`aadhaar`: the last four digits of an Aadhaar number only (the engine matches a loan against property applicant by
+PAN, then these, then name: engine/lap/parties.py)."""
 #: Identifier kinds a field rule may scan for, and that `format:` validators check (stages/extract/identifiers.py).
 IDENTIFIER_KINDS = set(_IDENTIFIER_PATTERNS)
 #: Normalisers a field rule may name (stages/extract/normalise.py); the default follows the field type.
@@ -290,6 +346,10 @@ class TableContract(Strict):
     """Sums the printed figures make ("total_income = revenue_from_operations + other_income"), over row names. An
     identity is checked in each column where all its rows have a figure; one whose rows are not printed is not checked."""
     min_rows: int = Field(default=1, ge=1)
+    zero_is_missing: bool = False
+    """A row of `must_have` that prints zero in every column counts as missing: a form prints each of its schedules
+    whether it applies or not (the balance sheet once for each set of accounting standards), and only the one that
+    applies is filled in."""
     tolerance: float = Field(default=1.0, ge=0)
     """How far apart the two sides may be, in the table's own unit (rounding of printed figures)."""
     tolerance_ratio: float = Field(default=0.0005, ge=0, le=0.05)
@@ -710,6 +770,11 @@ class LlmConfig(Strict):
     fill_pages: int = Field(default=6, ge=1)
     """Story 6.7: besides the first page, the most pages the model reads for a document's fields: those on which the
     most of the fields still to read have a cue (an alias, pattern or identifier). A shorter document is read whole."""
+    fill_pages_select: Literal["count", "cover"] = "count"
+    """How those pages are chosen. `count`: the pages with cues for the most fields, up to fill_pages. `cover`: page
+    by page, the one with cues for the most fields no page chosen so far has, until every field with a cue has a page
+    or fill_pages is reached; no page is added once they all have one. Words many pages print (a total, a year) then
+    do not crowd out the one page that prints a field."""
     discover_max_fields: int = Field(default=12, ge=1, le=40)
     """The most fields the model may propose for a case document type with no named fields (F-15.8)."""
 
@@ -820,6 +885,11 @@ class KwType(KwWords):
     default: bool = False
     """Takes the pages of the parts it shares with look-alike types when none of them has its own words in the run
     (audited statements: provisional and projected statements say what they are)."""
+    contains: list[str] = Field(default_factory=list)
+    """Parts of other types the document prints among its own pages (a company's return holds a balance sheet and a
+    profit and loss schedule). Within a run of pages that print the same running line and open as this type, a section
+    placed as one of these parts, or as a type made of one of them (audited statements), is this type's
+    (settings.zones.furniture.binds)."""
 
 
 class KwFurniture(Strict):
@@ -832,6 +902,18 @@ class KwFurniture(Strict):
     """The share of the file's pages a line must repeat on."""
     min_pages: int = Field(default=3, ge=2)
     """And at least this many pages: in a shorter file nothing is furniture."""
+    content: bool = True
+    """Whether a page's content phrases are read from its furniture. A running line names the document (its title
+    phrases always count), but the labels it carries (an acknowledgement number, an account number) are printed on
+    every page whatever the page holds: false keeps them from typing each page. A type's own words over a run still
+    read them."""
+    binds: bool = False
+    """Whether pages that print the same running line are one document's: a type that `contains` another's parts
+    takes them on its pages (the balance sheet schedule of a return is the return's)."""
+    bind_min_words: int = Field(default=3, ge=1)
+    """A running line binds only with this many words of letters other than `bind_ignore` ("Page 3 of 6" names no
+    document; two documents filed together may both print it)."""
+    bind_ignore: list[str] = Field(default_factory=lambda: ["page", "of", "continued", "contd"])
 
 
 class KwZones(Strict):
@@ -924,6 +1006,10 @@ class KwScoring(Strict):
     """A type lacking a part it needs (a return without its computation) keeps this share of its score."""
     subsumed_factor: float = Field(default=0.5, ge=0, le=1)
     """A type all of whose parts another eligible type has keeps this share of its score."""
+    title_outranks: bool = False
+    """On a page, a part with none of its title phrases scores no higher than the best part whose title is printed
+    there (when that part reaches page_threshold): labels many documents print (a PAN, an assessment year) do not
+    outweigh the page's own title."""
     model_confidence: float = Field(default=0.7, ge=0, le=1)
     """The confidence a document carries when the model placed its pages (it has no keyword score of its own)."""
 
@@ -980,6 +1066,23 @@ class IngestionConfig(Strict):
     keywords: KeywordsConfig
     """How pages are typed and documents told apart (F-09, decision 14)."""
 
+    def for_product(self, product: str | None) -> "IngestionConfig":
+        """The configuration as a request for a case of `product` reads it: each switched-on type of other products only
+        is switched off, and its keyword entry and the parts no type left uses are set aside, so pages are typed, cut
+        into sections and their tables bounded exactly as if the type were not published. No product, or none to set
+        aside: the configuration as published (the same object)."""
+        off = {d.document_type for d in self.document_types.documents if d.enabled and not d.offered_to(product)}
+        if not off:
+            return self
+        docs = [d.model_copy(update={"enabled": False}) if d.document_type in off else d for d in self.document_types.documents]
+        update: dict = {"document_types": self.document_types.model_copy(update={"documents": docs})}
+        if self.keywords is not None:
+            types = {n: t for n, t in self.keywords.types.items() if n not in off}
+            used = {p for t in types.values() for p in t.parts}
+            update["keywords"] = self.keywords.model_copy(
+                update={"types": types, "parts": {n: p for n, p in self.keywords.parts.items() if n in used}})
+        return self.model_copy(update=update)
+
     def check_consistency(self) -> list[str]:
         """Cross-section checks run at publish: every reference points at something real."""
         problems: list[str] = []
@@ -1020,6 +1123,8 @@ class IngestionConfig(Strict):
                     _compile(p.regex, f"fields.{tid}.{fname}", problems, p.flags)
                 if rule.page_match:
                     _compile(rule.page_match, f"fields.{tid}.{fname}.page_match", problems)
+                if rule.ends_before:
+                    _compile(rule.ends_before, f"fields.{tid}.{fname}.ends_before", problems)
                 if rule.identifier and rule.identifier not in IDENTIFIER_KINDS:
                     problems.append(f"fields.{tid}.{fname}.identifier: unknown kind {rule.identifier}")
                 for v in rule.validators:
@@ -1096,6 +1201,8 @@ class IngestionConfig(Strict):
         for n, t in kw.types.items():
             out += [f"keywords.types.{n}: unknown part {p}" for p in t.parts if p not in kw.parts]
             out += [f"keywords.types.{n}.needs_part: {p} is not one of its parts" for p in t.needs_part if p not in t.parts]
+            out += [f"keywords.types.{n}.contains: unknown part {p}" for p in t.contains if p not in kw.parts]
+            out += [f"keywords.types.{n}.contains: {p} is one of its own parts" for p in t.contains if p in t.parts]
             if not any(kw.parts[p].title for p in t.parts if p in kw.parts) and not t.title:
                 out.append(f"keywords.types.{n}: no title phrase in any of its parts")
         used = {p for t in kw.types.values() for p in t.parts}

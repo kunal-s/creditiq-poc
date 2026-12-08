@@ -90,3 +90,12 @@ def test_no_published_item_requires_a_case_field_attribute_yet(published_data_ro
 
     for item in load_checklist_taxonomy(published_data_root).items:
         assert not any(a.startswith(("product_", "case_type_")) for a in item.requires_attributes), item.id
+
+
+def test_every_item_is_business_bankings(published_data_root: Path):
+    """The items of this checklist name business banking; a loan against property takes its own
+    (config/checklist_taxonomy.yaml `lap`, engine/lap/checklist.py; tests/test_lap_checklist.py)."""
+    from engine.configstore.reader import load_checklist_taxonomy
+
+    items = load_checklist_taxonomy(published_data_root).items
+    assert items and all(i.products == ["bbg"] for i in items)

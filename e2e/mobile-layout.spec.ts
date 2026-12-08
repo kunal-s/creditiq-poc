@@ -95,6 +95,7 @@ export const SCREENS: Screen[] = [
       await page.getByTestId("message-input").fill(MESSAGE);
       await page.getByTestId("upload-input").setInputFiles([START_FILE]);
       await page.getByRole("button", { name: "Read the message" }).click();
+      await page.getByTestId("message-view").waitFor();
     },
   },
   {

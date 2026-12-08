@@ -189,6 +189,35 @@ export function draftFrom(
   return { values, spans, settled: {}, defaults };
 }
 
+/** The application before any message is read: every field the message could give, none found. */
+export const BLANK_PROPOSAL: CaseProposal = {
+  fields: Object.fromEntries(
+    PROPOSAL_FIELDS.map((key) => [key, { value: null, status: "not_found" as const }]),
+  ),
+  duplicates: [],
+  stripped: [],
+};
+
+/** `next` with what was typed by hand in `previous` kept: a value the person set themselves (not
+ * one taken from the message) is never replaced by a message read after it. */
+export function keepTyped(next: Draft, previous: Draft | null): Draft {
+  if (!previous) return next;
+  const out: Draft = {
+    values: { ...next.values },
+    spans: { ...next.spans },
+    settled: { ...next.settled },
+    defaults: { ...next.defaults },
+  };
+  for (const [key, value] of Object.entries(previous.values)) {
+    if (!previous.settled[key] || previous.spans[key] || value.trim() === "") continue;
+    out.values[key] = value;
+    out.spans[key] = null;
+    out.settled[key] = true;
+    delete out.defaults[key];
+  }
+  return out;
+}
+
 /** Application fields first (T2.1), then the proposal's own fields. */
 export function fieldKeys(proposal: CaseProposal): string[] {
   const known: string[] = PROPOSAL_FIELDS.filter((k) => k in proposal.fields);
@@ -237,7 +266,8 @@ export function toCaseCreate(
   draft: Draft,
   channel: string,
   duplicateReason: string | null,
-  messageText: string,
+  /** The message read, if any; an application filled in by hand has none. */
+  messageText: string | null,
 ): CaseCreate {
   const v = (key: string) => {
     const value = (draft.values[key] ?? "").trim();
@@ -279,7 +309,7 @@ export function toCaseCreate(
     bank_stage: v("bank_stage"),
     header,
     // Stored unchanged as the case's first document (F-04.1, F-04.8).
-    message_text: messageText,
+    message_text: messageText?.trim() ? messageText : null,
   };
   if (duplicateReason) body.duplicate_override_reason = duplicateReason;
   return body;

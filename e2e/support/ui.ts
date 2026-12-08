@@ -94,7 +94,7 @@ export async function createCaseViaUi(
     await page.getByTestId("upload-input").setInputFiles(opts.files.map(fixtureFile));
   }
   await page.getByRole("button", { name: "Read the message" }).click();
-  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("message-view")).toBeVisible();
 
   // A unique borrower keeps specs independent of each other's data and clear of
   // the duplicate-case check (F-04.5). The default message leaves the borrower

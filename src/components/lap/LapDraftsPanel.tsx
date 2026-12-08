@@ -14,7 +14,8 @@ const BUTTON =
 const NEUTRAL = "border-border bg-surface text-foreground hover:bg-muted";
 
 /** Beside Create: save the form as a draft (L-02.4), or update the draft it was opened from. A
- * draft has no appraisal number, no checklist and no files, and the line says so. */
+ * draft has no appraisal number, no checklist and no files, and the line before the button says
+ * so. */
 export function LapDraftSave({
   editing,
   saving,
@@ -28,19 +29,23 @@ export function LapDraftSave({
   onSave: () => void;
 }) {
   return (
-    <div className="space-y-1.5" data-testid="draft-save">
+    <div className="flex flex-wrap items-center justify-end gap-2" data-testid="draft-save">
+      <span className="text-[11.5px] text-muted-foreground">{t("lap.draft.filesNote")}</span>
       <button
         type="button"
         data-testid="save-draft"
         disabled={saving}
         onClick={onSave}
-        className={cn(BUTTON, NEUTRAL, "w-full justify-center")}
+        className="h-9 rounded border border-border bg-surface px-3 text-[12.5px] font-medium text-foreground hover:bg-muted disabled:opacity-50"
       >
         {saving ? t("lap.draft.saving") : editing ? t("lap.draft.update") : t("lap.draft.save")}
       </button>
-      <p className="text-[11.5px] text-muted-foreground">{t("lap.draft.filesNote")}</p>
       {failed && (
-        <p className="text-[12px] text-critical-text" role="alert" data-testid="draft-error">
+        <p
+          className="basis-full text-right text-[12px] text-critical-text"
+          role="alert"
+          data-testid="draft-error"
+        >
           {t("lap.draft.failed")}
         </p>
       )}

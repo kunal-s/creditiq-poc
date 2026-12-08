@@ -1,10 +1,11 @@
-// Test ids: lap-form (the form and its panel, once the form has loaded), lap-sections; the
-// panels' own ids are in LapSectionPanel, LapFilesPanel and LapCreatePanel.
+// Test ids: lap-form (the form and its panels, once the form has loaded), lap-sections (the
+// application panel); the panels' own ids are in LapSectionPanel, LapFilesPanel and LapCreatePanel.
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { CaseSummary, LapForm } from "@/api/types";
 import { api } from "@/api/client";
+import { Panel } from "@/components/common/Panel";
 import { ErrorState, LoadingBlock } from "@/components/common/States";
 import { t } from "@/config/terminology";
 import { errorKind } from "@/domain/errors";
@@ -27,12 +28,13 @@ import { LapFilesPanel } from "./LapFilesPanel";
 import { LapPrefillPanel } from "./LapPrefillPanel";
 import { LapSectionPanel } from "./LapSectionPanel";
 
-const COLUMNS =
-  "grid items-start gap-4 @min-[60rem]/main:grid-cols-[minmax(0,1fr)_20rem] @min-[90rem]/main:grid-cols-[minmax(0,1fr)_22rem]";
+/** The two columns of the business banking screen once its message is read. */
+const COLUMNS = "grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]";
 
-/** The body of New appraisal for a loan against property, drawn from the engine's form: the
- * loan, applicants, properties and files on the left; on the right, what is still needed and
- * Create, kept in view while the form scrolls (last on a phone). */
+/** The body of New appraisal for a loan against property, drawn from the engine's form and laid
+ * out as the business banking screen: the message, the documents and the saved drafts on the
+ * left; the application's fields on the right; under both, what is still needed, Save as draft
+ * and Create. */
 export function LapIntake() {
   const form = useLapForm();
   if (form.isPending) {
@@ -128,66 +130,68 @@ function LapFormBody({ form }: { form: LapForm }) {
   }
 
   return (
-    <div className={COLUMNS} data-testid="lap-form">
-      <div className="min-w-0 space-y-4" data-testid="lap-sections">
-        <LapDraftsPanel
-          editing={draftId}
-          pristine={isPristine(form, draft)}
-          onOpen={(id) =>
-            void open(id).catch((error: unknown) =>
-              toast.error(error instanceof Error ? error.message : String(error)),
-            )
-          }
-          onDeleted={(id) => {
-            if (id === draftId) setDraftId(null);
-          }}
-        />
-        <LapPrefillPanel
-          form={form}
-          draft={draft}
-          onApply={(next, applied) => {
-            setDraft(next);
-            setMarks((m) => new Set([...keepMarks(m, draft, next), ...applied]));
-          }}
-        />
-        {form.sections.map((section) => (
-          <LapSectionPanel
-            key={section.id}
+    <div className="space-y-4" data-testid="lap-form">
+      <div className={COLUMNS}>
+        <div className="min-w-0 space-y-4">
+          <LapPrefillPanel
             form={form}
-            section={section}
             draft={draft}
-            onChange={change}
-            marks={marks}
+            onApply={(next, applied) => {
+              setDraft(next);
+              setMarks((m) => new Set([...keepMarks(m, draft, next), ...applied]));
+            }}
           />
-        ))}
-        <LapFilesPanel
-          files={draft.files}
-          onAdd={(files) => setDraft((d) => ({ ...d, files: [...d.files, ...files] }))}
-          onRemove={(i) => setDraft((d) => ({ ...d, files: d.files.filter((_, j) => j !== i) }))}
-        />
+          <LapFilesPanel
+            files={draft.files}
+            onAdd={(files) => setDraft((d) => ({ ...d, files: [...d.files, ...files] }))}
+            onRemove={(i) => setDraft((d) => ({ ...d, files: d.files.filter((_, j) => j !== i) }))}
+          />
+          <LapDraftsPanel
+            editing={draftId}
+            pristine={isPristine(form, draft)}
+            onOpen={(id) =>
+              void open(id).catch((error: unknown) =>
+                toast.error(error instanceof Error ? error.message : String(error)),
+              )
+            }
+            onDeleted={(id) => {
+              if (id === draftId) setDraftId(null);
+            }}
+          />
+        </div>
+        <Panel title={t("lap.form.title")} testId="lap-sections">
+          {form.sections.map((section) => (
+            <LapSectionPanel
+              key={section.id}
+              form={form}
+              section={section}
+              draft={draft}
+              onChange={change}
+              marks={marks}
+            />
+          ))}
+        </Panel>
       </div>
-      <div className="min-w-0 @min-[60rem]/main:sticky @min-[60rem]/main:top-4">
-        <LapCreatePanel
-          needed={needed}
-          duplicates={duplicates}
-          override={override}
-          reason={reason}
-          onOverride={() => setOverride(true)}
-          onReason={setReason}
-          refusal={refusal}
-          error={otherError}
-          creating={creating}
-          onCreate={() => void submit()}
-        />
-        <div className="mt-3">
+      <LapCreatePanel
+        needed={needed}
+        duplicates={duplicates}
+        override={override}
+        reason={reason}
+        onOverride={() => setOverride(true)}
+        onReason={setReason}
+        refusal={refusal}
+        error={otherError}
+        creating={creating}
+        onCreate={() => void submit()}
+        draftSave={
           <LapDraftSave
             editing={draftId}
             saving={saveDraft.isPending}
             failed={saveDraft.isError}
             onSave={save}
           />
-        </div>
-      </div>
+        }
+      />
     </div>
   );
 }

@@ -2111,6 +2111,10 @@ def _unassessed_sentence(n: NormResult, on_file: set[str] | None = None) -> str:
         return f"{n.label} could not be computed: {_lower(inputs)} is zero or negative."
     if n.reason == "awaiting_review":
         return f"{n.label} could not be assessed: {_lower(inputs)} awaits review."
+    if n.reason == "list_not_supplied":
+        return f"{n.label} could not be assessed: the list of {_lower(inputs)} has not been supplied."
+    if not n.missing:
+        return f"{n.label} could not be assessed."
     if n.missing == ["Commercial bureau rank"]:
         report = ("The commercial bureau report on file gives no rank" if "commercial_bureau_report" in (on_file or set())
                   else "The commercial bureau report is not on file")

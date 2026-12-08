@@ -1,6 +1,7 @@
 """A loan against property case has business banking's later tabs (Financials and Policy, Outputs, Rating
-and recommendation, Submission) and they run business banking's logic unchanged: once the case is sent to
-credit review, each tab's endpoint answers for it as it does for a business banking case."""
+and recommendation, Submission): once the case is sent to credit review, each tab's endpoint answers for it. The
+Policy tab is the case's own (engine/lap/norms.py): its families and norms, and an approving authority from the loan
+against property band; it runs no business banking ratio and states no working-capital figure."""
 
 from __future__ import annotations
 
@@ -31,3 +32,11 @@ def test_the_business_banking_steps_answer_for_a_lap_case_sent_to_credit_review(
     for path in ("policy", "spread", "approving-authority", "cam", "pd-note"):
         response = client.get(f"/api/cases/{case_id}/{path}", headers=analyst)
         assert response.status_code == 200, f"{path}: {response.status_code} {response.text[:300]}"
+    policy = client.get(f"/api/cases/{case_id}/policy", headers=analyst).json()
+    assert policy["product"] == "lap"
+    ids = {n["id"] for n in policy["norms"]}
+    assert "LN-08" in ids and not [i for i in ids if i.startswith(("FR-", "EL-", "DOC-"))]
+    assert [g["family"] for g in policy["groups"]] == ["eligibility", "applicant", "bureau", "property", "legal",
+                                                         "documentation"]
+    authority = client.get(f"/api/cases/{case_id}/approving-authority", headers=analyst).json()
+    assert authority["outcome"] == "determined" and authority["products"] == ["lap"]

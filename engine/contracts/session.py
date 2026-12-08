@@ -45,7 +45,8 @@ class ProductMeta(Option):
     programs: list[Option]
     minimum: list[str]
     """Fields a case of the product needs before it can be created: borrower, facilities, amount_inr,
-    applicants, customer_type, tenure_months, properties."""
+    applicants, customer_type, tenure_months, properties. Empty for a product created from its own form,
+    which says what it requires."""
     form: str | None = None
     """The form a product is created from (config/lap_intake.yaml for lap), when it is not created from the
     business-banking proposal."""
@@ -162,7 +163,8 @@ class Meta(BaseModel):
     """Every customer type of every product (constitutions and the others)."""
     programs: list[Option] = Field(default_factory=list)
     intake: dict[str, IntakeProduct] = Field(default_factory=dict)
-    """The New appraisal form per product id (config/intake.yaml)."""
+    """The New appraisal form per product id (config/intake.yaml); none for a product created from its own
+    form (`products[].form`)."""
     form_field_max_kb: int = 256
     """The largest `case` part POST /api/cases/intake accepts."""
     case_types: list[Option]

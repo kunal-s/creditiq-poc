@@ -1171,6 +1171,11 @@ flowchart LR
   | XL-17 | Property | Valuation variance (R2) |
   | XL-18 | Property | Same property on another case in the store |
   | XL-19 | Verification | FI address and occupation against declared and documents |
+  | XL-20 | Identity | PAN of each applicant on the form against every document of theirs that prints a PAN: equal |
+  | XL-21 | Identity | Aadhaar last four digits of each applicant on the form against their identity documents: equal |
+  | XL-22 | Identity | Every identity document on file names someone on the application (L-03.8) |
+  | XL-23 | Income | Declared annual income against the latest income tax return: within tolerance |
+  | XL-24 | Accounts | Every bank statement is in the name of an applicant (L-11.2) |
 
 - **L-24.2** Each finding shows both sides with evidence, the tolerance, the outcome, and the decision (accept, dismiss, escalate) as in FRD v3.
 - **L-24.3** Findings that need the customer feed the query list (L-13) and PD (L-26).

@@ -18,6 +18,9 @@ export type CaseTab = {
   /** The processing stage this tab shows (FRD §5), numbered 1 to 6. */
   stage?: StageKey;
   permission: string;
+  /** Shown only to a product whose `tabs` (config/app.yaml) name it: a step of one product alone.
+   * A product with no list (business banking) never shows it. */
+  listedOnly?: boolean;
 };
 
 /** The case workspace's tabs, in processing order (FRD §6). */
@@ -27,6 +30,8 @@ export const CASE_TABS: CaseTab[] = [
   { to: "documents", key: "documents", stage: "documents", permission: "case.read" },
   { to: "extraction", key: "extraction", stage: "extraction", permission: "data.read" },
   { to: "completeness", key: "completeness", stage: "completeness", permission: "checklist.read" },
+  // Loan against property: the legal, technical and RCU verifications (L-15).
+  { to: "verifications", key: "verifications", permission: "case.read", listedOnly: true },
   {
     to: "cross-verification",
     key: "crossVerification",
@@ -47,7 +52,7 @@ export const STEP_GROUPS: { id: "start" | "documents" | "assessment" | "memo"; k
   [
     { id: "start", keys: ["overview"] },
     { id: "documents", keys: ["documents", "extraction", "identity", "completeness"] },
-    { id: "assessment", keys: ["crossVerification", "policy"] },
+    { id: "assessment", keys: ["verifications", "crossVerification", "policy"] },
     { id: "memo", keys: ["outputs", "rating", "submission", "comparison"] },
   ];
 
@@ -55,9 +60,11 @@ export const STEP_GROUPS: { id: "start" | "documents" | "assessment" | "memo"; k
  * product with no list (business banking), which shows every tab. */
 export type ProductTabs = readonly string[] | undefined;
 
-/** Whether a product shows the tab with this key. */
+/** Whether a product shows the tab with this key: a product with no list shows every tab but those
+ * only a product's list can show. */
 export function tabShown(tabs: ProductTabs, key: string): boolean {
-  return tabs === undefined || tabs.includes(key);
+  if (tabs === undefined) return !CASE_TABS.some((tab) => tab.key === key && tab.listedOnly);
+  return tabs.includes(key);
 }
 
 /** The case's tabs a product shows, in processing order. */

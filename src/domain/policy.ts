@@ -85,6 +85,20 @@ export function openNorm(normId: string) {
   row.focus({ preventScroll: true });
 }
 
+/** A loan against property norm: of one of its own families, or tested on an applicant or a property. */
+export function isLapNorm(norm: NormResult): boolean {
+  return (
+    ["applicant", "bureau", "property", "legal"].includes(norm.family) ||
+    (norm.scope ?? "case") !== "case" ||
+    /^(LN|LDOC)-/.test(norm.id)
+  );
+}
+
+/** Whether the assessment is of a loan against property case: its own families and no financials. */
+export function isLapPolicy(policy: PolicyAssessment | undefined): boolean {
+  return policy?.product === "lap";
+}
+
 /** The families as the engine sent them, in its order. */
 export function groupsOf(policy: PolicyAssessment): PolicyGroup[] {
   return policy.groups ?? [];
@@ -149,16 +163,26 @@ export function amount(value: number | null | undefined, unit: string | null | u
 
 /** An input as a reader expects it: rupees, years, a rank or a count. */
 export function inputValue(
-  input: Pick<NormInput, "name" | "statement">,
+  input: Pick<NormInput, "name" | "statement"> & { text?: string | null | undefined },
   value: number | null | undefined,
 ): string {
   const name = input.name;
+  // A loan against property input is written by the engine (a date, an age, an opinion, rupees).
+  if (input.text) return input.text;
   if (value === null || value === undefined) return "—";
   if (input.statement) return money(value);
   if (name === "vintage_years" || name === "audited_years") return amount(value, "years");
   if (name === "bureau_rank") return amount(value, "rank");
   if (name === "blocking_items_open") return String(value);
   return formatInr(value);
+}
+
+/** Whether the engine sent a step-by-step working for the norm, on itself or on its parts (a loan against
+ * property norm: each figure with its document, page and printed line). */
+export function hasSteps(norm: NormResult): boolean {
+  return (
+    (norm.steps ?? []).length > 0 || (norm.parts ?? []).some((p) => (p.steps ?? []).length > 0)
+  );
 }
 
 /** The formula split so each input's label can be replaced by the figure that was read, while
@@ -200,6 +224,9 @@ export function inputLabel(norm: NormResult, name: string): string {
 export function actualText(norm: NormResult): string {
   if (norm.outcome === "cannot_evaluate" || norm.outcome === "not_applicable")
     return t(`policy.outcome.${norm.outcome}`);
+  // A loan against property norm tested on several parts, or on words, has its actual written by the engine.
+  if (isLapNorm(norm) && norm.actual_text && (norm.actual === null || norm.actual === undefined))
+    return norm.actual_text;
   if (norm.actual === null || norm.actual === undefined)
     return norm.outcome === "deviation" ? t("policy.unbounded") : "—";
   return norm.actual_text ?? amount(norm.actual, norm.unit);

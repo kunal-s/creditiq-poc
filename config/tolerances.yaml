@@ -14,3 +14,12 @@ tolerances:
   - {key: facility_amount_match, label: "Sanctioned amount of one facility between the declaration, sanction letters and the bureau", value: 5, unit: "%", source: provisional}
   - {key: balance_variance, label: Year-end bank balances above the audited cash and bank balance, value: 1, unit: "%", source: provisional}
   - {key: lap_declared_income_variance, label: "Loan against property: declared income against the income tax return", value: 25, unit: "%", source: provisional}
+  - {key: lap_salary_credit_variance, label: "Loan against property: net pay on a salary slip against the salary credited", value: 5, unit: "%", source: provisional}
+  - {key: lap_salary_credit_days, label: "Loan against property: days after the slip's month ends within which its salary is credited", value: 7, unit: days, source: provisional}
+  - {key: lap_form16_salary_variance, label: "Loan against property: Form 16 gross salary against twelve months of salary slips", value: 15, unit: "%", source: provisional}
+  - {key: lap_itr_turnover_variance, label: "Loan against property: turnover in the income tax return against business credits in the bank", value: 20, unit: "%", source: provisional}
+  - {key: lap_rent_variance, label: "Loan against property: rent in the agreement against rent credited", value: 10, unit: "%", source: provisional}
+  - {key: lap_obligation_variance, label: "Loan against property: declared monthly instalments against the instalments evidenced", value: 5, unit: "%", source: provisional}
+  - {key: lap_bt_outstanding_variance, label: "Loan against property: outstanding of the loan taken over across the declaration, statement and bureau", value: 5, unit: "%", source: provisional}
+  - {key: lap_gst_turnover_variance, label: "Loan against property: GST outward supplies against the turnover in the income tax return and the business credits in the bank", value: 10, unit: "%", source: provisional}
+  - {key: lap_valuation_variance, label: "Loan against property: market values of one property across its valuation reports", value: 10, unit: "%", source: provisional}

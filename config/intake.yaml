@@ -1,7 +1,8 @@
 # The New appraisal form, per product (plan 2026-11-27 sections 3, 5 and 7). Deployment bootstrap
 # configuration, read directly like config/app.yaml (not a published section): changing it needs
 # no code change, only the engine's restart. Items marked "RBL to confirm" are placeholders
-# until RBL supplies its own lists.
+# until RBL supplies its own lists. A product created from its own form (config/app.yaml `form`:
+# a loan against property, config/lap_intake.yaml) has no form here.
 #
 # start:   the three boxes of the start screen.
 #   message     optional: a pasted message pre-fills the form.
@@ -44,122 +45,18 @@ option_lists:
   constructions:
     - {id: complete, label: Complete}
     - {id: under_construction, label: Under construction}
-  party_roles_lap:
-    - {id: applicant, label: Applicant}
-    - {id: co_applicant, label: Co-applicant}
-    - {id: guarantor, label: Guarantor}
   party_roles_bbg:
     - {id: promoter, label: Promoter}
     - {id: director, label: Director}
     - {id: partner, label: Partner}
     - {id: proprietor, label: Proprietor}
     - {id: guarantor, label: Guarantor}
-  relationships:                       # RBL to confirm
-    - {id: self, label: Self}
-    - {id: spouse, label: Spouse}
-    - {id: parent, label: Parent}
-    - {id: child, label: Child}
-    - {id: sibling, label: Sibling}
-    - {id: other, label: Other}
-  loan_purposes:                       # RBL to confirm
-    - {id: business_use, label: Business use}
-    - {id: personal_use, label: Personal use}
-    - {id: balance_transfer, label: Balance transfer}
-    - {id: top_up, label: Top-up}
-  loan_types:                          # RBL to confirm
-    - {id: home_loan, label: Home loan}
-    - {id: lap, label: Loan against property}
-    - {id: personal_loan, label: Personal loan}
-    - {id: business_loan, label: Business loan}
-    - {id: vehicle_loan, label: Vehicle loan}
-    - {id: credit_card, label: Credit card}
-    - {id: other, label: Other}
   facility_natures:
     - {id: fresh, label: Fresh}
     - {id: renewal, label: Renewal}
     - {id: enhancement, label: Enhancement}
     - {id: takeover, label: Takeover}
 
-lap:
-  start:
-    message: {required: false}
-    documents:
-      required: true
-      min_files: 1
-      suggested: [applicant_kyc, property_papers, income_proof]
-    identifiers:
-      - {id: pan, type: pan, holder: individual, unless: {customer_type: [non_individual]}}
-      - {id: co_applicant_pan, type: pan, holder: individual, unless: {customer_type: [non_individual]}}
-      - {id: gstin, type: gstin, show_when: {customer_type: [self_employed_professional, self_employed, non_individual]}}
-      - {id: udyam, type: udyam, show_when: {customer_type: [self_employed_professional, self_employed, non_individual]}}
-      - {id: application_id, type: text}
-      - {id: existing_loan_account, type: text, show_when: {case_type: [balance_transfer, balance_transfer_top_up]}}
-  sections:
-    - id: case
-      fields:
-        - {id: customer_type, type: choice, options: customer_types, required: true}
-        - {id: case_type, type: choice, options: case_types}
-        - {id: program, type: choice, options: programs}
-        - {id: amount_inr, type: amount, required: true}
-        - {id: tenure_months, type: months, required: true}
-        - {id: application_id, type: text}
-        - {id: customer_id, type: text}
-        - {id: branch, type: choice, options: branches}
-        - {id: bank_stage, type: choice, options: stages}
-        - {id: channel, type: choice, options: channels}
-    - id: applicants
-      repeat: {min: 1, max: 6}
-      people: {default_role: co_applicant, primary_role: applicant}
-      fields:
-        - {id: name, type: text, required: true}
-        - {id: role, type: choice, options: party_roles_lap, required: true}
-        - {id: relationship, type: choice, options: relationships}
-        - {id: pan, type: pan, holder: individual, unless: {customer_type: [non_individual]}, alternative: form_60}
-        - {id: form_60, type: yes_no}
-        - {id: aadhaar_last4, type: digits, length: 4}      # never the full number (RBL scope section 6)
-        - {id: income_considered, type: yes_no}
-        - {id: property_owner, type: yes_no}
-    - id: business
-      show_when: {customer_type: [self_employed_professional, self_employed, non_individual]}
-      fields:
-        - {id: business_name, type: text}
-        - {id: constitution, type: choice, options: constitutions}
-        - {id: gstin, type: gstin}
-        - {id: udyam, type: udyam}
-        - {id: business_start_date, type: date}
-        - {id: nature_of_business, type: text}
-    - id: loan
-      fields:
-        - {id: loan_purpose, type: choice, options: loan_purposes}            # RBL to confirm
-        - {id: existing_lender, type: text, show_when: {case_type: [balance_transfer, balance_transfer_top_up]}}
-        - {id: existing_loan_account, type: text, show_when: {case_type: [balance_transfer, balance_transfer_top_up]}}
-        - {id: existing_outstanding_inr, type: amount, show_when: {case_type: [balance_transfer, balance_transfer_top_up]}}
-        - {id: existing_emi_inr, type: amount, show_when: {case_type: [balance_transfer, balance_transfer_top_up]}}
-    - id: properties
-      repeat: {min: 1, max: 3}
-      fields:
-        - {id: property_type, type: choice, options: property_types, required: true}
-        - {id: occupancy, type: choice, options: occupancies}
-        - {id: address, type: text}
-        - {id: pincode, type: pincode}
-        - {id: owners, type: parties, from: applicants}
-        - {id: declared_value_inr, type: amount}
-        - {id: area_sqft, type: number}
-        - {id: construction, type: choice, options: constructions}
-    - id: existing_loans
-      repeat: {min: 0, max: 10}
-      fields:
-        - {id: lender, type: text}
-        - {id: loan_type, type: choice, options: loan_types}
-        - {id: outstanding_inr, type: amount}
-        - {id: emi_inr, type: amount}
-        - {id: to_be_closed, type: yes_no}
-    - id: declared_income
-      fields:
-        - {id: declared_monthly_salary_inr, type: amount}
-        - {id: declared_annual_business_income_inr, type: amount}
-        - {id: declared_rental_income_inr, type: amount}
-        - {id: declared_other_income_inr, type: amount}
 bbg:
   start:
     message: {required: false}

@@ -74,7 +74,7 @@ def test_the_settings_are_read_as_published(client, admin):
     rules = {r["id"]: r for r in settings["rules"]}
     assert len(rules) == 30 and rules["BR-01"]["enabled"] is False and rules["ID-01"]["blocking"] is True
     matrix = settings["matrix"]
-    assert [p["key"] for p in matrix["products"]] == ["working_capital", "term", "non_fund"]
+    assert [p["key"] for p in matrix["products"]] == ["working_capital", "term", "non_fund", "lap"]
     assert matrix["products"][0]["bands"][-1]["up_to_inr"] is None
     assert settings["origin"] == "cli"
     # Anyone who reads administration sees them; an RM does not.

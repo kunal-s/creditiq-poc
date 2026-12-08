@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from engine import db
+from tests import lap_support
 from tests.conftest import ANALYST, RM, sign_in
 
 PAN = "ABCDE1234F"
@@ -68,9 +69,9 @@ def test_a_draft_has_no_case_id_and_no_checklist_and_uses_no_case_number(client:
     assert set(stored) == {"loan", "applicants", "properties", "message_fields"}  # no files, no case
 
     created = client.post("/api/lap/cases", json={
-        "loan": {"case_type": "fresh", "loan_amount_inr": 8_500_000},
-        "applicants": [{"key": "a1", "values": {"name": "Meera Joshi", "profile": "senp"}}],
-        "properties": [{"key": "p1", "values": {"city": "Pune"}}]}, headers=headers)
+        "loan": lap_support.loan({"case_type": "fresh", "loan_amount_inr": 8_500_000}),
+        "applicants": [{"key": "a1", "values": lap_support.applicant({"name": "Meera Joshi", "profile": "senp"})}],
+        "properties": [{"key": "p1", "values": lap_support.prop({"city": "Pune"})}]}, headers=headers)
     assert created.status_code == 201 and created.json()["id"].endswith("000001")
 
 

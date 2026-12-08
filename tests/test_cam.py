@@ -299,7 +299,7 @@ def test_the_configured_section_reads_the_new_fields_as_optional():
                                            "recommendation_title": "R"})
     assert (old.title, old.template_note, old.recommendation_prompts, old.sign_off) == ("Credit Approval Memo", None, [], [])
     assert old.pd_note.title == "Personal discussion — question note" and old.pd_note.record_fields == []
-    assert list(old.pd_note.topics) == ["identity", "turnover", "accounts", "obligations", "policy"]
+    assert list(old.pd_note.topics) == ["identity", "income", "property", "turnover", "accounts", "obligations", "policy"]
     assert getattr(old, "labels", {}) == {} and getattr(old.pd_note, "labels", {}) == {}
     assert getattr(old.pd_note, "sign_off", ["Discussion held by"]) == ["Discussion held by"]
 

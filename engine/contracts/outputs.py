@@ -198,7 +198,7 @@ class Spread(BaseModel):
 
 
 Severity = Literal["serious", "moderate", "mild"]
-PdArea = Literal["identity", "turnover", "accounts", "obligations", "policy"]
+PdArea = Literal["identity", "income", "property", "turnover", "accounts", "obligations", "policy"]
 
 
 class OutputSource(BaseModel):

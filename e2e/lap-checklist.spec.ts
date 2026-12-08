@@ -28,7 +28,7 @@ test("TC-L15: the checklist is grouped by applicant, then property, then the cas
   // In the engine's order, with no section weight: the groups are people and properties.
   expect(headings).toEqual(LAP_GROUPS);
   await expect(page.getByTestId("checklist")).toContainText(
-    "11 documents required for the applicants, the properties and the case. " +
+    "10 documents required for the applicants, the properties and the case. " +
       "Blocking documents must be received before credit review.",
   );
   await expect(

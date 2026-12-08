@@ -18,8 +18,8 @@ from tests.conftest import RM, make_case, sign_in
 from tests.test_lap_checklist import PAN_A, PAN_B, applicant, body, create
 from tests.triangulation import add_doc
 
-# A loan against property case runs its own checks (engine/lap/crosschecks.py), none of business banking's.
-LAP_RULES = {f"LX-{n:02d}" for n in range(1, 11)}
+# A loan against property case runs its own checks (engine/lap/crosschecks/), none of business banking's.
+LAP_RULES = {f"XL-{n:02d}" for n in range(1, 25)}
 IDENTIFIER_RULES = {"ID-01", "ID-02", "ID-05"}
 BBG_ONLY = {"BA-01", "BA-02", "TO-03"}
 LOGIN_ONLY = {"lap_title_deed", "lap_property_tax", "lap_application_form"}
@@ -265,3 +265,19 @@ def test_a_business_banking_case_keeps_its_clarifications_and_resolves_what_it_r
     gone = next(q for q in found if q["id"] == "Q-GONE")
     assert (gone["resolved"], gone["no_longer_needed"]) == (True, False)
     assert not any(q["no_longer_needed"] for q in found)
+
+
+# --- The new loan against property checks reach the query list ---
+
+
+def test_failed_lap_checks_are_on_the_query_list_with_their_own_wording(client: TestClient, published_data_root: Path):
+    root = published_data_root
+    payload = body([applicant("Meera Joshi", "senp", pan=PAN_A, monthly_income_inr=100_000)])
+    headers, case_id = create(client, payload, root)
+    add_doc(root, case_id, "income_tax_return", {"pan": PAN_A, "assessment_year": "2026-27", "total_income": 600_000})
+    add_doc(root, case_id, "property_tax_receipt", {"assessee_name": "Sunil Kondapalli"})
+    _refresh(root, case_id)
+    asked = {q["source_ref"].split(":")[0]: q["text"] for q in _listed(client, headers, case_id)
+             if q["source_kind"] == "finding" and not q["resolved"]}
+    assert "Meera Joshi" in asked["XL-23"] and "declared income" in asked["XL-23"]
+    assert "Sunil Kondapalli" in asked["XL-14"]

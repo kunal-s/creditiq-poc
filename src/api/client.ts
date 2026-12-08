@@ -59,6 +59,10 @@ import type {
   LapLoanChange,
   LapPropertyChange,
   LapRemoval,
+  LapVerificationChange,
+  LapVerifications,
+  LapIncomeAssessment,
+  LapIncomeChoice,
   IntakeCreated,
   LoginResponse,
   LogicalDocument,
@@ -284,6 +288,25 @@ export const api = {
   /** Change the loan's values, the case type among them. */
   changeLapLoan: (id: string, body: LapLoanChange) =>
     request<LapCaseDetail>(`/api/lap/cases/${q(id)}/loan`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** The legal, technical and RCU verifications of a loan against property case, as proposed for
+   * it now, each with where it stands. */
+  lapVerifications: (id: string) =>
+    request<LapVerifications>(`/api/lap/cases/${q(id)}/verifications`),
+  /** Change one verification: only the fields sent change, with the reason. */
+  changeLapVerification: (id: string, taskId: string, body: LapVerificationChange) =>
+    request<LapVerifications>(`/api/lap/cases/${q(id)}/verifications/${q(taskId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  /** Each applicant's income by program, the program applied and the combined income (L-20). */
+  lapIncome: (id: string) => request<LapIncomeAssessment>(`/api/lap/cases/${q(id)}/income`),
+  /** Apply a program to an applicant, or include or leave out one of their other-income lines, with
+   * the reason. */
+  chooseLapIncome: (id: string, key: string, body: LapIncomeChoice) =>
+    request<LapIncomeAssessment>(`/api/lap/cases/${q(id)}/income/${q(key)}`, {
       method: "PUT",
       body: JSON.stringify(body),
     }),

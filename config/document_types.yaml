@@ -219,7 +219,16 @@ types:
     name: Identity proof
     group: kyc
     provenance: borrower_supplied
-    description: An officially valid document of a person's identity, such as an Aadhaar masked to its last four digits, a passport, a voter ID or a driving licence.
+    description: An officially valid document of a person's identity other than an Aadhaar, such as a passport, a voter ID or a driving licence.
+    satisfies: []
+    instance_key: person
+    personal: true
+
+  - id: aadhaar_masked
+    name: Aadhaar (masked)
+    group: kyc
+    provenance: borrower_supplied
+    description: A person's Aadhaar letter or card with the first eight digits of the number masked, showing the name, date of birth and address; only the last four digits are read.
     satisfies: []
     instance_key: person
     personal: true
@@ -330,6 +339,20 @@ types:
     description: A credit information company's report on a person, with their loans, repayment history and credit score.
     satisfies: []
 
+  - id: lender_document_list
+    name: Lender's list of documents
+    group: banking
+    provenance: borrower_supplied
+    description: An existing lender's letter listing the documents it holds in custody for a loan, each as an original or a copy.
+    satisfies: []
+
+  - id: foreclosure_letter
+    name: Foreclosure letter
+    group: banking
+    provenance: borrower_supplied
+    description: An existing lender's letter stating what must be paid to close a loan by a date, with the principal outstanding, the interest due, the charges and the total payoff amount, valid until a date.
+    satisfies: []
+
   - id: loan_agreement
     name: Loan agreement
     group: banking
@@ -351,13 +374,6 @@ types:
     description: A lender's schedule of a loan's instalments, with the principal and interest of each.
     satisfies: []
 
-  - id: loan_closure
-    name: Foreclosure letter
-    group: banking
-    provenance: borrower_supplied
-    description: A lender's letter stating the amount that closes a loan, or the list of the documents it holds for the loan.
-    satisfies: []
-
   - id: property_title
     name: Property title documents
     group: collateral
@@ -374,6 +390,78 @@ types:
     satisfies: []
     instance_key: property
 
+  - id: approved_plan
+    name: Approved building plan
+    group: collateral
+    provenance: borrower_supplied
+    description: A municipal body's building permission, licence or sanction of plans for a building, with its number and date, the owner it is given to and the conditions; often with a plan summary.
+    satisfies: []
+    instance_key: property
+
+  - id: society_noc
+    name: Society NOC
+    group: collateral
+    provenance: borrower_supplied
+    description: A co-operative housing society's no-objection certificate to the mortgage of a flat, with the members, the flat, the share certificate and a statement that no dues are outstanding.
+    satisfies: []
+    instance_key: property
+
+  - id: property_tax_receipt
+    name: Property tax receipt
+    group: collateral
+    provenance: borrower_supplied
+    description: A municipal body's receipt for the property tax paid on a property, with the assessee, the property number, the period and the amount paid.
+    satisfies: []
+    instance_key: property
+
+  - id: valuation_report
+    name: Technical valuation report
+    group: collateral
+    provenance: independent
+    description: An empanelled valuer's report on a property, with its areas, age, residual life, land rate, market value and distress value and the deviations seen.
+    satisfies: []
+    instance_key: property
+
+  - id: fi_report
+    name: Field investigation (FI) report
+    group: kyc
+    provenance: independent
+    description: A verification agency's report of a visit to an applicant's residence or office, with the address verified, the occupation found, the years at the address, the outcome (positive, negative or refer) and remarks.
+    satisfies: []
+    instance_key: person
+    personal: true
+
+  - id: title_search_report
+    name: Title search report
+    group: collateral
+    provenance: independent
+    description: An advocate's legal scrutiny of the title to a property, with the documents examined, the chain of title, the encumbrances found and an opinion (clear, clear with conditions or not clear).
+    satisfies: []
+    instance_key: property
+
+  - id: encumbrance_certificate
+    name: Encumbrance certificate
+    group: collateral
+    provenance: independent
+    description: A registration office's certificate of the transactions and charges registered against a property in the period searched.
+    satisfies: []
+    instance_key: property
+
+  - id: cersai_search_report
+    name: CERSAI search report
+    group: collateral
+    provenance: independent
+    description: The central registry's search result for a property or borrower, with the security interests found (lender, amount, date, status).
+    satisfies: []
+    instance_key: property
+
+  - id: rcu_report
+    name: RCU report
+    group: kyc
+    provenance: independent
+    description: A risk containment unit's report on an applicant's documents, with the outcome (positive, negative or refer) and remarks.
+    satisfies: []
+
   - id: rent_agreement
     name: Rent agreement
     group: financials
@@ -386,6 +474,13 @@ types:
     group: financials
     provenance: borrower_supplied
     description: Records of agricultural land a person holds and of the income from it.
+    satisfies: []
+
+  - id: land_record
+    name: Land record (7/12 extract)
+    group: financials
+    provenance: borrower_supplied
+    description: A revenue department's record of rights of agricultural land (the 7/12 extract or its equivalent), with the holders, the survey or gat number, the area, the land use and the crops grown.
     satisfies: []
 
   - id: commission_certificate

@@ -37,13 +37,13 @@ def test_a_person_may_assign_a_type_switched_off_for_the_classifier(cfg):
     person's assignment reads the file as that type all the same."""
     from .docgen import make_pdf
 
-    assert not next(d for d in cfg.document_types.documents if d.document_type == "salary_slip").enabled
-    b = make_pdf([[[(72, "Salary slip for the month of August 2026")], [(72, "Employee: Example Person")],
-                   [(72, "Net pay"), (400, "85,000", "r")]]])
-    s = spec("p.pdf", b).model_copy(update={"assigned_type": "salary_slip"})
+    assert not next(d for d in cfg.document_types.documents if d.document_type == "tds_certificate").enabled
+    b = make_pdf([[[(72, "TDS certificate")], [(72, "Deductee: Example Person")],
+                   [(72, "Gross salary"), (400, "85,000", "r")]]])
+    s = spec("p.pdf", b).model_copy(update={"assigned_type": "tds_certificate"})
     r = Ingestor(cfg, Store(), None, None).process_file("C", s, b)
-    assert r.status == "processed" and r.classification.type == "salary_slip" and r.classification.tier == "person"
-    assert r.documents and all(d.document_type == "salary_slip" for d in r.documents)
+    assert r.status == "processed" and r.classification.type == "tds_certificate" and r.classification.tier == "person"
+    assert r.documents and all(d.document_type == "tds_certificate" for d in r.documents)
 
 
 def test_an_assignment_to_an_unknown_type_is_refused(cfg):

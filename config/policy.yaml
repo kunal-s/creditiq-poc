@@ -271,3 +271,259 @@ norms:
     source: provisional
     status: provisional
     pd_question: "Audited financial statements are on file for {actual}, against a norm of {required}. When will the audited financial statements for the year{s} not on file be provided?"
+
+# --- Loan against property (docs/lap-functional-requirements.md L-25) ---
+# The norms of a loan against property case, kept apart from business banking's above: a LAP case is assessed
+# against these and never against the norms above. Every value is PROVISIONAL until the bank's credit policy for
+# loan against property gives it (FRD "Open inputs"); each says where it comes from, and the screens label each
+# provisional. A norm tests one input the engine gathers (engine/lap/norms.py) for each applicant or property it
+# concerns (`scope`), and its result is the worst of them. A test is a minimum, a maximum, a range, or a value in
+# or not in a list; the threshold is one number, one per profile (`by_profile`), or one the grids give
+# (`threshold_from`: the FOIR and loan-to-value caps and the loan to income multiple of config/lap_grids.yaml, so
+# one grid drives the indicative figure at login and the norm; the valuer bands of config/lap_verifications.yaml;
+# the product's loan range). An input not on file is never met; a list the bank has not supplied (`values: null`)
+# makes its norm "cannot evaluate". FRD example values are used where the FRD gives one, otherwise common practice
+# for loan against property lending.
+lap:
+  families: [eligibility, applicant, bureau, property, legal, documentation]
+  deviation_categories:
+    - {key: eligibility, label: Eligibility}
+    - {key: income, label: Income}
+    - {key: property, label: Property}
+    - {key: legal, label: Legal}
+    - {key: documentation, label: Documentation}
+
+  # The lists the bank supplies. `values: null` is a list not supplied (the norm cannot be evaluated).
+  lists:
+    approved_property_types:
+      label: Approved property types
+      source: provisional
+      status: provisional
+      # Every property type of the form until the bank gives its list.
+      values: [residential_flat, residential_house, commercial_office, commercial_shop, industrial, mixed_use, plot]
+    negative_pins:
+      label: Negative areas (PIN codes)
+      source: provisional
+      status: provisional
+      values: null
+      note: "The bank's list of negative areas has not been supplied."
+    restricted_end_uses:
+      label: Restricted end uses
+      source: provisional
+      status: provisional
+      values: null
+      note: "The bank's list of restricted end uses has not been supplied."
+
+  # The words the bureau norms read an account or an enquiry by. LN-05 counts written-off and settled accounts.
+  bureau:
+    adverse_status: [written off, written-off, settled]
+    secured_purpose: [property, home, housing, mortgage, vehicle, auto, car, two wheeler, tractor, gold]
+  # Salary slips: the deductions taken as statutory when documented income is worked out (N6).
+  income:
+    statutory_deductions: [provident fund, pf, epf, professional tax, income tax, tds, esi, labour welfare]
+  # Where employment or business vintage is read from, by profile: <document type>.<field>, the first with a date.
+  vintage_sources:
+    salaried: [salary_slip.date_of_joining, salary_certificate.date_of_joining]
+    sep: [professional_registration.registration_date, udyam_registration.date_of_incorporation, udyam_registration.registration_date]
+    senp: [udyam_registration.date_of_incorporation, udyam_registration.registration_date]
+
+  norms:
+    # --- Eligibility ---
+    - id: LN-07
+      family: eligibility
+      label: FOIR
+      category: income
+      tests:
+        - {input: foir, kind: max, unit: "%", threshold_from: foir_grid}
+      source: provisional
+      status: provisional
+      note: "Continuing obligations plus the proposed instalment, over combined documented monthly income (FRD L-21.5). The cap is the FOIR grid of config/lap_grids.yaml (FRD example grid), the one the indicative figure at login uses."
+    - id: LN-09
+      family: eligibility
+      label: Loan to income
+      category: income
+      tests:
+        - {input: loan_to_income, kind: max, unit: x, threshold_from: loan_to_income_grid}
+      source: provisional
+      status: provisional
+      note: "The loan against annual documented income; the multiple is the grid of config/lap_grids.yaml."
+    - id: LN-15
+      family: eligibility
+      label: Loan amount
+      category: eligibility
+      tests:
+        - {input: loan_amount, kind: range, unit: inr, threshold_from: product_range}
+      source: provisional
+      status: provisional
+      note: "The product's minimum and maximum loan, from config/lap_grids.yaml."
+    - id: LN-16
+      family: eligibility
+      label: Top-up against the loan taken over
+      category: eligibility
+      case_types: [bt_top_up, top_up]
+      tests:
+        - {input: topup_pct, kind: max, unit: "%", threshold: 100}
+      source: provisional
+      status: provisional
+      note: "The top-up as a share of the loan taken over or topped up. 100% is the FRD's worked example (L-23); common practice caps it by the outstanding or by the property value."
+    - id: LN-17
+      family: eligibility
+      label: End use
+      category: eligibility
+      tests:
+        - {input: end_use, kind: not_in, from_list: restricted_end_uses}
+      source: provisional
+      status: provisional
+      note: "The end use is not on the bank's restricted list, which has not been supplied."
+
+    # --- Applicant ---
+    - id: LN-01
+      family: applicant
+      label: Age at application
+      scope: applicant
+      category: eligibility
+      tests:
+        - {input: age_at_application, kind: min, unit: years, by_profile: {salaried: 21, sep: 25, senp: 25}}
+      source: provisional
+      status: provisional
+      note: "From the date of birth on the identity documents to the case's as-of date. Common practice: 21 for salaried, 25 for self-employed."
+    - id: LN-02
+      family: applicant
+      label: Age at maturity
+      scope: applicant
+      category: eligibility
+      tests:
+        - {input: age_at_maturity, kind: max, unit: years, by_profile: {salaried: 65, sep: 70, senp: 65}}
+      source: provisional
+      status: provisional
+      note: "Age at the end of the requested tenor, from the date of birth on the identity documents and the case's as-of date. 65 for salaried is the FRD's worked example (L-23, 'limit 65 (salaried)'); 70 and 65 for self-employed are assumptions to confirm."
+    - id: LN-10
+      family: applicant
+      label: Employment or business vintage
+      scope: applicant
+      category: eligibility
+      tests:
+        - {input: vintage_years, kind: min, unit: years, by_profile: {salaried: 1, sep: 3, senp: 3}}
+      source: provisional
+      status: provisional
+      note: "Time in current employment (date of joining) or in the business or practice (registration date), to the case's as-of date. Common practice: one year employed, three years in business."
+
+    # --- Bureau ---
+    - id: LN-03
+      family: bureau
+      label: Bureau score
+      scope: applicant
+      category: eligibility
+      tests:
+        - {input: bureau_score, kind: min, unit: score, threshold: 700}
+      source: provisional
+      status: provisional
+      note: "Each applicant and co-applicant whose income counts. Common practice: 700."
+    - id: LN-04
+      family: bureau
+      label: Days past due in the last 12 months
+      scope: applicant
+      category: eligibility
+      tests:
+        - {input: max_dpd_12m, kind: max, unit: days, threshold: 30}
+      source: provisional
+      status: provisional
+      note: "The worst days past due on any account in the last 12 months. 30 days is the FRD's flag (L-18.2)."
+    - id: LN-05
+      family: bureau
+      label: Written-off or settled accounts in 36 months
+      scope: applicant
+      category: eligibility
+      tests:
+        - {input: adverse_accounts_36m, kind: max, unit: count, threshold: 0}
+      source: provisional
+      status: provisional
+      note: "Accounts written off or settled, closed or reported in the last 36 months (an account with no date counts)."
+    - id: LN-06
+      family: bureau
+      label: Unsecured enquiries in 3 months
+      scope: applicant
+      category: eligibility
+      tests:
+        - {input: unsecured_enquiries_3m, kind: max, unit: count, threshold: 3}
+      source: provisional
+      status: provisional
+      note: "Enquiries in the last 3 months other than for secured credit. The FRD leaves the number to configuration; 3 is common practice."
+
+    # --- Property ---
+    - id: LN-08
+      family: property
+      label: Loan to value
+      scope: property
+      category: property
+      tests:
+        - {input: ltv, kind: max, unit: "%", threshold_from: ltv_grid}
+      source: provisional
+      status: provisional
+      note: "The loan against the value used: the lower of the valuation reports, else the value declared on the form (labelled). Each property has its cap from the grid of config/lap_grids.yaml; the loan is shared across properties by what each can carry, so the total is held to the blended cap."
+    - id: LN-11
+      family: property
+      label: Residual life beyond maturity
+      scope: property
+      category: property
+      tests:
+        - {input: residual_life_margin_years, kind: min, unit: years, threshold: 5}
+      source: provisional
+      status: provisional
+      note: "The residual life the valuer gives, less the requested tenor. Common practice: some years beyond maturity; 5 is provisional."
+    - id: LN-12
+      family: property
+      label: Property type and location
+      scope: property
+      category: property
+      tests:
+        - {input: property_type, kind: in, from_list: approved_property_types, label: Property type}
+        - {input: property_pin, kind: not_in, from_list: negative_pins, label: Location}
+      source: provisional
+      status: provisional
+      note: "The property's type is on the bank's approved list and its PIN code is not in a negative area. The bank's negative areas have not been supplied."
+    - id: LN-14
+      family: property
+      label: Valuation reports and variance
+      scope: property
+      category: property
+      tests:
+        - {input: valuation_count, kind: min, unit: count, threshold_from: valuer_bands, label: Valuation reports}
+        - {input: valuation_variance_pct, kind: max, unit: "%", threshold: 10, label: Variance}
+      source: provisional
+      status: provisional
+      note: "Reports on file against the number the loan amount calls for (config/lap_verifications.yaml); when there are two or more, their market values are within 10% (the FRD's example tolerance, L-24)."
+
+    # --- Legal ---
+    - id: LN-13
+      family: legal
+      label: Title opinion
+      scope: property
+      category: legal
+      tests:
+        - {input: title_opinion, kind: in, values: [clear, clear with conditions], unit: null}
+      source: provisional
+      status: provisional
+      note: "The advocate's opinion in the title search report: clear, or clear with conditions."
+
+    # --- Documentation ---
+    - id: LDOC-01
+      family: documentation
+      label: Blocking checklist items open
+      category: documentation
+      tests:
+        - {input: blocking_items_open, kind: max, unit: count, threshold: 0}
+      source: provisional
+      status: provisional
+      note: "Checklist items marked blocking that are neither satisfied nor waived. Deferrals and waivers approved earlier are not counted."
+
+  # What to ask about a deviation, by family, and about a norm that could not be evaluated (F-24.1).
+  # {label} is the norm, {scope} the applicant or property it concerns, {actual} and {required} as the screens write them.
+  pd_questions:
+    eligibility: "{label} is {actual} against a norm of {required}. What is the background to the deviation, and what mitigates the risk?"
+    applicant: "{scope}: {label} is {actual} against a norm of {required}. What supports considering the application despite this?"
+    bureau: "{scope}: {label} is {actual} against a norm of {required}. What explains it, and what has been done to put the record right?"
+    property: "{scope}: {label} is {actual} against a norm of {required}. What mitigates the risk on this property?"
+    legal: "{scope}: the title opinion is {actual}. How will the conditions or the defect be cleared before disbursal?"
+    documentation: "{label}: {actual}; the norm allows {required}. When can the documents still to come be provided?"
+    cannot_evaluate: "{reason} Can what is missing be provided, with supporting documents?"

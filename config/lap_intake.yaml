@@ -102,7 +102,12 @@ options:
 #               section, for a loan field) and lists the values that show this one. A checkbox that
 #               is not ticked counts as false; an empty value never matches. A value sent for a
 #               field that is not shown is refused.
-# `required_any` on a section: the first row needs at least one of these fields (L-02.2).
+# `required_any` on a section: a row needs at least one of these fields (L-02.2); `required_any_rows` says
+# which rows: `first` (the default) or `all`.
+# What a case cannot be created without, as business banking's form says it (config/intake.yaml, app.yaml
+# `minimum`): case type, loan amount, tenor and end use; for every applicant a name, a role and a PAN or Form 60,
+# and for the first (main) applicant the profile; for every property its type, its owners and a city or PIN.
+# A missing value is refused with code `minimum_missing` and the list of what is missing.
 form:
   - id: loan
     repeating: false
@@ -115,8 +120,8 @@ form:
       # The loan taken over or topped up.
       - {id: existing_lender, kind: text, show_when: {case_type: [balance_transfer, top_up, bt_top_up]}}
       - {id: existing_outstanding_inr, kind: amount, show_when: {case_type: [balance_transfer, top_up, bt_top_up]}}
-      - {id: tenor_months, kind: months}
-      - {id: end_use, kind: select, options: end_uses}
+      - {id: tenor_months, kind: months, required: all}
+      - {id: end_use, kind: select, options: end_uses, required: all}
       # Pre-filled with the signed-in user's branch; when left empty the case takes it.
       - {id: branch, kind: select, options: branches}
       # The loan origination system's identifiers.
@@ -126,6 +131,9 @@ form:
     repeating: true
     min_rows: 1
     max_rows: 6
+    # A PAN, or Form 60 declared in its place, for every applicant.
+    required_any: [pan, form60]
+    required_any_rows: all
     fields:
       - {id: name, kind: text, required: all}
       - {id: role, kind: select, options: roles, required: all}
@@ -141,22 +149,23 @@ form:
       - {id: other_income, kind: checks, options: other_income, show_when: {profile: [salaried, sep, senp, non_individual]}}
       # What the applicant declares each month, for the indicative eligibility (L-05): income, and the
       # instalments already paid on loans. Both optional; the indicative eligibility counts them for
-      # the applicant and co-applicant rows only (config/lap_policy.yaml `income_roles`).
+      # the applicant and co-applicant rows only (config/lap_grids.yaml `income_roles`).
       - {id: monthly_income_inr, kind: amount, show_when: {profile: [salaried, sep, senp, non_individual]}}
-      - {id: monthly_obligations_inr, kind: amount, show_when: {profile: [salaried, sep, senp, non_individual]}}
+      - {id: monthly_obligations_inr, kind: amount, zero_allowed: true, show_when: {profile: [salaried, sep, senp, non_individual]}}
       - {id: relationship, kind: select, options: relationships, show_when: {row: [others]}}
   - id: properties
     repeating: true
     min_rows: 1
     max_rows: 3
     required_any: [city, pin]
+    required_any_rows: all
     fields:
       - {id: city, kind: text}
       - {id: pin, kind: pin}
-      - {id: property_type, kind: select, options: property_types}
+      - {id: property_type, kind: select, options: property_types, required: all}
       - {id: occupancy, kind: select, options: occupancies}
       - {id: declared_value_inr, kind: amount}
-      - {id: owners, kind: owners}
+      - {id: owners, kind: owners, required: all}
       # Owners of the property who are not applicants: names only. Each is asked to join the
       # application as a co-applicant (checklist item lap_owner_to_join).
       - {id: other_owners, kind: names}

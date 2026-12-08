@@ -1342,7 +1342,7 @@ def evaluate(root: Path, case: CaseDetail, facts: CaseFacts) -> list[Finding]:
 
 
 def _lap_evaluator(variable: str) -> Callable[[Context, CrossCheckRule], list[Finding]] | None:
-    """A loan against property check (engine/lap/crosschecks.py), read when a rule names one."""
+    """A loan against property check (engine/lap/crosschecks/), read when a rule names one."""
     from .lap import crosschecks as lap_crosschecks
 
     return lap_crosschecks.EVALUATORS.get(variable)

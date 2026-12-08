@@ -33,9 +33,6 @@ export const USERS = {
 } as const;
 export type Role = keyof typeof USERS;
 
-/** The document a case is created with when a spec names none (a case needs at least one). */
-export const START_FILE = "kestrel pan.pdf";
-
 /** A sourcing message that proposes the three fields a case needs at minimum. */
 export const SOURCING_MESSAGE = [
   "From: RM desk, Mumbai hub",
@@ -85,19 +82,17 @@ export async function createCaseViaUi(
     message?: string;
     borrower?: string;
     channel?: string;
-    product?: string;
-    /** Fixture documents to create the case with (at least one is required). */
+    /** Fixture documents attached on the start screen, uploaded once the case exists (optional). */
     files?: string[];
   } = {},
 ): Promise<string> {
+  // The screen opens on business banking; a loan against property has its own form.
   await page.goto("/appraisals/new");
-  await page.getByTestId(`product-${opts.product ?? "bbg"}`).click();
   await page.getByTestId(`channel-${opts.channel ?? "email"}`).click();
   await page.getByTestId("message-input").fill(opts.message ?? SOURCING_MESSAGE);
-  // A case is created with its documents (at least one).
-  await page
-    .getByTestId("upload-input")
-    .setInputFiles((opts.files ?? [START_FILE]).map(fixtureFile));
+  if (opts.files?.length) {
+    await page.getByTestId("upload-input").setInputFiles(opts.files.map(fixtureFile));
+  }
   await page.getByRole("button", { name: "Read the message" }).click();
   await expect(page.getByTestId("proposed-case")).toBeVisible();
 
@@ -124,8 +119,11 @@ export async function createCaseViaUi(
 
   await create.click();
 
-  // The case is created with its files and opens on its Overview.
-  await expect(page).toHaveURL(/\/appraisals\/[A-Z]{2,4}-\d{4}-\d{6}$/, { timeout: 30_000 });
+  // With no attachment the screen goes straight to Files, so the next step
+  // (uploading) is in front of the RM; with one, it goes to the Overview.
+  await expect(page).toHaveURL(/\/appraisals\/BBG-\d{4}-\d{6}(\/documents)?$/, {
+    timeout: 30_000,
+  });
   return caseIdFromUrl(page);
 }
 
@@ -221,6 +219,8 @@ export async function deleteCaseViaUi(page: Page, caseId: string): Promise<void>
   // Wait for the case screen before looking for the control: counting straight
   // after a goto finds nothing and would skip the deletion in silence.
   await expect(page.getByTestId("case-header")).toContainText(caseId);
+  // Deleting is in the case header's More menu (components/cases/DeleteCaseButton.tsx CaseMoreMenu).
+  await page.getByTestId("case-more").click();
   const open = page.getByTestId("delete-case");
   await expect(open).toBeVisible();
   await open.click();

@@ -144,7 +144,11 @@ def _people(raw: dict | None, fields: list[dict], repeat: dict | None, where: st
 
 def product_schema(product: ProductConfig) -> dict:
     """One product's form, as `GET /api/meta` serves it: start rules and sections, each field with its
-    options resolved. Raises ConfigError when config/intake.yaml is not well formed."""
+    options resolved. Raises ConfigError when config/intake.yaml is not well formed, or when the product is
+    created from its own form (config/app.yaml `form`) and so has none here."""
+    if product.form is not None:
+        raise ConfigError(f"product {product.id!r} is created from its own form ({product.form}), "
+                          "not config/intake.yaml")
     cfg = load_intake_config()
     raw = cfg[product.id]
     lists = cfg.get("option_lists") or {}
@@ -178,8 +182,9 @@ def product_schema(product: ProductConfig) -> dict:
 
 
 def schema() -> dict[str, dict]:
-    """The form of every product, by product id."""
-    return {p.id: product_schema(p) for p in product_configs()}
+    """The form of every product created from config/intake.yaml, by product id. A product created from its
+    own form (config/app.yaml `form`) has none here."""
+    return {p.id: product_schema(p) for p in product_configs() if p.form is None}
 
 
 def checklist_terms() -> dict[str, dict[str, set[str]]]:
@@ -187,9 +192,14 @@ def checklist_terms() -> dict[str, dict[str, set[str]]]:
     `cross_check`), by product id: its customer and case types (config/app.yaml), the single values its
     form declares (`declared`: the fields of sections that do not repeat, and the start screen's
     identifiers), its repeating sections (`rows`) and their `parties` fields (`named_in`, as
-    `<section>.<field>`)."""
+    `<section>.<field>`). A product created from its own form has no form here, so it declares nothing
+    an item could name; its own checklist (config/checklist_taxonomy.yaml `lap`) is checked apart."""
     out: dict[str, dict[str, set[str]]] = {}
     for product in product_configs():
+        if product.form is not None:
+            out[product.id] = {"customer_types": set(product.customer_types), "case_types": set(product.case_types),
+                               "declared": set(), "rows": set(), "named_in": set()}
+            continue
         form = product_schema(product)
         single = [s for s in form["sections"] if s["repeat"] is None]
         repeating = [s for s in form["sections"] if s["repeat"] is not None]
@@ -230,7 +240,10 @@ def _cell_source(cell: object) -> str | None:
 
 def people_sections(product: ProductConfig) -> list[dict]:
     """The sections whose rows are the case's parties, in the form's order: {id, default_role,
-    primary_role, roles} (config/intake.yaml `people`)."""
+    primary_role, roles} (config/intake.yaml `people`). None for a product created from its own form: its
+    people are that form's (engine/lap)."""
+    if product.form is not None:
+        return []
     out = []
     for s in product_schema(product)["sections"]:
         if s.get("people"):

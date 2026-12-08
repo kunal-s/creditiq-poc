@@ -69,7 +69,11 @@ function Layout({ c }: { c: CaseDetail }) {
         </div>
       </div>
 
-      {notUsed ? <TabNotUsed caseId={c.id} step={notUsed.key} /> : waiting ? null : <Outlet />}
+      {notUsed ? (
+        <TabNotUsed caseId={c.id} step={notUsed.key} lapOnly={c.product !== LAP_PRODUCT} />
+      ) : waiting ? null : (
+        <Outlet />
+      )}
       <NextStepBar c={c} progress={progress.data} active={activeTab} />
       <CaseAssistant caseId={c.id} borrower={c.borrower} page={activeTab?.key} />
     </div>

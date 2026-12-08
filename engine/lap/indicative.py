@@ -2,7 +2,7 @@
 
 Reads what the form stored (the loan, each applicant's declared monthly income and instalments, each
 property's declared value) and runs the calculator of L-23 (engine/lap/eligibility.py) under the policy of
-config/lap_policy.yaml. Computed on each request, never stored, never part of the CAM.
+config/lap_grids.yaml. Computed on each request, never stored, never part of the CAM.
 """
 
 from __future__ import annotations

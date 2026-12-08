@@ -43,6 +43,7 @@ import { Route as AppraisalsCaseIdOutputsRouteImport } from './routes/appraisals
 import { Route as AppraisalsCaseIdPolicyRouteImport } from './routes/appraisals.$caseId.policy'
 import { Route as AppraisalsCaseIdRatingRouteImport } from './routes/appraisals.$caseId.rating'
 import { Route as AppraisalsCaseIdSubmissionRouteImport } from './routes/appraisals.$caseId.submission'
+import { Route as AppraisalsCaseIdVerificationsRouteImport } from './routes/appraisals.$caseId.verifications'
 import { Route as AppraisalsNewLapRouteImport } from './routes/appraisals.new_.lap'
 import { Route as AppraisalsCaseIdFilesFileIdIntegrityRouteImport } from './routes/appraisals.$caseId.files.$fileId.integrity'
 
@@ -223,6 +224,12 @@ const AppraisalsCaseIdSubmissionRoute =
     path: '/submission',
     getParentRoute: () => AppraisalsCaseIdRoute,
   } as any)
+const AppraisalsCaseIdVerificationsRoute =
+  AppraisalsCaseIdVerificationsRouteImport.update({
+    id: '/verifications',
+    path: '/verifications',
+    getParentRoute: () => AppraisalsCaseIdRoute,
+  } as any)
 const AppraisalsNewLapRoute = AppraisalsNewLapRouteImport.update({
   id: '/appraisals/new_/lap',
   path: '/appraisals/new/lap',
@@ -269,6 +276,7 @@ export interface FileRoutesByFullPath {
   '/appraisals/$caseId/policy': typeof AppraisalsCaseIdPolicyRoute
   '/appraisals/$caseId/rating': typeof AppraisalsCaseIdRatingRoute
   '/appraisals/$caseId/submission': typeof AppraisalsCaseIdSubmissionRoute
+  '/appraisals/$caseId/verifications': typeof AppraisalsCaseIdVerificationsRoute
   '/appraisals/new/lap': typeof AppraisalsNewLapRoute
   '/appraisals/$caseId/': typeof AppraisalsCaseIdIndexRoute
   '/appraisals/$caseId/files/$fileId/integrity': typeof AppraisalsCaseIdFilesFileIdIntegrityRoute
@@ -305,6 +313,7 @@ export interface FileRoutesByTo {
   '/appraisals/$caseId/policy': typeof AppraisalsCaseIdPolicyRoute
   '/appraisals/$caseId/rating': typeof AppraisalsCaseIdRatingRoute
   '/appraisals/$caseId/submission': typeof AppraisalsCaseIdSubmissionRoute
+  '/appraisals/$caseId/verifications': typeof AppraisalsCaseIdVerificationsRoute
   '/appraisals/new/lap': typeof AppraisalsNewLapRoute
   '/appraisals/$caseId': typeof AppraisalsCaseIdIndexRoute
   '/appraisals/$caseId/files/$fileId/integrity': typeof AppraisalsCaseIdFilesFileIdIntegrityRoute
@@ -344,6 +353,7 @@ export interface FileRoutesById {
   '/appraisals/$caseId/policy': typeof AppraisalsCaseIdPolicyRoute
   '/appraisals/$caseId/rating': typeof AppraisalsCaseIdRatingRoute
   '/appraisals/$caseId/submission': typeof AppraisalsCaseIdSubmissionRoute
+  '/appraisals/$caseId/verifications': typeof AppraisalsCaseIdVerificationsRoute
   '/appraisals/new_/lap': typeof AppraisalsNewLapRoute
   '/appraisals/$caseId/': typeof AppraisalsCaseIdIndexRoute
   '/appraisals/$caseId/files/$fileId/integrity': typeof AppraisalsCaseIdFilesFileIdIntegrityRoute
@@ -384,6 +394,7 @@ export interface FileRouteTypes {
     | '/appraisals/$caseId/policy'
     | '/appraisals/$caseId/rating'
     | '/appraisals/$caseId/submission'
+    | '/appraisals/$caseId/verifications'
     | '/appraisals/new/lap'
     | '/appraisals/$caseId/'
     | '/appraisals/$caseId/files/$fileId/integrity'
@@ -420,6 +431,7 @@ export interface FileRouteTypes {
     | '/appraisals/$caseId/policy'
     | '/appraisals/$caseId/rating'
     | '/appraisals/$caseId/submission'
+    | '/appraisals/$caseId/verifications'
     | '/appraisals/new/lap'
     | '/appraisals/$caseId'
     | '/appraisals/$caseId/files/$fileId/integrity'
@@ -458,6 +470,7 @@ export interface FileRouteTypes {
     | '/appraisals/$caseId/policy'
     | '/appraisals/$caseId/rating'
     | '/appraisals/$caseId/submission'
+    | '/appraisals/$caseId/verifications'
     | '/appraisals/new_/lap'
     | '/appraisals/$caseId/'
     | '/appraisals/$caseId/files/$fileId/integrity'
@@ -721,6 +734,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppraisalsCaseIdSubmissionRouteImport
       parentRoute: typeof AppraisalsCaseIdRoute
     }
+    '/appraisals/$caseId/verifications': {
+      id: '/appraisals/$caseId/verifications'
+      path: '/verifications'
+      fullPath: '/appraisals/$caseId/verifications'
+      preLoaderRoute: typeof AppraisalsCaseIdVerificationsRouteImport
+      parentRoute: typeof AppraisalsCaseIdRoute
+    }
     '/appraisals/new_/lap': {
       id: '/appraisals/new_/lap'
       path: '/appraisals/new/lap'
@@ -774,6 +794,7 @@ interface AppraisalsCaseIdRouteChildren {
   AppraisalsCaseIdPolicyRoute: typeof AppraisalsCaseIdPolicyRoute
   AppraisalsCaseIdRatingRoute: typeof AppraisalsCaseIdRatingRoute
   AppraisalsCaseIdSubmissionRoute: typeof AppraisalsCaseIdSubmissionRoute
+  AppraisalsCaseIdVerificationsRoute: typeof AppraisalsCaseIdVerificationsRoute
   AppraisalsCaseIdIndexRoute: typeof AppraisalsCaseIdIndexRoute
   AppraisalsCaseIdFilesFileIdIntegrityRoute: typeof AppraisalsCaseIdFilesFileIdIntegrityRoute
 }
@@ -791,6 +812,7 @@ const AppraisalsCaseIdRouteChildren: AppraisalsCaseIdRouteChildren = {
   AppraisalsCaseIdPolicyRoute: AppraisalsCaseIdPolicyRoute,
   AppraisalsCaseIdRatingRoute: AppraisalsCaseIdRatingRoute,
   AppraisalsCaseIdSubmissionRoute: AppraisalsCaseIdSubmissionRoute,
+  AppraisalsCaseIdVerificationsRoute: AppraisalsCaseIdVerificationsRoute,
   AppraisalsCaseIdIndexRoute: AppraisalsCaseIdIndexRoute,
   AppraisalsCaseIdFilesFileIdIntegrityRoute:
     AppraisalsCaseIdFilesFileIdIntegrityRoute,

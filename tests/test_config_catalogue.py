@@ -34,8 +34,22 @@ LAP = {
     "salary_certificate", "form_16", "tds_certificate", "sales_purchase_register", "gst_registration",
     "business_registration", "professional_registration", "llp_agreement", "directors_shareholders_list",
     "authority_letter", "consumer_bureau_report", "loan_agreement", "loan_statement", "repayment_schedule",
-    "loan_closure", "property_title", "property_completion", "rent_agreement", "agricultural_income_proof",
-    "commission_certificate", "supporting_declaration",
+    "property_title", "property_completion", "rent_agreement", "agricultural_income_proof",
+    "commission_certificate", "supporting_declaration", "aadhaar_masked", "property_tax_receipt", "valuation_report",
+    "approved_plan", "society_noc", "lender_document_list",
+    # The verification documents (L-15, L-22).
+    "fi_report", "title_search_report", "encumbrance_certificate", "cersai_search_report", "rcu_report",
+    "land_record", "foreclosure_letter",
+}
+# The LAP document shortlist's types, switched on for the classifier for loan against property cases only
+# (document_types.json `products: [lap]`); the rest of LAP is still assigned by a person.
+LAP_READ = {
+    "application_form", "pan_card", "aadhaar_masked", "salary_slip", "form_16", "consumer_bureau_report",
+    "loan_statement", "property_title", "property_tax_receipt", "valuation_report",
+    "signature_proof", "salary_certificate", "gst_registration", "professional_registration", "property_completion",
+    "repayment_schedule", "approved_plan", "society_noc", "lender_document_list",
+    "fi_report", "title_search_report", "encumbrance_certificate", "cersai_search_report", "rcu_report",
+    "form_60", "directors_shareholders_list", "rent_agreement", "land_record", "foreclosure_letter",
 }
 TYPES = NINE | FACILITIES | SALES | ADDED | LAP
 
@@ -68,9 +82,12 @@ def test_one_version_carries_the_engine_and_the_service_configuration(published_
     ing = {n: reader.load_ingestion_section(published_data_root, n) for n in writer.INGESTION_SECTIONS}
     assert {d["document_type"] for d in ing["document_types"]["documents"]} == TYPES
     # A type switched off for the classifier has no keywords: a person assigns it.
-    assert set(ing["keywords"]["types"]) == TYPES - LAP and "reason_codes" in ing["quality"]
+    assert set(ing["keywords"]["types"]) == TYPES - (LAP - LAP_READ) and "reason_codes" in ing["quality"]
     switched_off = {d["document_type"] for d in ing["document_types"]["documents"] if not d["enabled"]}
-    assert switched_off == LAP
+    assert switched_off == LAP - LAP_READ
+    # Every LAP type is the loan against property product's alone; business banking's types name no product.
+    scoped = {d["document_type"]: d.get("products") for d in ing["document_types"]["documents"]}
+    assert {t for t, p in scoped.items() if p == ["lap"]} == LAP and all(scoped[t] is None for t in TYPES - LAP)
     version = reader.published_version(published_data_root)
     assert {f"ingestion.{n}" for n in writer.INGESTION_SECTIONS} <= set(version["section_hashes"])
 
@@ -237,9 +254,15 @@ def test_security_cover_waits_for_a_document_that_values_the_collateral(publishe
     families = {n.family for n in reader.load_policy(published_data_root).norms}
     collateral = {t.id for t in reader.load_document_types(published_data_root).types if t.group == "collateral"}
     assert "security_cover" not in families
-    # A loan against property's ownership and completion papers say nothing of the property's value. When a
-    # collateral document type that does (a valuation report) arrives, security-cover norms are owed (F-20.1).
-    assert collateral == {"property_title", "property_completion"}
+    # A loan against property's ownership, completion and tax papers say nothing of the property's value; its valuation
+    # report does, but it is the loan against property product's alone (document_types.json `products: [lap]`), so a
+    # business banking case is never given it. When a collateral document type that values the collateral arrives for
+    # business banking, security-cover norms are owed (F-20.1).
+    assert collateral == {"property_title", "property_completion", "property_tax_receipt", "valuation_report",
+                          "approved_plan", "society_noc", "title_search_report", "encumbrance_certificate",
+                          "cersai_search_report"}
+    ing = reader.load_ingestion_section(published_data_root, "document_types")
+    assert all(d.get("products") == ["lap"] for d in ing["documents"] if d["document_type"] in collateral)
 
 
 def test_approval_matrix_is_published_and_provisional(published_data_root: Path):

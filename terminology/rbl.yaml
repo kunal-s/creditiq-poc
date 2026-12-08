@@ -152,6 +152,8 @@ caseTab:
   rating: Rating and recommendation
   submission: Submission
   comparison: Comparison
+  # Loan against property only (config/app.yaml `products` `tabs`).
+  verifications: Verifications
 
 # The two processing flows of a case; each groups sub-tabs (caseTab.*).
 caseFlow:
@@ -522,7 +524,7 @@ crossVerification:
     identity:
       title: Identity consistency
       purpose: Whether PAN, GSTIN, CIN, name and directors agree across every document.
-      purposeLap: Whether each applicant's PAN, name and Aadhaar agree across their documents and the application.
+      purposeLap: Whether each applicant's PAN, name, date of birth, Aadhaar and residence agree across their documents and the application, and the field investigation bears them out.
     turnover:
       title: Turnover
       purpose: Whether audited, GST, banked and declared turnover agree within tolerance.
@@ -533,7 +535,7 @@ crossVerification:
     obligations:
       title: Existing obligations
       purpose: Whether declared facilities agree with sanction letters, the bureau and the bank.
-      purposeLap: Whether each applicant's declared instalments agree with the credit bureau.
+      purposeLap: Whether each applicant's declared instalments agree with the credit bureau and the bank statements, and the loan to be taken over agrees across its sources.
     authority:
       title: Borrowing authority
       purpose: Whether the board resolution covers the borrowing, from this bank, by its directors.
@@ -546,10 +548,10 @@ crossVerification:
     # A loan against property case's own areas, and its wording of the shared ones (purposeLap).
     income:
       title: Income
-      purpose: Whether each applicant's declared income is supported by their returns and salary credits.
+      purpose: Whether each applicant's declared income is supported by their returns, salary slips, Form 16, rent agreements, GST returns and bank credits.
     property:
       title: Property
-      purpose: Whether the owners and the address of each property agree across its documents and the application.
+      purpose: Whether the owners of each property are on the application, its owners and address agree across its documents, every charge on it is explained, its valuations agree, and it is not on another appraisal.
   overview:
     label: The areas checked
   status:
@@ -781,6 +783,28 @@ policy:
   # The computation panel under a norm (F-20.2): the expression, the same expression with the
   # figures that were read, where each figure came from, and the test against the norm.
   working:
+    # A loan against property norm's working (L-25): the formula, the case's own sum, the value it is held to, then
+    # the steps, each figure with the document, page and printed line it was read from.
+    steps:
+      title: How it is worked out
+      formula: Formula
+      sum: With this appraisal's figures
+      heldTo: Held to
+      list: Step by step
+      figure: Figure
+      value: Value
+      from: Where it came from
+      page: "page {page}"
+      openPage: "Open page {page} of {document}"
+      printed: Printed line
+      part: "{who}: {actual}"
+      origin:
+        document: Read from a document
+        form: Application form
+        declared: Declared on the application form
+        case: The appraisal
+        checklist: Document checklist
+        configuration: Configuration
     expression: The expression
     substituted: With the figures read
     figures: Where each figure came from
@@ -833,6 +857,7 @@ policy:
       zero_denominator: "{inputs} is zero"
       denominator_not_positive: "{inputs} is zero or negative"
       awaiting_review: "Waiting for review of {inputs}"
+      list_not_supplied: "List not supplied: {inputs}"
   # The approving authority's card on the overview.
   authorityCard:
     purpose: Who must approve the case under the approval matrix.
@@ -856,7 +881,10 @@ policy:
     zero_denominator: "Cannot evaluate: {inputs} is zero."
     denominator_not_positive: "{inputs} is zero or negative: the ratio has no meaningful value."
     awaiting_review: "Cannot evaluate until {inputs} is reviewed."
+    list_not_supplied: "Cannot evaluate: the list of {inputs} has not been supplied."
   basis:
+    declared: declared on the application form
+    form: from the application form
     case: From the case header
     checklist: Open blocking checklist items
     statements_coverage: No instalment debits in the bank statements on file
@@ -867,11 +895,19 @@ policy:
     ratios: No financial-ratio norm can be evaluated yet.
     documentation: No documentation norm can be evaluated yet.
     security_cover: No security-cover norm can be evaluated yet.
+    applicant: No applicant norm can be evaluated yet.
+    bureau: No credit bureau norm can be evaluated yet.
+    property: No property norm can be evaluated yet.
+    legal: No legal norm can be evaluated yet.
   familyPending:
     eligibility: No eligibility norm is configured.
     ratios: No financial-ratio norm is configured.
     documentation: No documentation norm is configured.
     security_cover: "No security-cover norm can be evaluated: no valuation report is among the document types in scope."
+    applicant: No applicant norm is configured.
+    bureau: No credit bureau norm is configured.
+    property: No property norm is configured.
+    legal: No legal norm is configured.
   outcome:
     pass: Passed
     deviation: Deviation
@@ -882,11 +918,33 @@ policy:
     ratios: Financial ratios
     security_cover: Security cover
     documentation: Documentation
+    applicant: Applicant
+    bureau: Credit bureau
+    property: Property
+    legal: Legal
   familyPurpose:
     eligibility: Whether the borrower qualifies for the loan at all.
     ratios: Liquidity, leverage, debt service and the working-capital cycle.
     documentation: The documents the policy requires on file.
     security_cover: Collateral cover against the amount requested.
+    applicant: Age and employment or business standing of each applicant.
+    bureau: Each applicant's credit score, repayment record and recent enquiries.
+    property: Loan to value, residual life, type and location, and the valuation reports.
+    legal: The advocate's opinion on the title.
+  # Loan against property: the norms by property or applicant, and the page's headline.
+  parts:
+    title: Result for each applicant or property
+    who: Applicant or property
+    required: Required
+    actual: Actual
+    result: Result
+  lap:
+    headline:
+      loan: Loan asked
+      ltv: Loan to value
+      foir: FOIR
+      against: "against {cap}"
+      notEvaluated: not evaluated
 
 # Who must approve the case under the approval and delegation matrix (FRD F-21).
 approvingAuthority:
@@ -1770,6 +1828,81 @@ lap:
       income: Declare a monthly income for the applicants to work this out.
       property_value: Declare the value of each property to work this out.
     error: The indicative eligibility could not be read.
+  # The Financials and Policy step of a loan against property case: its financials section (engine/lap/income.py;
+  # LapFinancialsSection.tsx) above the norms. Income: each applicant's income by program (L-20).
+  financials:
+    title: Financials
+    purpose: Each applicant's income under every program their documents support, the program applied and the other income added. Every figure carries the document and page it was read from.
+  income:
+    title: Income
+    purpose: One card per applicant whose income counts. The program with the highest documented income is proposed until a program is chosen.
+    empty:
+      title: No applicant's income counts
+      description: The income of applicants and co-applicants counts once their profile is set on the application.
+    # The programs and other-income lines (config/lap_income_programs.yaml `label`).
+    program:
+      salaried: Normal income, salaried
+      self_employed: Normal income, self-employed
+      banking: Banking surrogate
+      rental: Rental income
+      agricultural: Agricultural income
+      commission: Commission income
+    notConsidered: Income not considered
+    status:
+      applied: Applied
+      proposed: Proposed
+      incomplete: Not complete
+      awaiting: Awaiting review
+      included: Included
+      excluded: Left out
+      provisional: Provisional
+    capacity: "Instalment capacity {amount} a month"
+    notWorked: Not worked out
+    missingLead: "Not on file: {items}"
+    awaitingLead: "Awaiting review: {items}"
+    working:
+      open: How it is worked out
+      figures: Figures
+      factors: Factors
+      steps: Working
+      notes: Notes
+      fromPage: "{document}, page {page}"
+      viewEvidence: "Open the page of {label}"
+    applicant:
+      heading: "{name} · {role}"
+      monthly: Eligible monthly income
+      noProgram: No program can be worked out yet. What each program needs is named below.
+    choice:
+      proposedNote: Proposed as the program with the highest documented income. No one has chosen yet.
+      chosenNote: "Chosen by {by} on {at}: {reason}"
+      lineProposedIn: Proposed included, as it is worked out. No one has chosen yet.
+      lineProposedOut: Left out until it can be worked out.
+      choose: Choose the program
+      change: Include or leave out
+      notAllowed: Only a credit analyst or a credit manager can choose.
+      dialogTitle: "Program applied for {name}"
+      dialogDescription: One program is applied to each applicant. Programs that cannot be worked out yet cannot be applied. The reason is kept with the choice.
+      lineTitle: "{line} for {name}"
+      lineDescription: Other income is added to the program applied. The reason is kept with the choice.
+      include: Include it
+      exclude: Leave it out
+      reason: Reason
+      reasonShort: "Give a reason of at least {n} characters."
+      same: Nothing has changed.
+      option: "{program} · {amount}"
+      pick: Choose an option first.
+      failed: The choice could not be saved. Try again.
+      save: Save the choice
+      cancel: Cancel
+      saving: Saving…
+    otherIncome:
+      title: Other income
+      declared: Declared on the application
+    combined:
+      title: Combined eligible monthly income
+      incomplete: Not complete until every applicant's income is worked out.
+      capacity: "Instalment capacity from banking: {amount} a month"
+      notCounted: "Not counted: {name} ({reason})"
   # Marking a file as a loan against property document type by hand (TC-L14).
   assign:
     group: Loan against property documents
@@ -1829,7 +1962,232 @@ lap:
   tabNotUsed:
     title: This step is not used for this product
     body: "{step} is not part of a loan against property appraisal. The Overview shows where it stands."
+    # A loan against property step opened on an appraisal of another product.
+    bodyLapOnly: "{step} is used only for a loan against property appraisal. The Overview shows where this one stands."
     open: Open the Overview
+  # The Verifications step (L-15): the legal and technical verification of each property and risk
+  # containment (RCU) for the appraisal, each tracked until its report is reviewed. The kinds, statuses
+  # and outcomes are named here by config/lap_verifications.yaml.
+  verifications:
+    title: Verifications
+    purpose: "Legal and technical verification of each property, field visits (FI) to each applicant and, where self-occupied, the property, and risk containment (RCU) for the appraisal: where each stands, who carries it out and what the report found."
+    kind:
+      legal: Legal
+      technical: Technical (valuation)
+      fi_residence: Residence verification (FI)
+      fi_property: Residence verification (FI) of the property
+      fi_office: Office or business verification (FI)
+      rcu: Risk containment (RCU)
+    # Each of several verifications of one kind for a property.
+    slot:
+      valuer: "Valuer {n}"
+    # A kind with several tasks for a property, and which one: "Technical (valuation) · Valuer 2".
+    slotted: "{kind} · {slot}"
+    status:
+      proposed: Proposed
+      initiated: Initiated
+      report_received: Report received
+      read: Read
+      reviewed: Reviewed
+    outcome:
+      positive: Positive
+      negative: Negative
+      refer: Refer
+      clear: Clear
+      clear_with_conditions: Clear with conditions
+      not_clear: Not clear
+    # The panel of the checks made once for the appraisal.
+    caseScope: Appraisal
+    caseScopeHelp: Made once for the whole appraisal.
+    propertyHelp: Made for this property.
+    applicantHelp: Made for this applicant.
+    removedHelp: This property is no longer on the appraisal. Its verifications are kept, no longer needed.
+    # The summary above the panels.
+    summary:
+      title: Where they stand
+      total: "{n} verifications"
+      totalOne: 1 verification
+      outcomes: Outcomes
+      noOutcome: No outcome recorded yet.
+    col:
+      check: Verification
+      status: Status
+      vendor: Vendor
+      initiated: Initiated
+      received: Report received
+      outcome: Outcome
+      remarks: Remarks
+      document: Report
+      changed: Last updated
+      action: Update
+    # What a task's report says (L-15.5): its fields as read, with where on the report each came from.
+    report:
+      title: What the report says
+      none: No report is linked to this check yet.
+      notRead: Not read
+      awaiting: Awaiting review
+      awaitingHelp: Read from the report but not yet confirmed by a person.
+      page: "page {n}"
+      open: Open the report
+      related: Also on the appraisal
+      relatedNone: Not on the appraisal yet
+      show: Show what the report says
+      hide: Hide what the report says
+      noRows: No rows read
+      linkedBySystem: Linked automatically, the only report that answers this check
+      linkedByPerson: "Linked by {name}"
+      readOutcome: "Read from the report:"
+      readNone: The report's words were not read as an outcome.
+      needsReview: Needs review
+      reviewHelp: A review item is open until the report is reviewed.
+    # What the engine did by itself, as the decision record names it.
+    auto:
+      received: Report received and linked
+      read: Report read
+    field:
+      address_verified: Address visited
+      advocate: Advocate
+      age_years: Age of the building (years)
+      agency: Agency
+      applicant_name: Applicant
+      approvals_seen: Approvals seen
+      built_up_area: Built-up area
+      carpet_area: Carpet area
+      certificate_number: Certificate number
+      charges_found: Security interests found
+      conditions: Conditions
+      deviations: Deviations and remarks
+      distress_value: Distress value
+      documents_scrutinised: Documents scrutinised
+      documents_to_deposit: Documents to be deposited
+      encumbrances_found: Encumbrances found
+      enrolment_number: Enrolment number
+      fi_type: Kind of visit
+      inspection_date: Inspection date
+      issue_date: Date of issue
+      issuing_office: Issuing office
+      land_area: Land area
+      land_rate: Land rate
+      market_value: Market value
+      mortgage_mode: Mode of mortgage
+      mutation_status: Mutation or revenue record
+      nature_of_title: Nature of title
+      occupation: Occupation or business found
+      opinion: Opinion on the title
+      outcome: Outcome
+      owners: Owners as per the title chain
+      period_from: Period searched from
+      period_searched: Period searched
+      period_to: Period searched to
+      person_met: Person met
+      property_address: Property address
+      property_description: Property searched
+      property_type: Property type
+      remarks: Remarks
+      report_date: Report date
+      residual_life_years: Residual life (years)
+      search_date: Date of search
+      searched_for: Searched for
+      sro_offices: Sub-registrar offices searched
+      subject: Subject
+      valuer: Valuer
+      valuer_registration: Valuer's registration number
+      years_at_address: Years at the address
+    table:
+      chain_of_title: Chain of title
+      charges: Security interests
+      encumbrances: Encumbrances
+    column:
+      amount: Amount
+      date: Date
+      document: Document
+      executant: Executant
+      from: From
+      holder: Claimant
+      instrument: Instrument
+      lender: Secured creditor
+      nature: Nature
+      registration: Registration
+      remarks: Remarks
+      status: Status
+      to: To
+      type: Type
+    related:
+      encumbrance_certificate: Encumbrance certificate
+      cersai_search_report: CERSAI search
+    # The documents risk containment (RCU) is asked to look at (L-15.2).
+    rcu:
+      title: Documents for risk containment
+      help: Chosen by rule from the appraisal's documents, then those a risk reason adds. Fixed when risk containment is initiated.
+      provisional: The rules are provisional until the bank gives its own.
+      none: No documents on the appraisal yet.
+      count: "{n} documents"
+      countOne: 1 document
+      addedSince: Added since initiation
+      frozenOn: "Fixed on {when}"
+      notFrozen: Not fixed yet; the list follows the appraisal until risk containment is initiated.
+      reasons: Why
+      rule:
+        income: Income documents above the loan amount threshold
+        kyc: Share of identity and address documents
+        property: Property papers
+        bank: Share of bank statements
+      risk:
+        integrity: The file's integrity check asks for a review
+        label_mismatch: The document is not what its label said
+        failed_finding: On the differing side of a failed cross-check
+      page: "page {n}"
+      pages: "pages {from} to {to}"
+    # The verification line on the Overview.
+    overview:
+      title: Verifications
+      line: "{done} of {total} reviewed"
+      flagged: "{n} need review"
+      flaggedOne: 1 needs review
+      open: Open verifications
+      none: Not started
+    notNeeded: No longer needed
+    notNeededReason:
+      property_removed: The property is no longer on the appraisal.
+      not_proposed: No longer proposed for this appraisal.
+    changedBy: "{when} · {name}"
+    notChanged: Not updated yet
+    documentPages: "{file} · pages {from} to {to}"
+    documentPage: "{file} · page {n}"
+    # A report on the appraisal that answers a check no report is linked to yet.
+    reportOnFile: "Report received: {file}"
+    update: Update
+    updateLabel: "Update {check}"
+    noPermission: Updating a verification needs the permission to create appraisals.
+    empty:
+      title: No verifications yet
+      description: Verifications are proposed for each property on the appraisal and once for the appraisal.
+    # The box that updates one verification.
+    dialog:
+      title: "Update {check}"
+      help: Only what you change is saved, with the reason, in the appraisal's record.
+      status: Status
+      vendor: Vendor
+      initiated: Date initiated
+      received: Date report received
+      outcome: Outcome
+      noOutcome: Not recorded
+      outcomeLocked: An outcome is recorded once the report is received.
+      readNote: "Read from the report: {outcome}. Save to record it, or choose another."
+      remarks: Remarks
+      document: Report on the appraisal
+      noDocument: None linked
+      onFile: Reports received for this check
+      otherDocuments: Other documents on the appraisal
+      linkReport: "Link {file}"
+      reason: Reason for the update (required)
+      reasonShort: "Give a reason of at least {n} characters."
+      nothingChanged: Change a value to save the update.
+      save: Save update
+      saving: Saving…
+      cancel: Cancel
+      saved: Verification updated
+      failed: The update could not be saved. Try again.
 
 # The product-first New appraisal (plan 2026-11-27): the product, the start boxes, the form of the
 # chosen product (config/intake.yaml) and the review before Create.
@@ -2653,6 +3011,11 @@ audit:
     finding_query_added: Put a request on the query list
     config_published: Published a configuration version
     output_downloaded: Downloaded the draft CAM or the PD note
+    lap_verification_changed: Updated a verification
+    lap_verifications_proposed: Verifications proposed for the appraisal
+    lap_verification_received: A report was received and linked to a verification
+    lap_verification_read: A report was read for its outcome
+    lap_rcu_pack_frozen: Fixed the documents for risk containment
 
 admin:
   templates:
@@ -3274,7 +3637,7 @@ assessment:
     requiredFieldsClear: Every required field was found
     stops: "Needed for {stops}"
   gateIntro: The cross-checks, the policy checks and the outputs open once the case is created.
-  # A loan against property case: the same three conditions send the case to credit review.
+  # A loan against property case: the same four conditions send the case to credit review.
   lap:
     create: Send to credit review
     creating: Sending to credit review
@@ -3283,7 +3646,7 @@ assessment:
     gateTitle: Ready for credit review
     gateTitleBlocked: Not ready for credit review yet
     gateIntro: The case goes to credit review once its login requirements are met.
-    conditionsHelp: "The case can go to credit review once all three are met: the weighted score of the login requirements reaches the review gate, no blocking login requirement is open, and every file has been read."
+    conditionsHelp: "The case can go to credit review once all four are met: the weighted score of the login requirements reaches the review gate, no blocking login requirement is open, every file has been read, and the documents received show every required detail of each applicant and property."
     lockedTitle: Opens once the case is sent to credit review
     lockedBody: Finish the documents on the Document readiness step, then send the case to credit review.
     lockedAction: Go to Document readiness
@@ -3654,6 +4017,7 @@ reviewKind:
   finding: Finding
   transactions: Transaction classification
   integrity: File integrity
+  verification: Verification outcome
 
 reviewDecision:
   confirm: Confirm

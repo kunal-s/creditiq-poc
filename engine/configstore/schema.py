@@ -16,6 +16,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
 from ..units import DEFAULT_UNIT, DisplayUnit
+from .lap_grids_schema import LapGridsSection
+from .lap_income_schema import LapIncomeSection
+from .lap_policy_schema import LapNormsConfig, lap_problems
 
 # Provenance tag: where a value comes from. "provisional" marks an interim
 # value awaiting RBL's own artefact; "rbl_supplied" a value RBL supplied.
@@ -128,6 +131,8 @@ class PolicySection(BaseModel):
     available_ratios: list[PolicyRatio] = Field(default_factory=list)
     deviation_categories: list[DeviationCategory] = Field(default_factory=list)
     norms: list[PolicyNorm] = Field(default_factory=list)
+    lap: LapNormsConfig | None = None
+    """The loan against property norms (L-25); a version published before it existed reads as None."""
     pd_questions: dict[str, str] = Field(default_factory=dict)
     """Per norm family, what to ask the promoter about a deviation, and per reason, about a norm that
     could not be evaluated (F-24.1); may use {label}, {subject} (the label as it reads inside a
@@ -695,7 +700,7 @@ CrossCheckVariable = Literal[
     "facilities_reconcile",
     "emis_to_declared_lenders",
     "borrowings_serviced",
-    # Loan against property (engine/lap/crosschecks.py): each applicant's and each property's own checks.
+    # Loan against property (engine/lap/crosschecks/): each applicant's and each property's own checks.
     "lap_applicant_pan",
     "lap_applicant_name",
     "lap_applicant_aadhaar",
@@ -706,6 +711,20 @@ CrossCheckVariable = Literal[
     "lap_bureau_obligations",
     "lap_deed_owners",
     "lap_property_address",
+    "lap_applicant_dob",
+    "lap_residence_pin",
+    "lap_form16_vs_slips",
+    "lap_employer_name",
+    "lap_itr_turnover_vs_bank",
+    "lap_rent_vs_credits",
+    "lap_bureau_vs_bank_emis",
+    "lap_bt_outstanding",
+    "lap_property_owner_names",
+    "lap_gst_turnover",
+    "lap_valuation_variance",
+    "lap_property_on_other_case",
+    "lap_charges",
+    "lap_field_visit",
 ]
 
 # Where a rule's outcome is shown and reported (the Cross-verification tab, the CAM).
@@ -754,7 +773,7 @@ class CrossChecksSection(BaseModel):
 
     rules: list[CrossCheckRule]
     lap_rules: list[CrossCheckRule] = Field(default_factory=list)
-    """Loan against property's own checks (engine/lap/crosschecks.py), apart from business banking's `rules`
+    """Loan against property's own checks (engine/lap/crosschecks/), apart from business banking's `rules`
     so that list reads as it always did; rules_for('lap') returns them."""
     pd_incomplete: str = "{title}: {explanation}"
     """The personal-discussion question for a check left incomplete (F-24.1); may use {title},
@@ -854,7 +873,7 @@ class CamCopilotConfig(BaseModel):
         return self
 
 
-PdTopicArea = Literal["identity", "turnover", "accounts", "obligations", "policy"]
+PdTopicArea = Literal["identity", "income", "property", "turnover", "accounts", "obligations", "policy"]
 
 
 class PdNoteConfig(BaseModel):
@@ -865,8 +884,9 @@ class PdNoteConfig(BaseModel):
     title: str = "Personal discussion — question note"
     record_fields: list[str] = Field(default_factory=list)
     topics: dict[PdTopicArea, str] = Field(default_factory=lambda: {
-        "identity": "Identity and KYC", "turnover": "Turnover, tax and sales", "accounts": "Bank accounts",
-        "obligations": "Existing borrowings", "policy": "Policy norms"})
+        "identity": "Identity and KYC", "income": "Income", "property": "Property",
+        "turnover": "Turnover, tax and sales", "accounts": "Bank accounts", "obligations": "Existing borrowings",
+        "policy": "Policy norms"})
     """Each topic's title, by area. The note asks the topics in the order of PdTopicArea: a published
     version keeps no order of keys."""
     sign_off: list[str] = Field(default_factory=lambda: ["Discussion held by"])
@@ -1047,7 +1067,17 @@ class MatrixAuthority(BaseModel):
 class ProductGroup(BaseModel):
     key: str
     label: str
-    facilities: list[str] = Field(min_length=1)
+    facilities: list[str] = Field(default_factory=list)
+    """The facilities (config/app.yaml) this product takes; a product with a `case_product` takes none."""
+    case_product: str | None = None
+    """A product of its own (config/app.yaml `products`, e.g. lap) whose cases are matched by it and not by their
+    facilities (a loan against property case has none); None for a product matched by its facilities."""
+
+    @model_validator(mode="after")
+    def _one_way_in(self) -> "ProductGroup":
+        if bool(self.facilities) == bool(self.case_product):
+            raise ValueError(f"product {self.key}: give its facilities, or the case product it is for, not both")
+        return self
 
 
 class AmountBand(BaseModel):
@@ -1059,6 +1089,9 @@ class AmountBand(BaseModel):
 
 class DeviationRule(BaseModel):
     category: str
+    case_product: str | None = None
+    """The product whose cases this rule is for; None for the products matched by their facilities (business
+    banking). A product has a rule for each of its own deviation categories."""
     levels_above: int = Field(default=1, ge=0)
     at_least: str | None = None
     status: Status
@@ -1078,8 +1111,11 @@ class ApprovalMatrixSection(BaseModel):
     deviations: list[DeviationRule]
 
 
-def matrix_problems(matrix: ApprovalMatrixSection, categories: set[str], facilities: set[str] | None = None) -> list[str]:
-    """What is wrong with an approval matrix, one problem per line."""
+def matrix_problems(matrix: ApprovalMatrixSection, categories: set[str], facilities: set[str] | None = None,
+                    product_categories: dict[str, set[str]] | None = None) -> list[str]:
+    """What is wrong with an approval matrix, one problem per line. `categories`: the deviation categories of
+    the products matched by their facilities; `product_categories`: those of each product of its own, by its id
+    (config/app.yaml `products`): each has exactly one rule per category."""
     problems: list[str] = []
     where = "approval_matrix"
     keys = [a.key for a in matrix.authorities]
@@ -1112,16 +1148,29 @@ def matrix_problems(matrix: ApprovalMatrixSection, categories: set[str], facilit
         band_levels = [level_of.get(b.authority, 0) for b in bands]
         if band_levels != sorted(band_levels):
             problems.append(f"{where}.bands.{product}: the authority must not fall as the amount rises")
-    rule_categories = [r.category for r in matrix.deviations]
-    if len(rule_categories) != len(set(rule_categories)):
-        problems.append(f"{where}: duplicate deviation rule category")
+    own = product_categories or {}
+    own_products = {p.case_product for p in matrix.products if p.case_product}
+    if len(own_products) != len([p for p in matrix.products if p.case_product]):
+        problems.append(f"{where}: two products are for the same case product")
+    for case_product in sorted(own_products | {r.case_product for r in matrix.deviations if r.case_product}):
+        if case_product not in own_products:
+            problems.append(f"{where}: deviation rule for {case_product!r}, which has no product")
+        elif case_product not in own:
+            problems.append(f"{where}: product for {case_product!r}, which has no deviation categories")
+    for case_product, wanted in [(None, categories), *[(k, v) for k, v in own.items() if k in own_products]]:
+        rules = [r for r in matrix.deviations if r.case_product == case_product]
+        rule_categories = [r.category for r in rules]
+        suffix = f" for {case_product}" if case_product else ""
+        if len(rule_categories) != len(set(rule_categories)):
+            problems.append(f"{where}: duplicate deviation rule category{suffix}")
+        for rule in rules:
+            if rule.category not in wanted:
+                problems.append(f"{where}: deviation rule{suffix} for unknown category {rule.category!r}")
+        for category in sorted(wanted - set(rule_categories)):
+            problems.append(f"{where}: deviation category {category!r} has no rule{suffix}")
     for rule in matrix.deviations:
-        if rule.category not in categories:
-            problems.append(f"{where}: deviation rule for unknown category {rule.category!r}")
         if rule.at_least and rule.at_least not in level_of:
             problems.append(f"{where}: deviation rule {rule.category!r} names unknown authority {rule.at_least!r}")
-    for category in sorted(categories - set(rule_categories)):
-        problems.append(f"{where}: deviation category {category!r} has no rule")
     if facilities is not None:
         seen: dict[str, int] = {}
         for p in matrix.products:
@@ -1152,6 +1201,8 @@ SECTION_MODELS: dict[str, type[BaseModel]] = {
     "cam": CamSectionConfig,
     "statements": StatementsSection,
     "approval_matrix": ApprovalMatrixSection,
+    "lap_grids": LapGridsSection,
+    "lap_income_programs": LapIncomeSection,
 }
 
 
@@ -1234,6 +1285,11 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
         if sorted(ingest_ids) != sorted(set(type_ids) - engine_only):
             problems.append(f"document_types: ids differ from config/ingestion/document_types.json "
                             f"(only in one: {sorted(set(ingest_ids) ^ (set(type_ids) - engine_only))})")
+        if products is not None:
+            # A type the classifier gives only to some products' cases names products config/app.yaml defines.
+            problems += [f"ingestion document_types.{d['document_type']}: unknown product {pid!r}"
+                         for d in ingestion["document_types"]["documents"] for pid in d.get("products") or []
+                         if pid not in products]
     statements_cfg = sections.get("statements")
     if isinstance(statements_cfg, StatementsSection):
         problems += [f"statements.spread_basis: unknown document type {tid!r}"
@@ -1286,10 +1342,19 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
             expected = policy.working_capital.turnover_requirement_pct - policy.working_capital.turnover_margin_pct
             if norm.unit != "%" or norm.threshold != expected:
                 problems.append(f"{where}: threshold differs from the turnover method ({expected:g}%)")
+    if policy.lap is not None:
+        from ..lap.config import load_lap_config  # the form's own lists: bootstrap configuration
+
+        form = load_lap_config()
+        problems += lap_problems(
+            policy.lap, profiles=set(form.option_ids("profiles")), roles=set(form.option_ids("roles")),
+            case_types=set(form.option_ids("case_types")), property_types=set(form.option_ids("property_types")),
+            end_uses=set(form.option_ids("end_uses")))
     matrix = sections.get("approval_matrix")
     if matrix is not None:
         assert isinstance(matrix, ApprovalMatrixSection)
-        problems += matrix_problems(matrix, categories, facilities)
+        lap_categories = {c.key for c in policy.lap.deviation_categories} if policy.lap else set()
+        problems += matrix_problems(matrix, categories, facilities, {"lap": lap_categories} if policy.lap else {})
     tolerances = sections["tolerances"]
     checks = sections["crosschecks"]
     assert isinstance(tolerances, TolerancesSection) and isinstance(checks, CrossChecksSection)

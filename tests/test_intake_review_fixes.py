@@ -19,10 +19,7 @@ from fastapi.testclient import TestClient
 from engine import db, uploads
 from engine.store import cases_dir
 from tests.conftest import ANALYST, RM, fixture_file, new_case, open_assessment, sign_in
-from tests.test_intake_products import PDF, OTHER_PDF, _bbg, _cell, _intake, _lap, _no_case_left, _parts
-
-LAP_V2_REASON = ("A loan against property case is created from its own form (engine/lap, POST /api/lap/cases) "
-                 "and takes its own checklist since the LAP v2 merge; tests/test_lap_*.py cover it.")
+from tests.test_intake_products import PDF, OTHER_PDF, _bbg, _cell, _intake, _no_case_left, _parts
 
 
 @pytest.fixture()
@@ -50,7 +47,6 @@ def test_only_the_allowed_text_fields_are_kept(tmp_path: Path):
     assert receiver.fields == {"channel": "email"} and receiver.oversize_fields == set()
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_the_case_part_limit_is_the_intake_case_part_only(client, rm, published_data_root):
     lim = uploads.limits()
     assert lim.max_form_field == 4 * 1024 and lim.max_case_part == 256 * 1024
@@ -58,8 +54,10 @@ def test_the_case_part_limit_is_the_intake_case_part_only(client, rm, published_
     r = client.post(f"/api/cases/{case_id}/files", headers=rm,
                     files=[("channel", (None, "e" * (lim.max_form_field + 1))), ("files", (PDF, fixture_file(PDF)))])
     assert r.status_code == 422 and "channel" in r.json()["detail"]
-    r = _intake(client, rm, _lap())
-    assert r.status_code == 201   # a case part well above 4 KB is fine
+    body = _bbg(borrower="Larger Message Works", message_text="Larger Message Works needs CC 50L. " * 200)
+    assert len(json.dumps(body)) > lim.max_form_field
+    r = _intake(client, rm, body)
+    assert r.status_code == 201, r.text   # a case part well above 4 KB is fine
 
 
 def test_too_many_parts_are_refused(client, rm, published_data_root, monkeypatch):
@@ -72,7 +70,7 @@ def test_too_many_parts_are_refused(client, rm, published_data_root, monkeypatch
 
     monkeypatch.setattr(uploads, "limits", few)
     files = [(f"f{i}.pdf", fixture_file(PDF)) for i in range(4)]
-    r = _intake(client, rm, _lap(), files=files)
+    r = _intake(client, rm, _bbg(), files=files)
     assert r.status_code == 422 and _detail(r)["code"] == "bad_body" and "parts" in _detail(r)["message"]
     _no_case_left(published_data_root)
 
@@ -87,7 +85,7 @@ def test_a_request_over_the_size_limit_is_refused_up_front_and_while_streaming(c
         return lim
 
     monkeypatch.setattr(uploads, "limits", small)
-    r = _intake(client, rm, _lap())   # the case part alone is larger than 500 bytes
+    r = _intake(client, rm, _bbg(header={"nature_of_business": _cell("x" * 400)}))   # a case part over 500 bytes
     assert r.status_code == 422 and "MB limit" in _detail(r)["message"]
     _no_case_left(published_data_root)
     with pytest.raises(uploads.UploadError):
@@ -124,11 +122,10 @@ def test_a_workbook_over_the_file_limit_is_refused_unread(client, rm, published_
     assert record["status"] == "rejected" and "limit per file" in record["reason"]
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 @pytest.mark.parametrize("where", ["intake", "upload"])
 def test_an_unknown_files_channel_is_refused(client, rm, published_data_root, where):
     if where == "intake":
-        r = client.post("/api/cases/intake", headers=rm, files=[*_parts(_lap()), ("channel", (None, "fax"))])
+        r = client.post("/api/cases/intake", headers=rm, files=[*_parts(_bbg()), ("channel", (None, "fax"))])
         assert r.status_code == 422 and _detail(r)["code"] == "bad_body"
         _no_case_left(published_data_root)
     else:
@@ -136,11 +133,12 @@ def test_an_unknown_files_channel_is_refused(client, rm, published_data_root, wh
         r = client.post(f"/api/cases/{case_id}/files", headers=rm,
                         files=[("channel", (None, "fax")), ("files", (PDF, fixture_file(PDF)))])
         assert r.status_code == 422
-    ok = client.post("/api/cases/intake", headers=rm, files=[*_parts(_lap()), ("channel", (None, "whatsapp"))])
+    ok = client.post("/api/cases/intake", headers=rm,
+                     files=[*_parts(_bbg(borrower="Channel Test Works")), ("channel", (None, "whatsapp"))])
     assert ok.status_code == 201 and ok.json()["upload"]["files"][0]["channel"] == "whatsapp"
 
 
-# --- 2, 3. The duplicate check runs inside the write, and over every applicant's PAN ---
+# --- 2, 3. The duplicate check runs inside the write, and over every person's PAN ---
 
 
 def test_a_duplicate_written_since_the_first_check_stops_the_create(client, rm, published_data_root, monkeypatch):
@@ -164,20 +162,17 @@ def test_a_duplicate_written_since_the_first_check_stops_the_create(client, rm, 
         conn.close()
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_the_primary_applicants_pan_is_the_cases_and_every_applicants_pan_is_checked(client, rm):
-    body = _lap(pan=None)
-    case = _intake(client, rm, body).json()["case"]
-    assert case["pan"] == "ABCPK1234F" and case["header"]["pan"]["source"] == "identifier"
-    # Another applicant whose PAN is the first case's co-applicant's.
-    other = _lap(pan=None, application_id="LOS-2")
-    other["groups"]["applicants"] = [{"name": _cell("Sunita Rao"), "role": _cell("applicant"),
-                                      "pan": _cell("BCDPK5678G")}]
-    other["groups"]["properties"][0]["owners"] = _cell("Sunita Rao")
+def test_every_persons_pan_is_checked_for_duplicates(client, rm):
+    def director(name: str, pan: str) -> dict:
+        return {"people": [{"name": _cell(name), "role": _cell("director"), "pan": _cell(pan)}]}
+
+    case = _intake(client, rm, _bbg(groups=director("Meera Kulkarni", "BCDPK5678G"))).json()["case"]
+    # Another business whose director's PAN is the first case's director's.
+    other = _bbg(borrower="Unrelated Fabrics Works", groups=director("Sunita Rao", "BCDPK5678G"))
     r = _intake(client, rm, other, files=[(OTHER_PDF, fixture_file(OTHER_PDF))])
     assert r.status_code == 409 and [d["id"] for d in _detail(r)["duplicates"]] == [case["id"]]
     p = client.post("/api/cases/proposals", headers=rm,
-                    json={"channel": "email", "product": "lap", "groups": other["groups"]}).json()
+                    json={"channel": "email", "product": "bbg", "groups": other["groups"]}).json()
     assert [d["id"] for d in p["duplicates"]] == [case["id"]]
 
 
@@ -211,8 +206,7 @@ def test_another_rms_case_is_named_by_number_and_rm_only(client, rm, published_d
 def test_a_forged_source_is_refused(client, rm, published_data_root, source):
     body = _bbg(header={"borrower": _cell("Example Tools Pvt Ltd", source)})
     assert client.post("/api/cases", json=body, headers=rm).status_code == 422
-    row = _lap()
-    row["groups"]["properties"][0]["pincode"] = _cell("411038", source)
+    row = _bbg(groups={"properties": [{"property_type": _cell("residential"), "pincode": _cell("411038", source)}]})
     assert _intake(client, rm, row).status_code == 422
     _no_case_left(published_data_root)
 
@@ -238,20 +232,19 @@ def test_the_sources_a_create_may_record_are_accepted(client, rm):
 ])
 def test_case_columns_are_checked_not_stored_blindly(client, rm, published_data_root, change, status):
     assert client.post("/api/cases", json=_bbg(**change), headers=rm).status_code == status
-    assert _intake(client, rm, _lap(**change)).status_code == status
+    assert _intake(client, rm, _bbg(**change)).status_code == status
     _no_case_left(published_data_root)
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_a_tenure_is_checked_against_the_configured_limit(client, rm, published_data_root, monkeypatch):
     from engine import intake
 
     cfg = copy.deepcopy(intake.load_intake_config())
     cfg["limits"]["months_max"] = 120
     monkeypatch.setattr(intake, "load_intake_config", lambda: cfg)
-    r = _intake(client, rm, _lap(tenure_months=180))
+    r = _intake(client, rm, _bbg(tenure_months=180))
     assert r.status_code == 422 and "1 to 120" in _detail(r)["message"]
-    assert _intake(client, rm, _lap(tenure_months=120)).status_code == 201
+    assert _intake(client, rm, _bbg(tenure_months=120)).status_code == 201
 
 
 def test_unicode_digits_are_refused_not_a_server_error(client, rm, published_data_root):
@@ -259,25 +252,24 @@ def test_unicode_digits_are_refused_not_a_server_error(client, rm, published_dat
     r = _intake(client, rm, _bbg(facilities=[], amount_inr=0, groups={"facilities": lines}))
     assert r.status_code == 422
     p = client.post("/api/cases/proposals", headers=rm,
-                    json={"channel": "email", "product": "lap", "fields": {"tenure_months": "²", "amount_inr": "٣"}})
+                    json={"channel": "email", "product": "bbg", "fields": {"tenure_months": "²", "amount_inr": "٣"}})
     assert p.status_code == 200
-    assert {"tenure_months", "amount_inr"} <= set(p.json()["missing_minimum"])
+    assert "amount_inr" in p.json()["missing_minimum"] and p.json()["fields"]["amount_inr"]["status"] == "invalid"
     assert p.json()["fields"]["tenure_months"]["status"] == "invalid"
 
 
 # --- 7. A leftover folder does not block the next case ---
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_a_case_number_whose_folder_is_left_over_is_skipped(client, rm, published_data_root, caplog):
     from datetime import datetime, timezone
 
     year = datetime.now(timezone.utc).year
-    leftover = cases_dir(published_data_root) / f"LAP-{year}-000001"
+    leftover = cases_dir(published_data_root) / f"BBG-{year}-000001"
     leftover.mkdir(parents=True)
     with caplog.at_level(logging.WARNING, logger="creditiq.cases"):
-        case = _intake(client, rm, _lap()).json()["case"]
-    assert case["id"] == f"LAP-{year}-000002"
+        case = _intake(client, rm, _bbg()).json()["case"]
+    assert case["id"] == f"BBG-{year}-000002"
     assert any("skipped" in m for m in caplog.messages)
 
 
@@ -289,9 +281,13 @@ def test_the_default_products_numbers_keep_the_old_sequence_in_step(client, rm, 
         assert conn.execute("SELECT last FROM case_seq WHERE year = ?", (year,)).fetchone()[0] == seq
     finally:
         conn.close()
-    _intake(client, rm, _lap())
+    # Another prefix's number (a loan against property takes its numbers here too: engine/lap/create.py).
+    from engine import case_create
+
     conn = db.connect(published_data_root)
     try:
+        with db.transaction(conn):
+            case_create._next_case_id(conn, published_data_root, year, "LAP")
         assert conn.execute("SELECT last FROM case_seq WHERE year = ?", (year,)).fetchone()[0] == seq
     finally:
         conn.close()
@@ -316,7 +312,6 @@ def test_the_engine_clears_the_intake_spool_at_start(published_data_root, monkey
 # --- 9. A failing refresh after the commit ---
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_a_case_created_before_its_refresh_failed_is_still_created(client, rm, published_data_root, monkeypatch, caplog):
     from engine import pipeline
 
@@ -325,26 +320,13 @@ def test_a_case_created_before_its_refresh_failed_is_still_created(client, rm, p
 
     monkeypatch.setattr(pipeline, "refresh_case", broken)
     with caplog.at_level(logging.ERROR, logger="creditiq.api"):
-        r = _intake(client, rm, _lap())
-        direct = client.post("/api/cases", json=new_case(), headers=rm)
+        r = _intake(client, rm, _bbg())
+        direct = client.post("/api/cases", json=new_case(borrower="Another Borrower Works"), headers=rm)
     assert r.status_code == 201 and direct.status_code == 201
     assert sum("was not rebuilt" in m for m in caplog.messages) == 2
 
 
 # --- Python review 4: the form's own rules ---
-
-
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_values_show_when_hides_are_refused(client, rm, published_data_root):
-    # A business section for a salaried applicant; a balance transfer's lender on a new loan.
-    assert _intake(client, rm, _lap(header={"business_name": _cell("Kulkarni Traders")})).status_code == 422
-    assert _intake(client, rm, _lap(header={"existing_lender": _cell("Other Bank")})).status_code == 422
-    # The GSTIN box is shown only for a self-employed or non-individual customer.
-    assert _intake(client, rm, _lap(gstin="27AAACK1234F1Z0")).status_code == 422
-    _no_case_left(published_data_root)
-    ok = _lap(customer_type="self_employed", case_type="balance_transfer", gstin="27AAACK1234F1Z0",
-              header={"business_name": _cell("Kulkarni Traders"), "existing_lender": _cell("Other Bank")})
-    assert _intake(client, rm, ok).status_code == 201
 
 
 def _with_config(monkeypatch, change) -> None:
@@ -355,36 +337,54 @@ def _with_config(monkeypatch, change) -> None:
     monkeypatch.setattr(intake, "load_intake_config", lambda: cfg)
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
+def _section(cfg: dict, section_id: str) -> dict:
+    return next(s for s in cfg["bbg"]["sections"] if s["id"] == section_id)
+
+
+def _field(cfg: dict, section_id: str, field_id: str) -> dict:
+    return next(f for f in _section(cfg, section_id)["fields"] if f["id"] == field_id)
+
+
+def test_values_show_when_hides_are_refused(client, rm, published_data_root, monkeypatch):
+    # The nature of business asked only of a renewal.
+    _with_config(monkeypatch, lambda cfg: _field(cfg, "borrower", "nature_of_business").update(
+        show_when={"case_type": ["renewal"]}))
+    body = _bbg(header={"nature_of_business": _cell("Machine tools")})
+    r = _intake(client, rm, body)
+    assert r.status_code == 422 and "not asked" in _detail(r)["message"]
+    _no_case_left(published_data_root)
+    assert _intake(client, rm, {**body, "case_type": "renewal"}).status_code == 201
+
+
 def test_a_section_needs_its_least_rows(client, rm, published_data_root, monkeypatch):
     def two_properties(cfg):
-        next(s for s in cfg["lap"]["sections"] if s["id"] == "properties")["repeat"]["min"] = 2
+        _section(cfg, "properties")["repeat"]["min"] = 2
 
     _with_config(monkeypatch, two_properties)
-    r = _intake(client, rm, _lap())
+    r = _intake(client, rm, _bbg(groups={"properties": [{"property_type": _cell("residential")}]}))
     assert r.status_code == 422 and "at least 2 rows" in _detail(r)["message"]
     _no_case_left(published_data_root)
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_a_required_single_value_is_asked_only_where_it_is_shown(client, rm, monkeypatch):
-    def business_name_required(cfg):
-        section = next(s for s in cfg["lap"]["sections"] if s["id"] == "business")
-        next(f for f in section["fields"] if f["id"] == "business_name")["required"] = True
+    def nature_required_of_a_renewal(cfg):
+        _field(cfg, "borrower", "nature_of_business").update(required=True, show_when={"case_type": ["renewal"]})
 
-    _with_config(monkeypatch, business_name_required)
-    r = _intake(client, rm, _lap(customer_type="self_employed"))
-    assert r.status_code == 422 and "business_name: required" in _detail(r)["message"]
-    assert _intake(client, rm, _lap()).status_code == 201   # salaried: the business section is not shown
+    _with_config(monkeypatch, nature_required_of_a_renewal)
+    r = _intake(client, rm, _bbg(case_type="renewal"))
+    assert r.status_code == 422 and "nature_of_business: required" in _detail(r)["message"]
+    assert _intake(client, rm, _bbg()).status_code == 201   # a new case: the field is not shown
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_property_owners_are_the_applicants(client, rm, published_data_root):
-    body = _lap()
-    body["groups"]["properties"][0]["owners"] = _cell("Rohan Kulkarni; Somebody Else")
+def test_property_owners_are_the_people(client, rm, published_data_root, monkeypatch):
+    # A `parties` field names rows of its `from` section.
+    _with_config(monkeypatch, lambda cfg: _field(cfg, "properties", "owners").update(type="parties", **{"from": "people"}))
+    body = _bbg(groups={"people": [{"name": _cell("Tarun Velankar"), "role": _cell("director")}],
+                        "properties": [{"property_type": _cell("commercial"),
+                                        "owners": _cell("Tarun Velankar; Somebody Else")}]})
     r = _intake(client, rm, body)
-    assert r.status_code == 422 and "Somebody Else not named in applicants" in _detail(r)["message"]
-    body["groups"]["properties"][0]["owners"] = _cell("rohan kulkarni")
+    assert r.status_code == 422 and "Somebody Else not named in people" in _detail(r)["message"]
+    body["groups"]["properties"][0]["owners"] = _cell("tarun velankar")
     assert _intake(client, rm, body).status_code == 201
 
 
@@ -408,14 +408,21 @@ def test_a_typed_pan_is_judged_with_the_constitution_the_message_or_form_gives(c
     assert sole["fields"]["pan"]["status"] == "found"
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_a_borrower_of_another_name_keeps_its_party_and_the_applicant_theirs(client, rm):
-    body = _lap(pan=None, customer_type="non_individual", borrower="Kulkarni Traders LLP")
+def test_a_borrower_of_another_name_keeps_its_party_and_the_primary_person_theirs(client, rm, monkeypatch):
+    # A people section whose primary role is the borrower itself (config/intake.yaml `people.primary_role`).
+    _with_config(monkeypatch, lambda cfg: _section(cfg, "people")["people"].update(primary_role="proprietor"))
+    rohan = {"name": _cell("Rohan Kulkarni"), "role": _cell("proprietor"), "pan": _cell("ABCPK1234F")}
+    body = _bbg(constitution="proprietorship", borrower="Kulkarni Traders", groups={"people": [rohan]})
     case = _intake(client, rm, body).json()["case"]
-    assert case["borrower"] == "Kulkarni Traders LLP" and case["pan"] is None
+    assert case["borrower"] == "Kulkarni Traders" and case["pan"] is None
     parties = {p["name"]: p for p in client.get(f"/api/cases/{case['id']}/parties", headers=rm).json()}
-    assert parties["Kulkarni Traders LLP"]["role"] == "borrower"
-    assert parties["Rohan Kulkarni"]["role"] == "applicant" and parties["Rohan Kulkarni"]["pan"] == "ABCPK1234F"
+    assert parties["Kulkarni Traders"]["role"] == "borrower"
+    assert parties["Rohan Kulkarni"]["role"] == "proprietor" and parties["Rohan Kulkarni"]["pan"] == "ABCPK1234F"
+    # The same person named as the borrower is the borrower, whose PAN is then the case's.
+    same = _bbg(constitution="proprietorship", borrower="", groups={"people": [rohan]},
+                duplicate_override_reason="the proprietor's own case")
+    case = _intake(client, rm, same, files=[(OTHER_PDF, fixture_file(OTHER_PDF))]).json()["case"]
+    assert (case["borrower"], case["pan"]) == ("Rohan Kulkarni", "ABCPK1234F")
 
 
 def test_an_identifier_typed_in_a_box_relies_on_a_person(client, rm, published_data_root):
@@ -439,25 +446,49 @@ def test_an_item_naming_no_product_is_the_default_products_only():
     assert for_product(item, "bbg") and for_product(item, None) and not for_product(item, "lap")
 
 
+def test_a_checklist_item_naming_a_product_with_its_own_form_is_checked_against_its_lists():
+    """A loan against property has no form in config/intake.yaml: an item naming it is checked against its
+    customer and case types (config/app.yaml) and may name no intake value. Its own checklist
+    (config/checklist_taxonomy.yaml `lap`) is checked apart (lap_checklist_problems)."""
+    from engine.configstore.schema import (ChecklistCondition, ChecklistItemDef, ChecklistTaxonomySection,
+                                           checklist_problems)
+    from engine.intake import checklist_terms
+
+    terms = checklist_terms()
+    assert terms["lap"]["customer_types"] == {"salaried", "self_employed_professional", "self_employed",
+                                              "non_individual"}
+    assert terms["lap"]["declared"] == terms["lap"]["rows"] == terms["lap"]["named_in"] == set()
+    assert terms["bbg"]["declared"] >= {"borrower", "gstin"} and terms["bbg"]["rows"] >= {"people", "facilities"}
+
+    def problems(**item) -> list[str]:
+        defined = ChecklistItemDef(id="x", name="X", category="C", constitutions=[], why="w", basis="b",
+                                   source="provisional", blocking=True, weight=1, products=["lap"], **item)
+        section = ChecklistTaxonomySection(sections=["C"], section_weight={"C": 1}, review_gate_threshold=85,
+                                           disbursement_gate_threshold=100, items=[defined])
+        return checklist_problems(section, terms)
+
+    assert problems(customer_types=["salaried"], case_types=["balance_transfer"]) == []
+    assert problems(customer_types=["private_limited"]) == [
+        "checklist_taxonomy.x: unknown customer type 'private_limited'"]
+    assert problems(when_any=ChecklistCondition(declared=["gstin"])) == [
+        "checklist_taxonomy.x: declares unknown value 'gstin'"]
+
+
 def test_a_people_section_role_must_be_a_party_role(monkeypatch):
     from engine import intake
     from engine.config import ConfigError, product
 
     def odd_role(cfg):
-        section = next(s for s in cfg["lap"]["sections"] if s["id"] == "applicants")
-        role = next(f for f in section["fields"] if f["id"] == "role")
-        role["options"] = "loan_types"
-        section["people"] = {"default_role": "other"}
+        _field(cfg, "people", "role")["options"] = "facility_natures"
 
     _with_config(monkeypatch, odd_role)
     with pytest.raises(ConfigError, match="party roles"):
-        intake.product_schema(product("lap"))
+        intake.product_schema(product("bbg"))
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_text_limits_come_from_the_configuration(client, rm, published_data_root, monkeypatch):
     _with_config(monkeypatch, lambda cfg: cfg["limits"].update(text_max=10))
-    body = _lap()
-    body["groups"]["properties"][0]["address"] = _cell("12 Long Street Name")
+    body = _bbg(groups={"properties": [{"property_type": _cell("residential"),
+                                        "address": _cell("12 Long Street Name")}]})
     r = _intake(client, rm, body)
     assert r.status_code == 422 and "longer than 10 characters" in _detail(r)["message"]

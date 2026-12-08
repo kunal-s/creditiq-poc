@@ -31,6 +31,11 @@ def property_label(config: LapConfig, seq: int, values: dict[str, FormValue]) ->
     return config.checklist.property_heading.format(property=name, place=where) if where else name
 
 
+def applicant_label(config: LapConfig, name: str, role: str) -> str:
+    """An applicant with who they are on the application ("Meera Joshi · Applicant")."""
+    return f"{name} · {role_label(config, role)}"
+
+
 def role_label(config: LapConfig, role: str) -> str:
     return config.label("roles", role) or role
 

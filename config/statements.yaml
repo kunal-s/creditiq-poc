@@ -19,7 +19,7 @@ lines:
   depreciation:            {table: profit_and_loss, section: expenses, wordings: [depreciation and amortisation expense, depreciation and amortization expense, depreciation]}
   finance_costs:           {table: profit_and_loss, section: expenses, wordings: [finance costs, finance cost, interest and finance charges]}
   profit_before_tax:       {table: profit_and_loss, wordings: [profit before tax, total profit before tax, profit loss before tax]}
-  profit_after_tax:        {table: profit_and_loss, wordings: [profit for the year, profit for the period, profit loss for the year, profit loss for the period, total profit loss for period, profit after tax, net profit]}
+  profit_after_tax:        {table: profit_and_loss, wordings: [profit for the year, profit for the period, profit loss for the year, profit loss for the period, total profit loss for period, profit after tax, net profit, excess of income over expenditure]}
   share_capital:           {table: balance_sheet, section: equity, wordings: [share capital, equity share capital, capital account]}
   reserves_and_surplus:    {table: balance_sheet, section: equity, wordings: [reserves and surplus, other equity]}
   long_term_borrowings:    {table: balance_sheet, section: non_current_liabilities, wordings: [long term borrowings, borrowings non current, non current borrowings, borrowings]}

@@ -38,7 +38,7 @@ def answerer(req):
 
 def run(cfg):
     client = ModelClient(FixtureProvider(cfg.llm, answerer), "record", Store())
-    return Ingestor(cfg, Store(), client, None).process_file("C", spec(ITR, fixture_doc(ITR)), fixture_doc(ITR)), client
+    return Ingestor(cfg, Store(), client, None).process_file("C", spec(ITR, fixture_doc(ITR)), fixture_doc(ITR), "bbg"), client
 
 
 def test_the_model_reads_the_fields_and_identifiers_stay_rule_based(cfg):

@@ -1,5 +1,5 @@
 """Loan against property: the indicative eligibility from declared values (docs/lap-functional-requirements.md
-L-05, L-23). The calculator is pure arithmetic over the policy of config/lap_policy.yaml; the constraints it
+L-05, L-23). The calculator is pure arithmetic over the policy of config/lap_grids.yaml; the constraints it
 runs are those that need only declared values. The first test reproduces the worked example of L-23 where
 its constraints overlap with these (Requested, FOIR, LTV, Loan to income). Every name is fictional."""
 
@@ -19,7 +19,8 @@ from engine.lap.eligibility import (
     compute,
     emi_per_lakh,
 )
-from engine.lap.policy import PolicyError, load_policy
+from engine.lap.policy import PolicyError, authored_policy as load_policy
+from tests import lap_support
 from tests.conftest import ANALYST, RM, new_case, sign_in
 
 LAKH = 100_000
@@ -165,10 +166,10 @@ def test_a_policy_that_does_not_hold_together_stops_the_engine(change, message):
 
 def lap_body(applicants: list[dict], properties: list[dict], **loan) -> dict:
     return {
-        "loan": {"case_type": "bt_top_up", "loan_amount_inr": 8_500_000, "bt_amount_inr": 4_000_000,
-                 "topup_amount_inr": 4_500_000, "tenor_months": 180, **loan},
-        "applicants": [{"key": f"a{n}", "values": v} for n, v in enumerate(applicants, start=1)],
-        "properties": [{"key": f"p{n}", "values": v} for n, v in enumerate(properties, start=1)],
+        "loan": lap_support.loan({"case_type": "bt_top_up", "loan_amount_inr": 8_500_000, "bt_amount_inr": 4_000_000,
+                                  "topup_amount_inr": 4_500_000, "tenor_months": 180, **loan}),
+        "applicants": [{"key": f"a{n}", "values": lap_support.applicant(v)} for n, v in enumerate(applicants, start=1)],
+        "properties": [{"key": f"p{n}", "values": lap_support.prop(v)} for n, v in enumerate(properties, start=1)],
     }
 
 

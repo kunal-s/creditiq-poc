@@ -139,6 +139,9 @@ export type PolicyAssessment = S["PolicyAssessment"];
 export type NormResult = S["NormResult"];
 export type NormOutcome = NormResult["outcome"];
 export type NormFamily = NormResult["family"];
+export type NormPart = S["NormPart"];
+export type NormStep = S["NormStep"];
+export type NormFigure = S["NormFigure"];
 export type PolicyCounts = S["PolicyCounts"];
 export type PolicyGroup = S["PolicyGroup"];
 export type PolicyGroupStatus = PolicyGroup["status"];
@@ -267,3 +270,28 @@ export type LapDraftSummary = S["LapDraftSummary"];
 export type IndicativeEligibility = S["IndicativeEligibility"];
 export type EligibilityLimit = S["EligibilityLimit"];
 export type LapDocumentType = S["LapDocumentType"];
+/** Loan against property: the legal, technical and RCU verifications of a case (L-15), and a change
+ * to one, sent with its reason. */
+export type LapVerifications = S["LapVerifications"];
+export type LapVerificationTask = S["LapVerificationTask"];
+export type LapVerificationKind = S["LapVerificationKind"];
+export type LapVerificationLabel = S["LapVerificationLabel"];
+export type LapVerificationDocument = S["LapVerificationDocument"];
+export type LapVerificationReport = S["LapVerificationReport"];
+export type LapReportDocument = S["LapReportDocument"];
+export type LapReportValue = S["LapReportValue"];
+export type LapReportTable = S["LapReportTable"];
+export type LapOutcomeEvidence = S["LapOutcomeEvidence"];
+export type LapRcuPack = S["LapRcuPack"];
+export type LapRcuPick = S["LapRcuPick"];
+export type LapVerificationChange = S["LapVerificationChange"];
+/** Loan against property: each applicant's income by program (L-20), and the analyst's choice of the
+ * program applied or of an other-income line, sent with its reason. */
+export type LapIncomeAssessment = S["LapIncomeAssessment"];
+export type LapApplicantIncome = S["ApplicantIncome"];
+export type LapIncomeProgram = S["IncomeProgram"];
+export type LapIncomeFigure = S["IncomeFigure"];
+export type LapIncomeFactor = S["IncomeFactor"];
+export type LapOtherIncomeLine = S["OtherIncomeLine"];
+export type LapIncomeChoiceRecord = S["IncomeChoiceRecord"];
+export type LapIncomeChoice = S["LapIncomeChoice"];

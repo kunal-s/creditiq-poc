@@ -334,12 +334,13 @@ export function cleanTyped(kind: LapField["kind"], raw: string): string {
 // --- Checks before Create (the engine checks again) ---
 
 /** Whether a given value is in the form its kind takes. */
-export function wellFormed(kind: LapField["kind"], v: FormValue): boolean {
+/** `zeroAllowed`: an amount that may be 0 (config `zero_allowed`, e.g. no loan instalments). */
+export function wellFormed(kind: LapField["kind"], v: FormValue, zeroAllowed = false): boolean {
   if (kind === "months") {
     const n = Number(v);
     return Number.isInteger(n) && n >= 1 && n <= MAX_TENOR_MONTHS;
   }
-  if (kind === "amount") return Number(v) > 0;
+  if (kind === "amount") return zeroAllowed ? Number(v) >= 0 : Number(v) > 0;
   const format = FORMATS[kind];
   return !format || (typeof v === "string" && format.test(v.trim()));
 }
@@ -366,7 +367,7 @@ export function btSplitAddsUp(form: LapForm, draft: LapDraft): boolean {
 }
 
 /** Everything still needed before Create, in the form's order: each required value not given,
- * one of each `required_any` set on the first row, a value not in its format, the balance
+ * one of each `required_any` set on the rows it names, a value not in its format, the balance
  * transfer split, and at least one file. Hidden fields are never needed. */
 export function missing(form: LapForm, draft: LapDraft): Needed[] {
   const out: Needed[] = [];
@@ -379,17 +380,19 @@ export function missing(form: LapForm, draft: LapDraft): Needed[] {
         const v = row.values[field.id];
         const path = pathOf(section, i, field.id);
         if (required && !given(v)) out.push({ path, label: named(where, fieldLabel(field.id)) });
-        else if (given(v) && !wellFormed(field.kind, v ?? null)) {
+        else if (given(v) && !wellFormed(field.kind, v ?? null, field.zero_allowed)) {
           out.push({
             path,
             label: t("lap.needed.format", { field: named(where, fieldLabel(field.id)) }),
           });
         }
       }
+      // One of a `required_any` set on every row, or on the first only (`required_any_rows`).
       const any = section.required_any ?? [];
-      if (i === 0 && any.length > 0 && !any.some((id) => given(row.values[id]))) {
+      const onThisRow = section.required_any_rows === "all" || i === 0;
+      if (onThisRow && any.length > 0 && !any.some((id) => given(row.values[id]))) {
         out.push({
-          path: pathOf(section, 0, any.join("_or_")),
+          path: pathOf(section, i, any.join("_or_")),
           label: named(where, any.map(fieldLabel).join(t("lap.needed.or"))),
         });
       }

@@ -82,6 +82,18 @@ def cue_scores(rules: dict[str, FieldRule], names: list[str], pages: list[Page])
     return [sum(1 for rxs in cues if any(rx.search(p.text()) for rx in rxs)) for p in pages]
 
 
+def _by_rules(cfg: IngestionConfig, f: FieldDef, rule: FieldRule, pages: list[Page]) -> tuple[dict, list[str]] | None:
+    """A field read by its rules (identifier, aliases, patterns): the field's entry and the lines it claims; None when
+    it has no rule or the rules find nothing."""
+    if not (rule.identifier or rule.aliases or rule.patterns):
+        return None
+    accept = None if f.type == "array" else (lambda c, k=_kind(f, rule): normalise(str(c.raw), k)[1] is None)
+    found = extract_scalar(rule, pages, accept, cfg.fields.identifier_reading)
+    if not found:
+        return None
+    return _finish(f, rule, found), list(found.evidence.line_ids)
+
+
 def _extract_instance(cfg: IngestionConfig, doc_type: str, pages: list[Page], model: ModelClient | None,
                      prompt: str = "extract", subs: dict[str, str] | None = None) -> dict:
     td = cfg.document_types.by_id()[doc_type]
@@ -97,13 +109,11 @@ def _extract_instance(cfg: IngestionConfig, doc_type: str, pages: list[Page], mo
             out_fields[f.name] = _missing(f, rule, "not_found")
             pending.append(f)
             continue
-        accept = None if f.type == "array" else (lambda c, k=_kind(f, rule): normalise(str(c.raw), k)[1] is None)
-        found = (extract_scalar(rule, pages, accept, cfg.fields.identifier_reading)
-                 if (rule.identifier or rule.aliases or rule.patterns) else None)
-        if found:
-            out_fields[f.name] = _finish(f, rule, found)
-            if out_fields[f.name]["status"] == "found":
-                claimed.update(found.evidence.line_ids)
+        got = _by_rules(cfg, f, rule, pages)
+        if got is not None:
+            out_fields[f.name] = got[0]
+            if got[0]["status"] == "found":
+                claimed.update(got[1])
                 continue
         else:
             out_fields[f.name] = _missing(f, rule, "not_found")
@@ -123,6 +133,13 @@ def _extract_instance(cfg: IngestionConfig, doc_type: str, pages: list[Page], mo
                 claimed.update(found[f.name].evidence.line_ids)
             elif f.name in reasons:
                 out_fields[f.name] = _missing(f, rule, reasons[f.name])
+                # The model could not be asked (unavailable, or no recording to replay): a model-first field is then
+                # read by its rules, as it is when no model is configured. Its reason stays when they find nothing.
+                if model_first and reasons[f.name].startswith("model_unavailable:"):
+                    got = _by_rules(cfg, f, rule, pages)
+                    if got is not None and got[0]["status"] == "found":
+                        out_fields[f.name] = got[0]
+                        claimed.update(got[1])
     elif pending and model is None:
         for f in pending:
             out_fields[f.name]["reason"] = "not_found"

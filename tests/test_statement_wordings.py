@@ -172,3 +172,13 @@ def test_a_heading_numbered_without_a_space_still_opens_its_group(cfg, heading):
                                                ("Civil works", "civil works")])
 def test_numbering_is_folded_off_only_where_it_is_numbering(label, folded):
     assert statements.fold_label(label) == folded
+
+
+def test_a_professionals_surplus_is_read_as_profit_after_tax_and_a_deficit_is_not(cfg):
+    # An income-and-expenditure account (a doctor's or a CA's) prints its result as a surplus, not as a profit.
+    surplus = statements.lines(statement("profit_and_loss", [
+        ("Depreciation (Schedule E)", 548488),
+        ("Excess of income over expenditure (surplus) transferred to capital account", 3801000)]), cfg)
+    assert surplus["profit_after_tax"].value == 3801000
+    deficit = statements.lines(statement("profit_and_loss", [("Excess of expenditure over income (deficit)", 1200)]), cfg)
+    assert "profit_after_tax" not in deficit

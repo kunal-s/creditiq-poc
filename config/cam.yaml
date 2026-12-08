@@ -140,6 +140,8 @@ pd_note:
   # topic with no question is left out.
   topics:
     identity: Identity and KYC
+    income: Income
+    property: Property
     turnover: Turnover, tax and sales
     accounts: Bank accounts
     obligations: Existing borrowings

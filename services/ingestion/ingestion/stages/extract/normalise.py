@@ -79,6 +79,10 @@ def _date_exact(low: str) -> str | None:
     m = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", low)
     if m:
         return _valid(int(m[3]), int(m[2]), int(m[1]))
+    # A two-digit year, as many bank statements print their dates ("03/06/26"): this century.
+    m = re.fullmatch(r"(\d{1,2})([/-])(\d{1,2})\2(\d{2})", low)
+    if m:
+        return _valid(2000 + int(m[4]), int(m[3]), int(m[1]))
     m = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?[\s-]+([a-z]+)\.?,?[\s-]+(\d{4})", low)
     if m and m[2] in MONTHS:
         return _valid(int(m[3]), MONTHS[m[2]], int(m[1]))

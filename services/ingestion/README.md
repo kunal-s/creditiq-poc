@@ -50,7 +50,7 @@ python -m ingestion.cli ingest file.pdf --config-dir ../../config/ingestion --mo
 
 | | |
 |---|---|
-| `POST /v1/ingest` | multipart: `request` (JSON: `case_ref`, `config_version`, `files[{file_id, sha256, original_name, content_type}]`) and one part per `file_id`. Answers `IngestResult` (`contracts/ingest-result.v2.schema.json`). An unknown version is a 409 |
+| `POST /v1/ingest` | multipart: `request` (JSON: `case_ref`, `config_version`, `files[{file_id, sha256, original_name, content_type}]`, optional `product`: the files are classified only among the switched-on types of that product or of every product, `document_types.json` `products`) and one part per `file_id`. Answers `IngestResult` (`contracts/ingest-result.v2.schema.json`). An unknown version is a 409 |
 | `POST /v1/ingest/stream` | the same, as Server-Sent Events: one `stage` event per stage, then `result` |
 | `POST /v1/parse` | stages 1 and 2 only: what the extractor will read |
 | `GET /v1/types` | the resolved document types (read-only) |

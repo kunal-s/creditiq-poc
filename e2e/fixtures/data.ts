@@ -235,8 +235,9 @@ export const LAP_PRODUCT: ProductMeta = {
   stages: STAGES,
   customer_types: CUSTOMER_TYPES,
   programs: PROGRAMS,
-  minimum: ["applicants", "customer_type", "amount_inr", "tenure_months", "properties"],
-  // Created from its own form (config/app.yaml `form: lap`), with its own case tabs.
+  minimum: [],
+  // Created from its own form (config/app.yaml `form: lap`; no intake form, no minimum), with its own
+  // case tabs.
   form: "lap",
   tabs: [
     "overview",
@@ -244,6 +245,7 @@ export const LAP_PRODUCT: ProductMeta = {
     "documents",
     "extraction",
     "completeness",
+    "verifications",
     "crossVerification",
     "policy",
     "outputs",
@@ -264,40 +266,12 @@ const LISTS = {
   ],
   occupancies: [o("self_occupied", "Self-occupied"), o("rented", "Rented"), o("vacant", "Vacant")],
   constructions: [o("complete", "Complete"), o("under_construction", "Under construction")],
-  party_roles_lap: [
-    o("applicant", "Applicant"),
-    o("co_applicant", "Co-applicant"),
-    o("guarantor", "Guarantor"),
-  ],
   party_roles_bbg: [
     o("promoter", "Promoter"),
     o("director", "Director"),
     o("partner", "Partner"),
     o("proprietor", "Proprietor"),
     o("guarantor", "Guarantor"),
-  ],
-  relationships: [
-    o("self", "Self"),
-    o("spouse", "Spouse"),
-    o("parent", "Parent"),
-    o("child", "Child"),
-    o("sibling", "Sibling"),
-    o("other", "Other"),
-  ],
-  loan_purposes: [
-    o("business_use", "Business use"),
-    o("personal_use", "Personal use"),
-    o("balance_transfer", "Balance transfer"),
-    o("top_up", "Top-up"),
-  ],
-  loan_types: [
-    o("home_loan", "Home loan"),
-    o("lap", "Loan against property"),
-    o("personal_loan", "Personal loan"),
-    o("business_loan", "Business loan"),
-    o("vehicle_loan", "Vehicle loan"),
-    o("credit_card", "Credit card"),
-    o("other", "Other"),
   ],
   facility_natures: [
     o("fresh", "Fresh"),
@@ -306,9 +280,6 @@ const LISTS = {
     o("takeover", "Takeover"),
   ],
 };
-
-const BUSINESS = ["self_employed_professional", "self_employed", "non_individual"];
-const TRANSFER = ["balance_transfer", "balance_transfer_top_up"];
 
 function field(
   id: string,
@@ -331,136 +302,6 @@ function field(
 }
 const choice = (id: string, options: { id: string; label: string }[], extra = {}) =>
   field(id, "choice", { options, ...extra });
-
-const LAP_FORM: IntakeProduct = {
-  start: {
-    message_required: false,
-    documents: {
-      required: true,
-      min_files: 1,
-      suggested: ["applicant_kyc", "property_papers", "income_proof"],
-    },
-    identifiers: [
-      {
-        id: "pan",
-        type: "pan",
-        holder: "individual",
-        unless: { customer_type: ["non_individual"] },
-      },
-      {
-        id: "co_applicant_pan",
-        type: "pan",
-        holder: "individual",
-        unless: { customer_type: ["non_individual"] },
-      },
-      { id: "gstin", type: "gstin", show_when: { customer_type: BUSINESS } },
-      { id: "udyam", type: "udyam", show_when: { customer_type: BUSINESS } },
-      { id: "application_id", type: "text" },
-      { id: "existing_loan_account", type: "text", show_when: { case_type: TRANSFER } },
-    ],
-  },
-  sections: [
-    {
-      id: "case",
-      repeat: null,
-      show_when: null,
-      fields: [
-        choice("customer_type", CUSTOMER_TYPES, { required: true }),
-        choice("case_type", LAP_PRODUCT.case_types),
-        choice("program", PROGRAMS),
-        field("amount_inr", "amount", { required: true }),
-        field("tenure_months", "months", { required: true }),
-        field("application_id", "text"),
-        field("customer_id", "text"),
-        choice("branch", BRANCHES),
-        choice("bank_stage", STAGES),
-        choice("channel", CHANNELS),
-      ],
-    },
-    {
-      id: "applicants",
-      repeat: { min: 1, max: 6 },
-      show_when: null,
-      fields: [
-        field("name", "text", { required: true }),
-        choice("role", LISTS.party_roles_lap, { required: true }),
-        choice("relationship", LISTS.relationships),
-        field("pan", "pan", {
-          holder: "individual",
-          unless: { customer_type: ["non_individual"] },
-          alternative: "form_60",
-        }),
-        field("form_60", "yes_no"),
-        field("aadhaar_last4", "digits", { length: 4 }),
-        field("income_considered", "yes_no"),
-        field("property_owner", "yes_no"),
-      ],
-    },
-    {
-      id: "business",
-      repeat: null,
-      show_when: { customer_type: BUSINESS },
-      fields: [
-        field("business_name", "text"),
-        choice("constitution", CONSTITUTIONS),
-        field("gstin", "gstin"),
-        field("udyam", "udyam"),
-        field("business_start_date", "date"),
-        field("nature_of_business", "text"),
-      ],
-    },
-    {
-      id: "loan",
-      repeat: null,
-      show_when: null,
-      fields: [
-        choice("loan_purpose", LISTS.loan_purposes),
-        field("existing_lender", "text", { show_when: { case_type: TRANSFER } }),
-        field("existing_loan_account", "text", { show_when: { case_type: TRANSFER } }),
-        field("existing_outstanding_inr", "amount", { show_when: { case_type: TRANSFER } }),
-        field("existing_emi_inr", "amount", { show_when: { case_type: TRANSFER } }),
-      ],
-    },
-    {
-      id: "properties",
-      repeat: { min: 1, max: 3 },
-      show_when: null,
-      fields: [
-        choice("property_type", LISTS.property_types, { required: true }),
-        choice("occupancy", LISTS.occupancies),
-        field("address", "text"),
-        field("pincode", "pincode"),
-        field("owners", "parties", { from_section: "applicants" }),
-        field("declared_value_inr", "amount"),
-        field("area_sqft", "number"),
-        choice("construction", LISTS.constructions),
-      ],
-    },
-    {
-      id: "existing_loans",
-      repeat: { min: 0, max: 10 },
-      show_when: null,
-      fields: [
-        field("lender", "text"),
-        choice("loan_type", LISTS.loan_types),
-        field("outstanding_inr", "amount"),
-        field("emi_inr", "amount"),
-        field("to_be_closed", "yes_no"),
-      ],
-    },
-    {
-      id: "declared_income",
-      repeat: null,
-      show_when: null,
-      fields: [
-        field("declared_monthly_salary_inr", "amount"),
-        field("declared_annual_business_income_inr", "amount"),
-        field("declared_rental_income_inr", "amount"),
-        field("declared_other_income_inr", "amount"),
-      ],
-    },
-  ],
-};
 
 const BBG_FORM: IntakeProduct = {
   start: {
@@ -588,7 +429,7 @@ export const META: Meta = {
   product_case_types: { lap: LAP_CASE_TYPES },
   customer_types: [...CONSTITUTIONS.filter((c) => c.id !== "unknown"), ...CUSTOMER_TYPES],
   programs: PROGRAMS,
-  intake: { bbg: BBG_FORM, lap: LAP_FORM },
+  intake: { bbg: BBG_FORM },
   form_field_max_kb: 256,
   case_types: CASE_TYPES,
   branches: BRANCHES,
@@ -2734,6 +2575,8 @@ export function norm(
     source: "provisional",
     note: null,
     provisional: true,
+    scope: "case",
+    parts: [],
     ...n,
   };
 }
@@ -2786,6 +2629,7 @@ function policyGroup(
 /** Kestrel: a loss-making year, a debt / equity deviation, open blocking items, figures still under review. */
 export const POLICY = {
   case_id: KESTREL,
+  product: "bbg",
   period: "FY 2025-26",
   config_version: "v3",
   norms: [
@@ -2924,6 +2768,7 @@ export const POLICY = {
 /** Saffron: negative net worth, so the leverage norms have no meaningful value. */
 export const SAFFRON_POLICY = {
   case_id: SAFFRON,
+  product: "bbg",
   period: "FY 2025-26",
   config_version: "v3",
   norms: [

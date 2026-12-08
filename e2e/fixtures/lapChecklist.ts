@@ -196,15 +196,6 @@ const ITEMS: ChecklistItemState[] = [
     "missing",
     "Loan application form signed by every applicant, with the declarations, the consent and a photograph of each applicant",
   ),
-  req(
-    "lap_bt_foreclosure_letter",
-    "Foreclosure letter",
-    CASE,
-    "pre_disbursal",
-    "missing",
-    "Foreclosure letter, stating the amount payable to close the loan",
-    { weight: 2 },
-  ),
 ];
 
 const NOT_APPLICABLE: NotApplicableItem[] = [

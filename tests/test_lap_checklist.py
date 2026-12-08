@@ -8,6 +8,7 @@ document satisfies, not how it was read. Every name is fictional."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ from engine.configstore.schema import LapItemDef, LapPendingType, cross_check
 from engine.contracts import LapApplicant, LapCaseDetail
 from engine.lap.checklist import derive
 from engine.lap.config import load_lap_config
+from tests import lap_support
 from tests.conftest import ANALYST, RM, new_case, set_as_of, sign_in
 from tests.triangulation import add_doc
 
@@ -29,11 +31,12 @@ PAN_B = "PQRST6789K"
 AS_OF = "2026-09-29"
 SALARIED_SET = {"lap_salary_slips", "lap_form_16", "lap_salary_certificate", "lap_salary_account_statements"}
 BUSINESS_SET = {"lap_itr", "lap_financials_latest", "lap_financials_previous", "lap_business_bank_statements"}
-BT_ITEMS = {"lap_bt_sanction_letter", "lap_bt_loan_statement", "lap_bt_repayment_schedule",
-            "lap_bt_foreclosure_letter", "lap_bt_document_list"}
+# The foreclosure letter is not asked for (the bank does not require it).
+BT_ITEMS = {"lap_bt_sanction_letter", "lap_bt_loan_statement", "lap_bt_repayment_schedule", "lap_bt_document_list"}
 KYC = {"lap_pan_individual", "lap_identity_proof", "lap_address_proof"}
 PROPERTY_ITEMS = {"lap_title_deed", "lap_title_chain", "lap_property_tax", "lap_occupancy_certificate",
-                  "lap_approved_plan"}
+                  "lap_approved_plan", "lap_valuation_report", "lap_title_search_report",
+                  "lap_encumbrance_certificate", "lap_cersai_search"}
 
 
 def applicant(name: str, profile: str | None, role: str | None = None, **values) -> dict:
@@ -44,9 +47,9 @@ def applicant(name: str, profile: str | None, role: str | None = None, **values)
 def body(applicants: list[dict], properties: list[dict] | None = None, case_type: str = "fresh") -> dict:
     places = properties if properties is not None else [{"city": "Pune", "pin": "411038"}]
     return {
-        "loan": {"case_type": case_type, "loan_amount_inr": 8_500_000},
-        "applicants": [{"key": f"a{n}", "values": v} for n, v in enumerate(applicants, start=1)],
-        "properties": [{"key": f"p{n}", "values": v} for n, v in enumerate(places, start=1)],
+        "loan": lap_support.loan({"case_type": case_type, "loan_amount_inr": 8_500_000}),
+        "applicants": [{"key": f"a{n}", "values": lap_support.applicant(v)} for n, v in enumerate(applicants, start=1)],
+        "properties": [{"key": f"p{n}", "values": lap_support.prop(v)} for n, v in enumerate(places, start=1)],
     }
 
 
@@ -185,7 +188,8 @@ def test_a_balance_transfer_asks_for_the_existing_lenders_documents(client: Test
     found = items(r)
     assert BT_ITEMS <= set(found)
     assert {found[i]["section"] for i in BT_ITEMS} == {"Case documents"}
-    assert found["lap_bt_foreclosure_letter"]["stage"] == "pre_disbursal"
+    assert found["lap_bt_document_list"]["stage"] == "pre_disbursal"
+    assert "lap_bt_foreclosure_letter" not in found and "lap_bt_foreclosure_letter" not in absent(r)
     assert not BT_ITEMS & set(absent(r))
 
 
@@ -216,8 +220,17 @@ def test_two_properties_each_get_the_property_papers_and_only_a_flat_the_society
     assert absent(r)["lap_society_noc:p2"]["reason"] == "Property 2 is recorded as residential independent house"
 
 
-def test_a_property_without_a_type_is_not_asked_for_the_society_noc(client: TestClient):
+def test_a_property_without_a_type_is_not_asked_for_the_society_noc(client: TestClient, published_data_root: Path):
+    # A property needs its type before a case is created (config/lap_intake.yaml); a case made before that rule
+    # may have none, and its checklist still says why the society NOC is not asked for.
     headers, case_id = create(client, body([applicant("Anil Joshi", "salaried")], [{"pin": "411038"}]))
+    conn = db.connect(published_data_root)
+    try:
+        conn.execute('UPDATE lap_properties SET "values" = ? WHERE case_id = ? AND key = ?',
+                     (json.dumps({"pin": "411038", "owners": ["a1"]}), case_id, "p1"))
+        conn.commit()
+    finally:
+        conn.close()
     r = checklist(client, headers, case_id)
     assert absent(r)["lap_society_noc:p1"]["reason"] == "no property type is given for Property 1"
     assert "Property 1 · 411038" in r["groups"]
@@ -415,7 +428,9 @@ def test_every_reader_of_the_checklist_works_on_a_lap_case(client: TestClient, p
         assert inputs.values["blocking_items_open"].value > 0
         policy.assess(conn, published_data_root, case)
         assert reads.readiness(conn, published_data_root, case).groups
-        assert recalculation.snapshot(conn, published_data_root, case_id) is not None
+        snap = recalculation.snapshot(conn, published_data_root, case_id)
+        assert snap is not None and snap.figures == {} and snap.period is None, "no business-banking figure"
+        assert snap.norms and all(n.startswith("L") for n in snap.norms), "the LAP norms, not business banking's"
         memo = cam.build(conn, published_data_root, case)
         assert memo is not None
         assert applicable_items(published_data_root, case, None) == ([], False), "no business-banking item"

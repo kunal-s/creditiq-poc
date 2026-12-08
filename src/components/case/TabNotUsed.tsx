@@ -7,13 +7,24 @@ import { t } from "@/config/terminology";
 //
 // Test ids: tab-not-used (data-step), tab-not-used-open.
 
-export function TabNotUsed({ caseId, step }: { caseId: string; step: string }) {
+export function TabNotUsed({
+  caseId,
+  step,
+  lapOnly = false,
+}: {
+  caseId: string;
+  step: string;
+  /** A loan against property step opened on an appraisal of another product. */
+  lapOnly?: boolean;
+}) {
   return (
     <div className="px-4 py-5 sm:px-6" data-testid="tab-not-used" data-step={step}>
       <Panel title={t("lap.tabNotUsed.title")}>
         <div className="space-y-3 px-4 py-4">
           <p className="text-[13px] text-muted-foreground">
-            {t("lap.tabNotUsed.body", { step: t(`caseTab.${step}`) })}
+            {t(lapOnly ? "lap.tabNotUsed.bodyLapOnly" : "lap.tabNotUsed.body", {
+              step: t(`caseTab.${step}`),
+            })}
           </p>
           <Link
             to="/appraisals/$caseId"

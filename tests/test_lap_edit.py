@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from engine import db
+from tests import lap_support
 from tests.conftest import ANALYST, MANAGER, RM, sign_in
 from tests.test_lap_checklist import PAN_A, PAN_B, absent, applicant, body, checklist, create, items
 from tests.triangulation import add_doc
@@ -58,7 +59,7 @@ def test_changing_a_profile_rederives_the_checklist_and_moves_items_to_not_appli
 
 def test_other_income_and_role_can_change(client: TestClient):
     headers, case_id = _two(client)
-    new = {"name": "Anil Joshi", "role": "guarantor", "profile": "salaried", "other_income": ["rental"]}
+    new = lap_support.applicant({"name": "Anil Joshi", "role": "guarantor", "profile": "salaried", "other_income": ["rental"]})
     response = _put(client, headers, f"/api/lap/cases/{case_id}/applicants/a2", {"values": new, "reason": REASON})
     assert response.status_code == 200, response.text
     a2 = response.json()["applicants"][1]
@@ -79,7 +80,7 @@ def test_a_change_is_checked_as_creation_checks_it_and_leaves_the_case_as_it_was
 
 def test_a_reason_is_required(client: TestClient):
     headers, case_id = _two(client)
-    new = {"name": "Anil Joshi", "role": "co_applicant", "profile": "salaried"}
+    new = lap_support.applicant({"name": "Anil Joshi", "role": "co_applicant", "profile": "salaried"})
     for reason in ("", "   "):
         response = _put(client, headers, f"/api/lap/cases/{case_id}/applicants/a2", {"values": new, "reason": reason})
         assert response.status_code == 422
@@ -101,7 +102,7 @@ def test_each_change_is_in_the_decision_log_with_who_when_why_and_before_after_p
 
 def test_adding_a_co_applicant_takes_the_next_key_and_a_removed_key_is_never_reused(client: TestClient):
     headers, case_id = _two(client)
-    row = {"name": "Ravi Joshi", "role": "guarantor", "profile": "salaried"}
+    row = lap_support.applicant({"name": "Ravi Joshi", "role": "guarantor", "profile": "salaried"})
     added = client.post(f"/api/lap/cases/{case_id}/applicants", json={"values": row, "reason": REASON},
                         headers=headers)
     assert added.status_code == 201, added.text
@@ -191,7 +192,7 @@ def test_an_owner_who_is_not_on_the_case_is_refused_as_at_creation(client: TestC
 def test_changing_the_case_type_rederives_the_checklist_and_updates_the_case_row(client: TestClient):
     headers, case_id = _two(client)
     assert "lap_bt_sanction_letter" in absent(checklist(client, headers, case_id))
-    loan = {"case_type": "balance_transfer", "loan_amount_inr": 8_500_000, "existing_lender": "Another Bank"}
+    loan = lap_support.loan({"case_type": "balance_transfer", "loan_amount_inr": 8_500_000, "existing_lender": "Another Bank"})
     response = _put(client, headers, f"/api/lap/cases/{case_id}/loan", {"loan": loan, "reason": REASON})
     assert response.status_code == 200, response.text
     assert "lap_bt_sanction_letter" in items(checklist(client, headers, case_id))
@@ -202,7 +203,7 @@ def test_changing_the_case_type_rederives_the_checklist_and_updates_the_case_row
 
 def test_a_value_the_case_type_hides_is_refused(client: TestClient):
     headers, case_id = _two(client)
-    loan = {"case_type": "fresh", "loan_amount_inr": 8_500_000, "existing_lender": "Another Bank"}
+    loan = lap_support.loan({"case_type": "fresh", "loan_amount_inr": 8_500_000, "existing_lender": "Another Bank"})
     assert _put(client, headers, f"/api/lap/cases/{case_id}/loan",
                 {"loan": loan, "reason": REASON}).status_code == 422
 
@@ -223,7 +224,7 @@ def test_the_query_list_follows_a_change(client: TestClient):
         return [q["text"] for q in rows if q["group"] == "documents_needed" and not q.get("resolved")]
 
     assert any("Form 16" in t and "Anil Joshi" in t for t in needed())
-    new = {"name": "Anil Joshi", "role": "co_applicant", "profile": "non_earning"}
+    new = lap_support.applicant({"name": "Anil Joshi", "role": "co_applicant", "profile": "non_earning"})
     assert _put(client, headers, f"/api/lap/cases/{case_id}/applicants/a2",
                 {"values": new, "reason": REASON}).status_code == 200
     assert not any("Form 16" in t and "Anil Joshi" in t for t in needed())
@@ -231,7 +232,7 @@ def test_the_query_list_follows_a_change(client: TestClient):
 
 def test_who_may_change_a_case(client: TestClient):
     headers, case_id = _two(client)
-    new = {"name": "Anil Joshi", "role": "co_applicant", "profile": "senp"}
+    new = lap_support.applicant({"name": "Anil Joshi", "role": "co_applicant", "profile": "senp"})
     path = f"/api/lap/cases/{case_id}/applicants/a2"
     assert _put(client, sign_in(client, ANALYST), path, {"values": new, "reason": REASON}).status_code == 200
     assert _put(client, sign_in(client, MANAGER), path, {"values": new, "reason": REASON}).status_code == 403

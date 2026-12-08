@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -481,6 +482,16 @@ def _ingest_file(r: sqlite3.Row, assigned_type: str | None = None) -> IngestFile
                       label_hint=r["label_hint"], assigned_type=assigned_type)
 
 
+def case_product(conn: sqlite3.Connection, case_id: str) -> str | None:
+    """The case's product, sent with every request to the service, which classifies the case's files among that
+    product's document types only (config/ingestion/document_types.json `products`). A case created before products
+    were recorded is of the default product."""
+    from .config import option_default
+
+    row = conn.execute("SELECT product FROM cases WHERE id = ?", (case_id,)).fetchone()
+    return (row["product"] if row is not None else None) or option_default("products")
+
+
 def _check_version(result: IngestResult, ctx: Context) -> None:
     if result.config.version != ctx.version:
         raise IngestError(f"the service used configuration {result.config.version}, expected {ctx.version}")
@@ -508,10 +519,11 @@ def process_files(conn: sqlite3.Connection, root: Path, job_id: str, case_id: st
 
         ctx = Context.load(root)
         files_dir = case_files_dir(case_id, root)
+        product = case_product(conn, case_id)
 
         def read(r: sqlite3.Row) -> tuple[IngestResult, str, float]:
             """On a worker thread: the service call only. Storing stays on this thread's connection."""
-            request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[_ingest_file(r)])
+            request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[_ingest_file(r)], product=product)
             started_at = now_iso()
             t0 = time.perf_counter()
             answer = client.process(request, {r["id"]: (files_dir / r["stored_name"]).read_bytes()})
@@ -574,7 +586,7 @@ def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_i
         spec = _ingest_file(file_row, assigned_type=types[0])
     if pages:
         spec = spec.model_copy(update={"pages": sorted(pages)})
-    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec])
+    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec], product=case_product(conn, case_id))
     payloads = {file_row["id"]: (case_files_dir(case_id, root) / file_row["stored_name"]).read_bytes()}
     started_at = now_iso()
     t0 = time.perf_counter()
@@ -651,7 +663,7 @@ def _read_as(conn: sqlite3.Connection, root: Path, ctx: Context, job_id: str, ca
     else:
         spec = _ingest_file(file_row, assigned_type=type_id)
     spec = spec.model_copy(update={"pages": sorted(pages)})
-    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec])
+    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec], product=case_product(conn, case_id))
     payloads = {file_row["id"]: (case_files_dir(case_id, root) / file_row["stored_name"]).read_bytes()}
     started_at = now_iso()
     t0 = time.perf_counter()
@@ -696,7 +708,7 @@ def recheck_integrity(conn: sqlite3.Connection, root: Path, job_id: str, case_id
     if the_type not in ctx.types:
         the_type = None  # a type assigned by hand that is not published (loan against property) is not the service's to read
     request = IngestRequest(case_ref=case_id, config_version=ctx.version,
-                            files=[_ingest_file(file_row, assigned_type=the_type)])
+                            files=[_ingest_file(file_row, assigned_type=the_type)], product=case_product(conn, case_id))
     payloads = {file_row["id"]: (case_files_dir(case_id, root) / file_row["stored_name"]).read_bytes()}
     result = client.process(request, payloads)
     _check_version(result, ctx)
@@ -746,7 +758,22 @@ def refresh_case(conn: sqlite3.Connection, root: Path, case_id: str, *, running_
             # existed: the checks wait for the next publish.
             pass
     queries.refresh(conn, root, case_id)
+    if case is not None and case.product == "lap":
+        _sync_verifications(conn, case_id)
     _update_stage(conn, root, case_id, running_job)
+
+
+def _sync_verifications(conn: sqlite3.Connection, case_id: str) -> None:
+    """A loan against property case's verifications: a report that arrived is linked to its task and read (L-15.4).
+    A failure here is reported in the log and never stops the case's other checks."""
+    from .lap import verifications
+
+    try:
+        verifications.sync(conn, case_id)
+    except verifications.VerificationError:
+        pass   # a case with no loan against property form has no verifications
+    except Exception:   # noqa: BLE001 - the verifications are read again on their own screen
+        logging.getLogger(__name__).exception("case %s: the verifications could not be synced", case_id)
 
 
 def _update_stage(conn: sqlite3.Connection, root: Path, case_id: str, running_job: str | None) -> None:

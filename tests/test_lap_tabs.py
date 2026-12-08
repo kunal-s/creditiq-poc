@@ -12,9 +12,10 @@ from engine.config import product_tabs
 from tests.conftest import RM, new_case, sign_in
 from tests.test_lap_checklist import applicant, body, create
 
-# A loan against property case has every tab business banking has (config/app.yaml), so all six stages.
-LAP_TABS = ["overview", "identity", "documents", "extraction", "completeness", "crossVerification", "policy",
-            "outputs", "rating", "submission", "comparison"]
+# A loan against property case has every tab business banking has (config/app.yaml), so all six stages, and its
+# own Verifications tab, which has no stage.
+LAP_TABS = ["overview", "identity", "documents", "extraction", "completeness", "verifications", "crossVerification",
+            "policy", "outputs", "rating", "submission", "comparison"]
 HIDDEN_STAGES: set[str] = set()
 SHOWN_STAGES = ["documents", "extraction", "completeness", "cross_verification", "policy", "outputs"]
 

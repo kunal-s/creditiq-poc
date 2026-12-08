@@ -24,6 +24,8 @@ class LapField(BaseModel):
     """The key of the list it offers, in LapForm.options (select and checks)."""
     required: Literal["all", "first"] | None = None
     """`all`: every row needs it; `first`: the first row only; None: optional."""
+    zero_allowed: bool = False
+    """An amount that may be 0 (an applicant who pays no loan instalments); other amounts must be above 0."""
     show_when: dict[str, list[str | bool]] = Field(default_factory=dict)
     """Shown only when every key matches: `row` with `first` or `others` tests the row's position; any
     other key names a field of the same row (or of the loan section) and lists the values that show it."""
@@ -35,7 +37,9 @@ class LapSection(BaseModel):
     min_rows: int = 1
     max_rows: int = 1
     required_any: list[str] = Field(default_factory=list)
-    """At least one of these fields on the first row."""
+    """At least one of these fields on each row `required_any_rows` names."""
+    required_any_rows: Literal["all", "first"] = "first"
+    """Which rows need one of `required_any`: `all`, or the `first` row only."""
     fields: list[LapField]
 
 

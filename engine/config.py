@@ -114,6 +114,9 @@ class ProductConfig:
     customer_types: tuple[str, ...]
     programs: tuple[str, ...]
     minimum: tuple[str, ...]
+    form: str | None = None
+    """The form the product is created from when it is not config/intake.yaml's (config/app.yaml `form`:
+    lap, config/lap_intake.yaml and engine/lap, which check it), else None."""
 
     @property
     def constitution_based(self) -> bool:
@@ -123,6 +126,8 @@ class ProductConfig:
 
 #: The fields a product's `minimum` can name, and what each one means (engine/intake.py `missing_minimum`).
 MINIMUM_FIELDS = ("borrower", "facilities", "amount_inr", "applicants", "customer_type", "tenure_months", "properties")
+#: The forms other than config/intake.yaml's a product may be created from (config/app.yaml `form`).
+OWN_FORMS = ("lap",)
 
 
 @lru_cache
@@ -152,19 +157,26 @@ def _check_product(raw: dict, cfg: dict) -> ProductConfig:
     bad = [m for m in raw.get("minimum") or [] if m not in MINIMUM_FIELDS]
     if bad:
         raise ConfigError(f"products.{pid}.minimum: unknown fields {bad}")
+    form = raw.get("form")
+    if form is not None and form not in OWN_FORMS:
+        raise ConfigError(f"products.{pid}.form: unknown form {form!r}; known: {list(OWN_FORMS)}")
+    if form is not None and raw.get("minimum"):
+        raise ConfigError(f"products.{pid}.minimum: a product created from its own form takes its required "
+                          "values from that form")
     if not raw.get("prefix") or not re.fullmatch(r"[A-Z]{2,4}", raw["prefix"]):
         raise ConfigError(f"products.{pid}.prefix must be 2 to 4 capital letters")
     return ProductConfig(
         id=pid, label=raw["label"], prefix=raw["prefix"],
         case_types=tuple(raw.get("case_types") or ()), stages=tuple(raw.get("stages") or ()),
         customer_types=tuple(raw.get("customer_types") or ()), programs=tuple(raw.get("programs") or ()),
-        minimum=tuple(raw.get("minimum") or ()),
+        minimum=tuple(raw.get("minimum") or ()), form=form,
     )
 
 
 def products() -> list[ProductConfig]:
     """The configured products, validated: every list names ids that are defined, prefixes are unique,
-    the default is a product, and every product has a form in config/intake.yaml."""
+    the default is a product, and every product is created from a form: its own (`form`, checked by its
+    own configuration) or config/intake.yaml's, never both."""
     cfg = load_app_config()
     found = [_check_product(raw, cfg) for raw in cfg["products"]["options"]]
     ids = [p.id for p in found]
@@ -176,9 +188,12 @@ def products() -> list[ProductConfig]:
     if cfg["products"].get("default") not in ids:
         raise ConfigError("products.default is not a product")
     intake = load_intake_config()
-    missing = [i for i in ids if i not in intake]
+    missing = [p.id for p in found if p.form is None and p.id not in intake]
     if missing:
         raise ConfigError(f"config/intake.yaml has no form for {missing}")
+    both = [p.id for p in found if p.form is not None and p.id in intake]
+    if both:
+        raise ConfigError(f"config/intake.yaml has a form for {both}, created from their own form instead")
     return found
 
 

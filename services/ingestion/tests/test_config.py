@@ -11,10 +11,11 @@ from .conftest import CONFIG
 def test_loads_every_type(cfg):
     # The nine of the PoC's first scope, then the declaration of existing facilities, the sanction
     # letter and the commercial bureau report (test plan TC-20, TC-23), then the nine added for the
-    # restructure (decision 14), then the 28 loan against property documents, switched off for the
-    # classifier (a person assigns them).
-    assert len(cfg.document_types.documents) == 50
-    assert len(cfg.document_types.enabled_ids()) == 22
+    # restructure (decision 14), then the 30 loan against property documents (the Aadhaar, the property tax receipt and the valuation report added). Ten of them are switched on for the classifier
+    # for loan against property cases only (`products: [lap]`); the rest a person assigns.
+    assert len(cfg.document_types.documents) == 62
+    assert len(cfg.document_types.enabled_ids()) == 51
+    assert len(cfg.document_types.enabled_ids("bbg")) == 22 and len(cfg.document_types.enabled_ids("lap")) == 51
     assert cfg.document_types.by_id()["director_kyc"].schema_.fields[1].name == "din"  # added 6 Oct
 
 
@@ -73,6 +74,13 @@ def test_bad_regex_is_rejected_at_load(tmp_path):
         load_dir(d)
 
 
+def test_a_bad_regex_where_a_label_value_ends_is_rejected_at_load(tmp_path):
+    d = _edited(tmp_path, "fields.yaml",
+                lambda x: x["types"]["salary_slip"]["fields"]["employee_name"].update(ends_before="(unclosed"))
+    with pytest.raises(ConfigError, match="bad regex"):
+        load_dir(d)
+
+
 def test_unknown_key_is_rejected(tmp_path):
     d = _edited(tmp_path, "quality.yaml", lambda x: x.update(max_pagez=1))
     with pytest.raises(ConfigError):
@@ -123,8 +131,9 @@ def test_threshold_edit_changes_hash_and_behaviour(cfg, tmp_path):
 
 def test_every_type_names_a_document_fields_category(cfg):
     cats = {t.document_type: t.category for t in cfg.document_types.documents}
-    # The three categories of the classification restructure (decision 14); GST returns are Financials.
-    assert set(cats.values()) == {"identity", "financials", "banking"}
+    # The three categories of the classification restructure (decision 14); GST returns are Financials. A loan against
+    # property's property papers are a fourth.
+    assert set(cats.values()) == {"identity", "financials", "banking", "property"}
     assert cats["company_pan"] == cats["certificate_of_incorporation"] == "identity"
     assert cats["gstr_3b"] == cats["gstr_1"] == "financials"
 

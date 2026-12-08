@@ -17,6 +17,7 @@ from pathlib import Path
 from . import case_types, jobs
 from .configstore import reader
 from .db import log_decision, transaction
+from .lap import document_types as lap_document_types
 from .review_items import close_item
 from .util import dumps, now_iso
 
@@ -66,7 +67,10 @@ def apply_types(conn: sqlite3.Connection, root: Path, case_id: str, doc: sqlite3
     if len(wanted) > MAX_TYPES:
         raise CorrectionError(422, f"a document is given at most {MAX_TYPES} types")
     known = {t.id for t in reader.load_document_types(root).types} | set(case_types.names(conn, case_id))
-    unknown = [t for t in wanted if t not in known]
+    # A loan against property case also takes the checklist's pending types (TC-L14). The service reads only published
+    # types, so a document given one is not read again: the person's word is its type, and the checklist counts it.
+    by_hand = lap_document_types.assignable_ids(conn, root, case_id)
+    unknown = [t for t in wanted if t not in known and t not in by_hand]
     if unknown:
         raise CorrectionError(422, "not a published document type or one made for this case: " + ", ".join(unknown))
     group = same_pages(conn, doc)
@@ -85,6 +89,9 @@ def apply_types(conn: sqlite3.Connection, root: Path, case_id: str, doc: sqlite3
     reread = list(zip(freed, added))
     set_aside = freed[len(added):]
     fresh = added[len(freed):]
+    if by_hand & set(fresh):
+        raise CorrectionError(422, "a type marked by hand is not read from the pages, so it can only replace a type they "
+                                   "hold, not be added as another document: " + ", ".join(t for t in fresh if t in by_hand))
     cleared: dict[str, list] = {}
     for row, _ in reread:
         cleared[row["id"]] = _clear(conn, case_id, row, actor, keep_item)
@@ -95,9 +102,10 @@ def apply_types(conn: sqlite3.Connection, root: Path, case_id: str, doc: sqlite3
     for row in set_aside:
         cleared[row["id"]] = _clear(conn, case_id, row, actor, keep_item)
         conn.execute("UPDATE documents SET status = 'superseded' WHERE id = ?", (row["id"],))
+    # The job reads again only what the service can read; a document marked by hand is left as the person set it.
     job_id = jobs.enqueue(conn, case_id=case_id, kind="retype_document", payload={
-        "document_id": doc["id"], "reread": [r["id"] for r, _ in reread], "add": fresh, "pages": document_pages(doc),
-        "types": wanted})
+        "document_id": doc["id"], "reread": [r["id"] for r, t in reread if t not in by_hand], "add": fresh,
+        "pages": document_pages(doc), "types": wanted})
     return {"document_id": doc["id"], "from_types": [t for r in group for t in effective_types(r)[:1]],
             "to_types": wanted, "kept": kept, "reread": {r["id"]: t for r, t in reread},
             "set_aside": [r["id"] for r in set_aside], "added": fresh, "cleared": cleared,

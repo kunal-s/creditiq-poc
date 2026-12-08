@@ -1304,6 +1304,7 @@ def test_every_check_short_of_documents_names_each_document_in_one_wording(clien
         "PAN card": "the PAN card",
         "Form 60": "the form 60",
         "Identity proof": "the identity proof",
+        "Aadhaar (masked)": "the aadhaar (masked)",   # a proper name lower-cased today, as Form 26AS above
         "Signature proof": "the signature proof",
         "Address proof": "the address proof",
         "Salary slip": "the salary slip",
@@ -1321,13 +1322,24 @@ def test_every_check_short_of_documents_names_each_document_in_one_wording(clien
         "Loan agreement": "the loan agreement",
         "Loan statement of account": "the loan statement of account",
         "Repayment schedule": "the repayment schedule",
-        "Foreclosure letter": "the foreclosure letter",
+        "Lender's list of documents": "the lender's list of documents",
         "Property title documents": "the property title documents",
+        "Approved building plan": "the approved building plan",
+        "Society NOC": "the society NOC",
         "Property completion certificate": "the property completion certificate",
+        "Property tax receipt": "the property tax receipt",
+        "Technical valuation report": "the technical valuation report",
         "Rent agreement": "the rent agreement",
         "Agricultural land and income proof": "the agricultural land and income proof",
         "Commission certificate": "the commission certificate",
         "Affidavit or declaration": "the affidavit or declaration",
+        "Foreclosure letter": "the foreclosure letter",
+        "Field investigation (FI) report": "the field investigation (FI) report",
+        "Title search report": "the title search report",
+        "Encumbrance certificate": "the encumbrance certificate",
+        "CERSAI search report": "the CERSAI search report",
+        "RCU report": "the RCU report",
+        "Land record (7/12 extract)": "the land record (7/12 extract)",
     }
     assert xv_cards.documents(["Director KYC", "GSTR-3B", "Income tax return"]) == (
         "the director KYC, the GSTR-3B and the income tax return")

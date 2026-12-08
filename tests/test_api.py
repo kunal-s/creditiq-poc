@@ -270,21 +270,28 @@ def test_f07a_the_figures_read_are_served_apart_from_the_file_list(client, publi
     assert page.status_code == 200 and page.headers["content-type"] == "image/png"
 
 
-def test_store_migrates_to_version_28(published_data_root):
+def test_store_migrates_to_version_32(published_data_root):
     from engine import db
 
     conn = db.connect(published_data_root)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS) == 30
+        # Every migration has run, up to 32 (what was read from a verification's report).
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS) == 32
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         finding_columns = {r["name"] for r in conn.execute("PRAGMA table_info(findings)")}
         case_columns = {r["name"] for r in conn.execute("PRAGMA table_info(cases)")}
         file_columns = {r["name"] for r in conn.execute("PRAGMA table_info(files)")}
         log_columns = {r["name"] for r in conn.execute("PRAGMA table_info(model_log)")}
         document_columns = {r["name"] for r in conn.execute("PRAGMA table_info(documents)")}
+        verification_columns = {r["name"] for r in conn.execute("PRAGMA table_info(lap_verifications)")}
     finally:
         conn.close()
     assert {"reference_records", "reference_items", "comparison_adjudications"} <= tables
+    # 32: what was read from a verification's report and who linked it; the risk containment pack.
+    assert "lap_verification_packs" in tables
+    assert {"outcome_read", "outcome_read_evidence", "linked_by"} <= verification_columns
+    # 31: a loan against property case's verifications.
+    assert "lap_verifications" in tables
     # 28: case numbers per product, and what the intake form records.
     assert "case_seq_prefix" in tables
     assert {"customer_type", "program", "tenure_months", "intake_groups"} <= case_columns

@@ -726,7 +726,83 @@ MIGRATIONS: list[str | Callable[[sqlite3.Connection], None]] = [
     );
     CREATE INDEX IF NOT EXISTS lap_drafts_owner ON lap_drafts(owner, updated_at);
     """,
+    # 31: the legal, technical and RCU verifications of a loan against property case (L-15; engine/lap/verifications.py).
+    # One row per task the configuration proposed (config/lap_verifications.yaml), never deleted while the case is
+    # kept: a task its property or the configuration no longer asks for is marked not needed. Written as a function,
+    # like 28, and guarded (ensure_guarded): a store another working copy carried past 31 without it still gets it.
+    lambda conn: _lap_verifications(conn),
+    # 32: what the engine read from a verification's report, and who linked it (L-15.4, L-15.5): the outcome read
+    # (never the outcome a person recorded), the evidence it was read from, and who linked the report to the task
+    # ('system' when the engine did, else a person; NULL while nobody has), so a person's link is never overridden.
+    # And the documents fixed for risk containment when it is initiated (L-15.2). Additive and idempotent, and
+    # guarded like 31.
+    lambda conn: _lap_verification_reading(conn),
 ]
+
+_LAP_VERIFICATIONS = """
+    CREATE TABLE IF NOT EXISTS lap_verifications (
+        id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL,
+        kind TEXT NOT NULL,                -- config/lap_verifications.yaml `kinds`
+        scope TEXT NOT NULL,               -- a property key (p1 ...) or 'case'
+        slot INTEGER NOT NULL DEFAULT 1,   -- which of the kind's tasks for the scope (the valuer's number)
+        scope_label TEXT,                  -- the property as last named on the case
+        not_needed TEXT,                   -- NULL while needed, else property_removed or not_proposed
+        status TEXT NOT NULL,
+        vendor TEXT,
+        date_initiated TEXT,               -- ISO day
+        date_report_received TEXT,         -- ISO day
+        outcome TEXT,
+        remarks TEXT,
+        document_id TEXT,                  -- a document on the case
+        proposed_at TEXT NOT NULL,
+        changed_at TEXT,
+        changed_by TEXT,
+        UNIQUE (case_id, kind, scope, slot),
+        CHECK (not_needed IS NULL OR not_needed IN ('property_removed', 'not_proposed'))
+    );
+    CREATE INDEX IF NOT EXISTS lap_verifications_case ON lap_verifications(case_id)
+"""
+
+
+def _lap_verifications(conn: sqlite3.Connection) -> None:
+    for statement in _LAP_VERIFICATIONS.split(";"):
+        if statement.strip():
+            conn.execute(statement)
+
+
+_VERIFICATION_READING_COLUMNS = (("outcome_read", "TEXT"), ("outcome_read_evidence", "TEXT"), ("linked_by", "TEXT"))
+_LAP_VERIFICATION_PACKS = """
+    CREATE TABLE IF NOT EXISTS lap_verification_packs (
+        task_id TEXT PRIMARY KEY,          -- the risk containment task whose documents were fixed
+        case_id TEXT NOT NULL,
+        frozen_at TEXT NOT NULL,
+        frozen_by TEXT NOT NULL,
+        picks TEXT NOT NULL                -- JSON: each document with the reasons it was chosen
+    );
+    CREATE INDEX IF NOT EXISTS lap_verification_packs_case ON lap_verification_packs(case_id)
+"""
+
+
+def _lap_verification_reading(conn: sqlite3.Connection) -> None:
+    have = {row[1] for row in conn.execute("PRAGMA table_info(lap_verifications)")}
+    for column, kind in _VERIFICATION_READING_COLUMNS:
+        if column not in have:
+            conn.execute(f"ALTER TABLE lap_verifications ADD COLUMN {column} {kind}")
+    for statement in _LAP_VERIFICATION_PACKS.split(";"):
+        if statement.strip():
+            conn.execute(statement)
+
+
+def _has_lap_verification_reading(conn: sqlite3.Connection) -> bool:
+    have = {row[1] for row in conn.execute("PRAGMA table_info(lap_verifications)")}
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    return {c for c, _ in _VERIFICATION_READING_COLUMNS} <= have and "lap_verification_packs" in tables
+
+
+def _has_lap_verifications(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lap_verifications'").fetchone() \
+        is not None
 
 _LAP_TABLES = """
     CREATE TABLE IF NOT EXISTS lap_cases (
@@ -874,12 +950,17 @@ def ensure_guarded(conn: sqlite3.Connection) -> None:
     working copy carried past this numbering without them gets them (each step is idempotent)."""
     if "cases" not in {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}:
         return
-    if _has_case_numbers_and_intake(conn):
+    if (_has_case_numbers_and_intake(conn) and _has_lap_verifications(conn)
+            and _has_lap_verification_reading(conn)):
         return
     conn.execute("BEGIN IMMEDIATE")
     try:
         if not _has_case_numbers_and_intake(conn):
             _case_numbers_and_intake(conn)
+        if not _has_lap_verifications(conn):
+            _lap_verifications(conn)
+        if _has_lap_verifications(conn) and not _has_lap_verification_reading(conn):
+            _lap_verification_reading(conn)
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:

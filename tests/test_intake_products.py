@@ -1,6 +1,7 @@
-"""Product-first intake (plan 2026-11-27, section 14): a loan against property (LAP) and a business
-banking (BBG) case, each with its own form, minimum, identifiers and case-number prefix, created
-together with its files in one request (POST /api/cases/intake) or not at all."""
+"""Product-first intake (plan 2026-11-27, section 14): a business banking (BBG) case, with its form,
+minimum, identifiers and case-number prefix, created together with its files in one request
+(POST /api/cases/intake) or not at all. A loan against property is created from its own form
+(engine/lap, POST /api/lap/cases; tests/test_lap_*.py), and this intake refuses it."""
 
 from __future__ import annotations
 
@@ -16,45 +17,12 @@ from engine import db
 from engine.store import MESSAGE_FILE_NAME, cases_dir
 from tests.conftest import ANALYST, MANAGER, RM, fixture_file, new_case, sign_in
 
-LAP_V2_REASON = ("A loan against property case is created from its own form (engine/lap, POST /api/lap/cases) "
-                 "and takes its own checklist since the LAP v2 merge; tests/test_lap_*.py cover it.")
-
 PDF = "kestrel pan.pdf"
 OTHER_PDF = "kyc ishita barve.pdf"
 
 
 def _cell(value: str, source: str = "person") -> dict:
     return {"value": value, "proposed": None, "source": source}
-
-
-def _lap(**overrides) -> dict:
-    """A loan against property: a salaried applicant and a co-applicant, one residential property."""
-    body = {
-        "product": "lap",
-        "channel": "email",
-        "customer_type": "salaried",
-        "case_type": "new",
-        "program": "income",
-        "amount_inr": 4500000,
-        "tenure_months": 180,
-        "pan": "ABCPK1234F",
-        "groups": {
-            "applicants": [
-                {"name": _cell("Rohan Kulkarni"), "role": _cell("applicant"),
-                 "pan": _cell("ABCPK1234F", "identifier"), "income_considered": _cell("yes"),
-                 "property_owner": _cell("yes"), "aadhaar_last4": _cell("4821")},
-                {"name": _cell("Meera Kulkarni"), "role": _cell("co_applicant"), "relationship": _cell("spouse"),
-                 "pan": _cell("BCDPK5678G"), "property_owner": _cell("yes")},
-            ],
-            "properties": [
-                {"property_type": _cell("residential"), "occupancy": _cell("self_occupied"),
-                 "pincode": _cell("411038"), "owners": _cell("Rohan Kulkarni; Meera Kulkarni"),
-                 "declared_value_inr": _cell("9500000"), "construction": _cell("complete")},
-            ],
-        },
-    }
-    body.update(overrides)
-    return body
 
 
 def _bbg(**overrides) -> dict:
@@ -96,39 +64,6 @@ def rm(client: TestClient) -> dict:
 # --- Creating a case with its files ---
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_a_lap_case_is_created_with_its_applicants_property_and_files(client, rm, published_data_root):
-    r = _intake(client, rm, _lap())
-    assert r.status_code == 201, r.text
-    case, upload = r.json()["case"], r.json()["upload"]
-    assert re.fullmatch(r"LAP-\d{4}-000001", case["id"])
-    assert (case["product"], case["customer_type"], case["program"], case["tenure_months"]) == (
-        "lap", "salaried", "income", 180)
-    # The borrower is the primary applicant, recorded with where the name came from.
-    assert case["borrower"] == "Rohan Kulkarni" and case["header"]["borrower"]["source"] == "person"
-    # Each row keeps every field's provenance (F-01.2).
-    applicants = case["groups"]["applicants"]
-    assert [a["name"]["value"] for a in applicants] == ["Rohan Kulkarni", "Meera Kulkarni"]
-    assert applicants[0]["pan"] == {"value": "ABCPK1234F", "proposed": None, "source": "identifier"}
-    assert case["groups"]["properties"][0]["property_type"]["value"] == "residential"
-    # The file was stored with the case and queued for processing.
-    assert [f["status"] for f in upload["files"]] == ["registered"] and upload["job_id"]
-    files = client.get(f"/api/cases/{case['id']}/files", headers=rm).json()
-    assert [f["original_name"] for f in files] == [PDF]
-    assert (cases_dir(published_data_root) / case["id"] / "files" / files[0]["sha256"]).is_file()
-
-
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_lap_applicants_become_the_case_parties(client, rm):
-    case = _intake(client, rm, _lap()).json()["case"]
-    parties = {p["name"]: p for p in client.get(f"/api/cases/{case['id']}/parties", headers=rm).json()}
-    # The primary applicant is the borrower: one party, whose own KYC is asked for.
-    assert set(parties) == {"Rohan Kulkarni", "Meera Kulkarni"}
-    assert parties["Rohan Kulkarni"]["role"] == "applicant" and parties["Rohan Kulkarni"]["pan"] == "ABCPK1234F"
-    assert parties["Meera Kulkarni"]["role"] == "co_applicant" and parties["Meera Kulkarni"]["source"] == "intake"
-    assert parties["Meera Kulkarni"]["pan"] == "BCDPK5678G"
-
-
 def test_a_bbg_case_without_a_message_has_no_message_document(client, rm, published_data_root):
     r = _intake(client, rm, _bbg(header={"borrower": _cell("Example Tools Pvt Ltd")}))
     assert r.status_code == 201, r.text
@@ -156,21 +91,30 @@ def test_bbg_facility_lines_give_the_facilities_and_amount(client, rm):
     assert case["facilities"] == ["cash_credit", "term_loan"] and case["amount_inr"] == 7500000
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_each_prefix_counts_its_own_sequence(client, rm):
+def test_each_prefix_counts_its_own_sequence(client, rm, published_data_root):
+    from datetime import datetime, timezone
+
+    conn = db.connect(published_data_root)
+    try:   # another product's numbers (a loan against property, engine/lap) are already at 5
+        conn.execute("INSERT INTO case_seq_prefix (prefix, year, last) VALUES ('LAP', ?, 5)",
+                     (datetime.now(timezone.utc).year,))
+    finally:
+        conn.close()
     ids = [
         _intake(client, rm, _bbg()).json()["case"]["id"],
-        _intake(client, rm, _lap()).json()["case"]["id"],
         _intake(client, rm, _bbg(borrower="Another Borrower Works", duplicate_override_reason="test"),
                 files=[(OTHER_PDF, fixture_file(OTHER_PDF))]).json()["case"]["id"],
     ]
-    assert [i.split("-")[0] for i in ids] == ["BBG", "LAP", "BBG"]
-    assert [int(i[-6:]) for i in ids] == [1, 1, 2]
+    assert [i.split("-")[0] for i in ids] == ["BBG", "BBG"]
+    assert [int(i[-6:]) for i in ids] == [1, 2]
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_the_creation_log_counts_fields_by_source(client, rm, published_data_root):
-    case = _intake(client, rm, _lap()).json()["case"]
+    body = _bbg(pan="AAACK1234F", header={"pan": _cell("AAACK1234F", "identifier")},
+                groups={"people": [{"name": _cell("Tarun Velankar"), "role": _cell("director")},
+                                   {"name": _cell("Ishita Barve")}],
+                        "facilities": [{"facility": _cell("cash_credit"), "amount_inr": _cell("5000000")}]})
+    case = _intake(client, rm, body).json()["case"]
     conn = db.connect(published_data_root)
     try:
         rows = {r["action"]: json.loads(r["detail"]) for r in conn.execute(
@@ -178,42 +122,24 @@ def test_the_creation_log_counts_fields_by_source(client, rm, published_data_roo
     finally:
         conn.close()
     created = rows["case.created"]
-    assert created["product"] == "lap" and created["message_sha256"] is None
+    assert created["product"] == "bbg" and created["message_sha256"] is None
     assert created["fields_by_source"]["identifier"] == 1 and created["fields_by_source"]["person"] > 1
-    assert created["rows"] == {"applicants": 2, "properties": 1}
-    assert "ABCPK1234F" not in json.dumps(created)   # counts only, no values
+    assert created["rows"] == {"people": 2, "facilities": 1}
+    assert "AAACK1234F" not in json.dumps(created)   # counts only, no values
     assert rows["files.uploaded"]["counts"] == {"registered": 1}
 
 
 # --- What the request is refused for: nothing is left behind ---
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_a_lap_case_without_a_property_is_refused(client, rm, published_data_root):
-    body = _lap()
-    body["groups"]["properties"] = []
-    r = _intake(client, rm, body)
-    assert r.status_code == 422
-    assert r.json()["detail"]["code"] == "minimum_missing" and r.json()["detail"]["missing"] == ["properties"]
-    _no_case_left(published_data_root)
-
-
 @pytest.mark.parametrize(("product", "drop", "missing"), [
-    ("lap", "tenure_months", ["tenure_months"]),
-    ("lap", "customer_type", ["customer_type"]),
-    ("lap", "applicants", ["applicants"]),
     ("bbg", "facilities", ["facilities"]),
     ("bbg", "borrower", ["borrower"]),
     ("bbg", "amount_inr", ["amount_inr"]),
 ])
 def test_each_product_enforces_its_own_minimum(client, rm, published_data_root, product, drop, missing):
-    if product == "lap":
-        pytest.skip(LAP_V2_REASON)
-    body = _lap() if product == "lap" else _bbg()
-    if drop == "applicants":
-        body["groups"].pop("applicants")
-    else:
-        body.pop(drop)
+    body = _bbg(product=product)
+    body.pop(drop)
     r = _intake(client, rm, body)
     assert r.status_code == 422, r.text
     assert r.json()["detail"]["missing"] == missing
@@ -222,35 +148,32 @@ def test_each_product_enforces_its_own_minimum(client, rm, published_data_root, 
     _no_case_left(published_data_root)
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_no_files_is_refused(client, rm, published_data_root):
-    r = _intake(client, rm, _lap(), files=[])
+    r = _intake(client, rm, _bbg(), files=[])
     assert r.status_code == 422
     detail = r.json()["detail"]
     assert (detail["code"], detail["min_files"], detail["registered"]) == ("too_few_files", 1, 0)
     _no_case_left(published_data_root)
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_junk_files_only_are_refused(client, rm, published_data_root):
-    r = _intake(client, rm, _lap(), files=[(".DS_Store", b"\x00\x00\x00\x01Bud1"), ("Thumbs.db", b"junk")])
+    r = _intake(client, rm, _bbg(), files=[(".DS_Store", b"\x00\x00\x00\x01Bud1"), ("Thumbs.db", b"junk")])
     assert r.status_code == 422 and r.json()["detail"]["code"] == "too_few_files"
     _no_case_left(published_data_root)
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_a_repeated_file_counts_once(client, rm, published_data_root, monkeypatch):
     from engine import case_create
 
     monkeypatch.setattr(case_create, "min_files", lambda product: 2)
-    r = _intake(client, rm, _lap(), files=[(PDF, fixture_file(PDF)), ("copy.pdf", fixture_file(PDF))])
+    r = _intake(client, rm, _bbg(), files=[(PDF, fixture_file(PDF)), ("copy.pdf", fixture_file(PDF))])
     assert r.status_code == 422 and r.json()["detail"]["registered"] == 1
     _no_case_left(published_data_root)
 
 
 def test_a_case_part_over_the_limit_is_refused_not_cut_short(client, rm, published_data_root):
     limit = client.get("/api/meta", headers=rm).json()["form_field_max_kb"]
-    body = _lap(header={"nature_of_business": _cell("x" * 400)}, message_text="y" * (limit * 1024))
+    body = _bbg(header={"nature_of_business": _cell("x" * 400)}, message_text="y" * (limit * 1024))
     r = _intake(client, rm, body)
     assert r.status_code == 422
     assert r.json()["detail"]["code"] == "case_part" and f"{limit} KB" in r.json()["detail"]["message"]
@@ -264,7 +187,6 @@ def test_a_missing_or_malformed_case_part_is_refused(client, rm, published_data_
     _no_case_left(published_data_root)
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_a_storage_failure_part_way_leaves_no_case(client, rm, published_data_root, monkeypatch):
     from engine import uploads
     from engine.api import app
@@ -274,28 +196,26 @@ def test_a_storage_failure_part_way_leaves_no_case(client, rm, published_data_ro
 
     with monkeypatch.context() as m:
         m.setattr(uploads.Registrar, "write", fail)
-        r = TestClient(app, raise_server_exceptions=False).post("/api/cases/intake", files=_parts(_lap()), headers=rm)
+        r = TestClient(app, raise_server_exceptions=False).post("/api/cases/intake", files=_parts(_bbg()), headers=rm)
     assert r.status_code == 500
     _no_case_left(published_data_root)
     # The sequence rolled back with the case: the next case takes the first number.
-    assert _intake(client, rm, _lap()).json()["case"]["id"].endswith("-000001")
+    assert _intake(client, rm, _bbg()).json()["case"]["id"].endswith("-000001")
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_a_duplicate_needs_a_reason(client, rm, published_data_root):
-    assert _intake(client, rm, _lap(application_id="LOS-77")).status_code == 201
-    again = _intake(client, rm, _lap(application_id="los-77", pan=None),
-                    files=[(OTHER_PDF, fixture_file(OTHER_PDF))])
+    assert _intake(client, rm, _bbg(application_id="LOS-77")).status_code == 201
+    other = {"application_id": "los-77", "borrower": "Unrelated Fabrics Works"}   # the same application only
+    again = _intake(client, rm, _bbg(**other), files=[(OTHER_PDF, fixture_file(OTHER_PDF))])
     assert again.status_code == 409
-    assert _intake(client, rm, _lap(application_id="los-77", pan=None, duplicate_override_reason="separate loan"),
+    assert _intake(client, rm, _bbg(**other, duplicate_override_reason="separate loan"),
                    files=[(OTHER_PDF, fixture_file(OTHER_PDF))]).status_code == 201
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_intake_needs_create_and_upload_permission(client, published_data_root):
-    assert _intake(client, {}, _lap()).status_code == 401
-    assert _intake(client, sign_in(client, MANAGER), _lap()).status_code == 403
-    assert _intake(client, sign_in(client, ANALYST), _lap()).status_code == 201
+    assert _intake(client, {}, _bbg()).status_code == 401
+    assert _intake(client, sign_in(client, MANAGER), _bbg()).status_code == 403
+    assert _intake(client, sign_in(client, ANALYST), _bbg()).status_code == 201
 
 
 # --- Identifiers ---
@@ -313,52 +233,47 @@ def test_an_individual_pan_is_a_proprietorship_pan(client, rm):
     assert r.json()["case"]["customer_type"] == "proprietorship"
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_a_lap_applicant_pan_is_an_individual_pan_unless_the_customer_is_not_one(client, rm, published_data_root):
-    company_pan = "AABCK1234F"
-    body = _lap(pan=company_pan)
-    r = _intake(client, rm, body)
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "identifier_invalid"
-    body = _lap(pan=None)
-    body["groups"]["applicants"][1]["pan"] = _cell(company_pan)
-    assert _intake(client, rm, body).status_code == 422
-    assert _intake(client, rm, _lap(pan=company_pan, customer_type="non_individual")).status_code == 201
-
-
 def test_cin_box_takes_a_cin_or_an_llpin(client, rm):
     assert _intake(client, rm, _bbg(cin="AAB-1234")).status_code == 201
     r = _intake(client, rm, _bbg(borrower="Other Works LLP", cin="AB-12"), files=[(OTHER_PDF, fixture_file(OTHER_PDF))])
     assert r.status_code == 422 and r.json()["detail"]["code"] == "identifier_invalid"
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_aadhaar_is_the_last_four_digits_only(client, rm, published_data_root):
-    body = _lap()
-    body["groups"]["applicants"][0]["aadhaar_last4"] = _cell("123412341234")
-    r = _intake(client, rm, body)
-    assert r.status_code == 422 and "4 digits" in r.json()["detail"]["message"]
-    _no_case_left(published_data_root)
-
-
 def test_rows_are_checked_against_the_form(client, rm, published_data_root):
+    def rows() -> dict:
+        return {"people": [{"name": _cell("Tarun Velankar"), "role": _cell("director")}],
+                "properties": [{"property_type": _cell("residential"), "pincode": _cell("411038")}]}
+
     for change in (
-        lambda b: b["groups"]["properties"][0].update(property_type=_cell("castle")),
-        lambda b: b["groups"]["properties"][0].update(pincode=_cell("12345")),
-        lambda b: b["groups"]["applicants"][0].update(shoe_size=_cell("9")),
-        lambda b: b["groups"].update(cars=[{"make": _cell("x")}]),
-        lambda b: b["groups"]["applicants"].extend([{"name": _cell(f"P{i}"), "role": _cell("guarantor")}
-                                                    for i in range(5)]),
+        lambda g: g["properties"][0].update(property_type=_cell("castle")),
+        lambda g: g["properties"][0].update(pincode=_cell("12345")),
+        lambda g: g["people"][0].update(shoe_size=_cell("9")),
+        lambda g: g.update(cars=[{"make": _cell("x")}]),
+        lambda g: g["people"].extend([{"name": _cell(f"P{i}"), "role": _cell("guarantor")} for i in range(20)]),
     ):
-        body = _lap()
-        change(body)
-        assert _intake(client, rm, body).status_code == 422
+        groups = rows()
+        change(groups)
+        assert _intake(client, rm, _bbg(groups=groups)).status_code == 422
+    _no_case_left(published_data_root)
+    assert _intake(client, rm, _bbg(groups=rows())).status_code == 201
+
+
+def test_another_products_case_type_or_customer_type_is_refused(client, rm, published_data_root):
+    assert _intake(client, rm, _bbg(case_type="balance_transfer")).status_code == 422
+    assert _intake(client, rm, _bbg(customer_type="salaried")).status_code == 422
     _no_case_left(published_data_root)
 
 
-def test_a_lap_case_type_is_not_a_business_case_type(client, rm, published_data_root):
-    assert _intake(client, rm, _lap(case_type="renewal")).status_code == 422
-    assert _intake(client, rm, _bbg(case_type="balance_transfer")).status_code == 422
-    assert _intake(client, rm, _lap(customer_type="private_limited")).status_code == 422
+def test_a_product_created_from_its_own_form_is_refused_here(client, rm, published_data_root):
+    """A loan against property is created only from its own form (POST /api/lap/cases): this intake, the
+    direct create and the proposal refuse it, as the checklist preview does."""
+    r = _intake(client, rm, _bbg(product="lap"))
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "case_invalid"
+    assert "own form" in r.json()["detail"]["message"]
+    assert client.post("/api/cases", json=_bbg(product="lap"), headers=rm).status_code == 422
+    for path in ("/api/cases/proposals", "/api/cases/checklist-preview"):
+        r = client.post(path, json={"channel": "email", "product": "lap"}, headers=rm)
+        assert r.status_code == 422 and "own form" in r.json()["detail"], path
     _no_case_left(published_data_root)
 
 
@@ -379,30 +294,29 @@ def test_a_proposal_without_a_message_checks_duplicates_and_the_minimum(client, 
     assert p["fields"]["pan"] == {**p["fields"]["pan"], "value": "AABCE1234F", "status": "found",
                                   "source": "identifier"}
     assert p["missing_minimum"] == ["borrower", "facilities", "amount_inr"]
-    by_id = _propose(client, rm, product="lap", fields={"application_id": "NOPE"})
+    by_id = _propose(client, rm, product="bbg", fields={"application_id": "NOPE"})
     assert by_id["duplicates"] == []
-    assert by_id["missing_minimum"] == ["applicants", "customer_type", "amount_inr", "tenure_months", "properties"]
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_a_proposal_matches_on_the_application_id(client, rm):
-    first = _intake(client, rm, _lap(application_id="LOS-123")).json()["case"]
-    p = _propose(client, rm, product="lap", fields={"application_id": "los-123"})
+    first = _intake(client, rm, _bbg(application_id="LOS-123")).json()["case"]
+    p = _propose(client, rm, product="bbg", fields={"application_id": "los-123"})
     assert [d["id"] for d in p["duplicates"]] == [first["id"]]
 
 
 def test_a_proposal_counts_the_rows_toward_the_minimum(client, rm):
-    lap = _lap()
-    p = _propose(client, rm, product="lap", groups=lap["groups"],
-                 fields={"customer_type": "salaried", "amount_inr": "4500000", "tenure_months": "180"})
+    lines = [{"facility": _cell("cash_credit"), "amount_inr": _cell("5000000")}]
+    p = _propose(client, rm, product="bbg", groups={"facilities": lines},
+                 fields={"borrower": "Example Tools Pvt Ltd", "amount_inr": "5000000"})
     assert p["missing_minimum"] == []
 
 
 def test_typed_identifiers_are_flagged_not_corrected(client, rm):
-    p = _propose(client, rm, product="lap", fields={"pan": "AABCK1234F", "co_applicant_pan": "bad"})
+    p = _propose(client, rm, product="bbg",
+                 fields={"pan": "ABCPK1234F", "constitution": "private_limited", "gstin": "bad"})
     assert p["fields"]["pan"]["status"] == "invalid" and "fourth letter" in p["fields"]["pan"]["note"]
-    assert p["fields"]["co_applicant_pan"]["status"] == "invalid"
-    assert p["fields"]["co_applicant_pan"]["value"] == "BAD"
+    assert p["fields"]["gstin"]["status"] == "invalid"
+    assert p["fields"]["gstin"]["value"] == "BAD"
 
 
 def test_typed_values_win_over_the_message(client, rm):
@@ -413,12 +327,9 @@ def test_typed_values_win_over_the_message(client, rm):
 
 
 def test_case_type_words_are_read_for_the_product(client, rm):
-    text = "Rohan Kulkarni, balance transfer with top-up of his home loan, 45 lakh"
+    # A business's balance transfer is a takeover; a loan against property reads its own (engine/lap/prefill.py).
     assert _propose(client, rm, text="Kestrel Fabricators Pvt Ltd, balance transfer of CC 50L", product="bbg")[
         "fields"]["case_type"]["value"] == "takeover"
-    assert _propose(client, rm, text="balance transfer of the loan, 45 lakh", product="lap")[
-        "fields"]["case_type"]["value"] == "balance_transfer"
-    assert _propose(client, rm, text=text, product="lap")["fields"]["case_type"]["value"] == "balance_transfer_top_up"
 
 
 def test_a_proposal_refuses_an_unknown_product_and_an_empty_text(client, rm):
@@ -435,40 +346,10 @@ def _preview(client: TestClient, headers: dict, **body) -> dict:
     return r.json()
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_the_lap_preview_lists_the_lap_items_and_is_provisional_until_the_customer_type(client, rm):
-    unknown = _preview(client, rm, product="lap", amount_inr=4500000)
-    chosen = _preview(client, rm, product="lap", amount_inr=4500000, customer_type="self_employed")
-    assert unknown["provisional"] is True and chosen["provisional"] is False
-    # Until the customer type is known, the documents every customer needs; then its own as well
-    # (tests/test_lap_checklist.py has the full matrix).
-    assert {i["id"] for i in unknown["items"]} < {i["id"] for i in chosen["items"]}
-    assert {"lap_itr", "lap_business_bank_statements"} <= {i["id"] for i in chosen["items"]} - {
-        i["id"] for i in unknown["items"]}
-    lap_items = {i["id"] for i in chosen["items"]}
-    assert all(i.startswith("lap_") for i in lap_items)
-    assert all(i["document_types"] for i in chosen["items"])
-    bbg = _preview(client, rm, product="bbg", constitution="private_limited", facilities=["cash_credit"], amount_inr=1)
-    assert not lap_items & {i["id"] for i in bbg["items"]} and bbg["items"]
-
-
 def test_the_preview_refuses_choices_of_another_product(client, rm):
-    for body in ({"product": "lap", "customer_type": "private_limited"}, {"product": "bbg", "case_type": "top_up"},
+    for body in ({"product": "bbg", "customer_type": "salaried"}, {"product": "bbg", "case_type": "top_up"},
                  {"product": "car"}):
         assert client.post("/api/cases/checklist-preview", json=body, headers=rm).status_code == 422
-
-
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_a_created_lap_case_has_the_lap_checklist(client, rm):
-    case = _intake(client, rm, _lap()).json()["case"]
-    readiness = client.get(f"/api/cases/{case['id']}/checklist", headers=sign_in(client, ANALYST)).json()
-    # A salaried applicant's new loan: the documents every customer needs and a salaried one's.
-    assert {i["item_id"] for i in readiness["items"]} == {
-        "lap_application_form", "lap_pan_or_form_60", "lap_identity_proof", "lap_signature_proof",
-        "lap_address_proof", "lap_bureau_report", "lap_property_title", "lap_property_completion",
-        "lap_property_owner_kyc", "lap_supporting_documents", "lap_salary_slips", "lap_salary_certificate",
-        "lap_form_16", "lap_salary_bank_statements"}
-    assert readiness["provisional"] is False
 
 
 def test_meta_carries_the_products_and_their_forms(client, rm):
@@ -481,22 +362,19 @@ def test_meta_carries_the_products_and_their_forms(client, rm):
         "salaried", "self_employed_professional", "self_employed", "non_individual"]
     assert {o["id"] for o in lap["case_types"]} == {"new", "balance_transfer", "balance_transfer_top_up", "top_up",
                                                     "unknown"}
-    assert lap["minimum"] == ["applicants", "customer_type", "amount_inr", "tenure_months", "properties"]
-    assert products["bbg"]["minimum"] == ["borrower", "facilities", "amount_inr"]
+    # A loan against property is created from its own form (GET /api/lap/form): no minimum or form here.
+    assert lap["form"] == "lap" and lap["minimum"] == [] and "lap" not in meta["intake"]
+    assert products["bbg"]["minimum"] == ["borrower", "facilities", "amount_inr"] and products["bbg"]["form"] is None
     assert {o["id"] for o in products["bbg"]["case_types"]} == {"new", "renewal", "enhancement", "takeover", "unknown"}
-    # The forms: start rules and sections, options resolved.
-    lap_form, bbg_form = meta["intake"]["lap"], meta["intake"]["bbg"]
-    assert lap_form["start"]["documents"]["min_files"] == 1 and lap_form["start"]["message_required"] is False
-    assert [i["id"] for i in lap_form["start"]["identifiers"]] == [
-        "pan", "co_applicant_pan", "gstin", "udyam", "application_id", "existing_loan_account"]
+    # The form: start rules and sections, options resolved.
+    bbg_form = meta["intake"]["bbg"]
+    assert bbg_form["start"]["documents"]["min_files"] == 1 and bbg_form["start"]["message_required"] is False
     assert [i["id"] for i in bbg_form["start"]["identifiers"]] == ["pan", "gstin", "cin", "udyam", "application_id"]
-    sections = {s["id"]: s for s in lap_form["sections"]}
-    assert sections["applicants"]["repeat"] == {"min": 1, "max": 6}
-    roles = next(f for f in sections["applicants"]["fields"] if f["id"] == "role")
-    assert [o["id"] for o in roles["options"]] == ["applicant", "co_applicant", "guarantor"]
-    assert sections["business"]["show_when"] == {"customer_type": ["self_employed_professional", "self_employed",
-                                                                   "non_individual"]}
-    assert {s["id"] for s in bbg_form["sections"]} >= {"borrower", "people", "facilities", "security", "banking"}
+    sections = {s["id"]: s for s in bbg_form["sections"]}
+    assert sections["people"]["repeat"] == {"min": 0, "max": 20}
+    roles = next(f for f in sections["people"]["fields"] if f["id"] == "role")
+    assert [o["id"] for o in roles["options"]] == ["promoter", "director", "partner", "proprietor", "guarantor"]
+    assert set(sections) >= {"borrower", "people", "facilities", "security", "banking"}
     # Kept for callers that predate products.
     assert meta["case_create_minimum"] == ["borrower", "product", "facilities", "amount_inr"]
 
@@ -578,14 +456,13 @@ def test_the_migration_checks_the_tables_not_only_the_version(tmp_path):
     assert {"customer_type", "program", "tenure_months", "intake_groups"} <= columns and last == 3
 
 
-@pytest.mark.skip(reason=LAP_V2_REASON)
 def test_a_case_number_already_held_is_skipped(client, rm, published_data_root):
-    first = _intake(client, rm, _lap()).json()["case"]["id"]
+    first = _intake(client, rm, _bbg()).json()["case"]["id"]
     conn = db.connect(published_data_root)
     try:
-        conn.execute("UPDATE case_seq_prefix SET last = 0 WHERE prefix = 'LAP'")
+        conn.execute("UPDATE case_seq_prefix SET last = 0 WHERE prefix = 'BBG'")
     finally:
         conn.close()
-    second = _intake(client, rm, _lap(pan=None, duplicate_override_reason="again"),
+    second = _intake(client, rm, _bbg(borrower="Another Borrower Works", duplicate_override_reason="again"),
                      files=[(OTHER_PDF, fixture_file(OTHER_PDF))]).json()["case"]["id"]
     assert first.endswith("-000001") and second.endswith("-000002")

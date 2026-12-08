@@ -129,9 +129,15 @@ def type_pages(cfg: IngestionConfig, pages: list[Page], model: ModelClient | Non
     # 1. Index and cover pages: titles of many parts, of more than one document type's family.
     out: dict[int, list[Section]] = {}
     index_pages = set()
+    from . import furniture
     for p in real:
         parts = _titles_of(kw, K.zones(kw, p).title)
         owners = {frozenset(t for t, tt in kw.types.items() if pn in tt.parts and t in enabled) for pn in parts}
+        # A page whose running header (the file's own, printed on its other pages too) is the title of a document is a
+        # page of that document, not a cover: a list of the documents enclosed, on the application form's third page.
+        headed = _titles_of(kw, " ".join(l.text for l in furniture.lines(p, "top")))
+        if headed & set(kw.parts):
+            continue
         if len(parts) >= s.index_min_types and len({min(o) for o in owners if o}) >= 2:
             index_pages.add(p.no)
             out[p.no] = [Section(p.no, p.content_lines(), True, [], "index", 0.0,

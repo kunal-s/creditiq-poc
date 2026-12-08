@@ -1,6 +1,7 @@
-# Loan against property: the policy values the indicative eligibility at login uses (docs/lap-functional-requirements.md
-# L-05 and L-23). Deployment bootstrap configuration, read like config/lap_intake.yaml: a change needs no code
-# change, only a restart of the engine; the engine checks the file when it first reads it.
+# Loan against property: the grids the indicative eligibility at login and the norms use (docs/lap-functional-
+# requirements.md L-05, L-21.5, L-22.5 and L-23). Published configuration: the section `lap_grids` (schema
+# engine/configstore/lap_grids_schema.py), so a change takes effect on the next publish (`creditiq config publish`,
+# the bank's own values through `--private-config`), and every figure names the version it used.
 #
 # Every group below carries `status`. `provisional` is a value taken for the proof of concept until the bank's own
 # credit policy for loan against property gives it (FRD §Open inputs, "LAP credit policy"); change it to

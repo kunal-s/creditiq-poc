@@ -329,13 +329,18 @@ parts:
       - cash and cash equivalents at the end
   notes:
     title:
-      - notes to the financial statements
       - notes forming part of the financial statements
       - significant accounting policies
+      - {phrase: schedules forming part of the financial statements, weight: 2}
+      - {phrase: schedules to the financial statements, weight: 2}
     content:
       - {phrase: note, weight: 0.5}
       - basis of preparation
       - accounting policies
+      - historical cost convention
+      - accrual basis of accounting
+      - regrouped wherever necessary
+      - subject to confirmation
       - related party
       - contingent liabilities
   projection_assumptions:
@@ -604,6 +609,598 @@ parts:
       - {phrase: sanction letter, zone: title}
       - {phrase: declaration of existing, zone: title}
 
+  # ======================================== Loan against property =================================================
+  # The parts of the types document_types.json gives `products: [lap]`. A request for a business banking case sets
+  # them aside with those types (IngestionConfig.for_product), so they never take, cut or bound a page of one.
+  # A LAP type that has a business banking look-alike (an individual's PAN card and a company's PAN, a consumer and a
+  # commercial bureau report, a loan statement and a bank statement or sanction letter, Form 16 and Form 26AS) lists the
+  # look-alike's part too and needs its own: on its own pages its part leads, so the look-alike, all of whose parts it
+  # has, yields to it (scoring.subsumed_factor); on the look-alike's pages it lacks its needed part and stands down.
+  # Where both parts score 1.0 the page's best part is the later name, so each needed part is named to sort after
+  # its look-alike's (pan_person after pan_letter, consumer_bureau after bureau_report, tds_salary_certificate after
+  # tax_credit_statement and itr_computation, transactions_loan after transactions and sanction_letter).
+  lap_application:
+    title:                   # never "application form" alone: a central KYC registry form is one too
+      - loan against property application form
+      - application form for loan against property
+      - loan application form
+      - application for loan against property
+    content:
+      - {phrase: loan against property, weight: 2}
+      - {phrase: loan amount applied for, weight: 2}
+      - {phrase: details of applicant, weight: 1}
+      - co-applicant
+      - tenor
+      - end use
+      - property offered as security
+      - existing loans
+      - signature of applicant
+      - photograph
+      - occupation
+      - {phrase: monthly obligations, weight: 2}
+      - {phrase: employer or business name, weight: 2}
+      - {phrase: educational qualification, weight: 1}
+      - {phrase: documents enclosed, weight: 1}
+      - for bank use only
+    warning:
+      - {phrase: sanction letter, zone: title}
+      - {phrase: credit information report, zone: title}
+      - {phrase: know your customer, zone: title}
+      - {phrase: central kyc registry, zone: title}
+  pan_person:
+    title:                   # one phrase: "pan card" and "e-pan card" would count twice on one line
+      - permanent account number card
+    content:                 # a PAN is printed on many documents; the card's own heading says what it is, in any print size
+      - {phrase: permanent account number card, weight: 3}
+      - {phrase: father's name, weight: 2}
+      - {phrase: date of birth, weight: 2}
+      - {identifier: pan, weight: 1}
+      - income tax department
+      - signature
+    warning:
+      - {phrase: date of incorporation, weight: 6}   # a company's, firm's or trust's card: never a person's
+      - {phrase: director kyc, zone: title}
+  aadhaar_card:
+    title:
+      - unique identification authority of india
+      - e-aadhaar
+      - aadhaar letter
+      - your aadhaar no
+      - aadhaar card
+    content:
+      - {phrase: aadhaar, weight: 2}
+      - {identifier: masked_aadhaar, weight: 2}
+      - {phrase: enrolment no, weight: 1}
+      - vid
+      - government of india
+      - dob
+      - date of birth
+      - address
+    warning:
+      - {phrase: director kyc, zone: title}
+      - {phrase: application form, zone: title}
+      - {phrase: application for loan against property, zone: title}
+      - {phrase: loan amount applied for, weight: 4}
+      - {phrase: monthly obligations, weight: 4}
+      - {phrase: employer or business name, weight: 4}
+      - {phrase: form no 60, zone: title}
+      - {phrase: rule 114b, weight: 4}
+  salary_slip:
+    title:
+      - salary slip
+      - pay slip
+      - payslip
+      - salary statement
+      - salary slip for the month of
+    content:
+      - {phrase: net pay, weight: 2}
+      - {phrase: gross earnings, weight: 2}
+      - {phrase: total deductions, weight: 1}
+      - earnings
+      - deductions
+      - basic
+      - house rent allowance
+      - provident fund
+      - professional tax
+      - employee id
+      - employee code
+      - date of joining
+      - days paid
+      - uan
+    warning:
+      - {phrase: form no. 16, zone: title}
+      - {phrase: salary certificate, zone: title}
+      - {phrase: certificate of salary, zone: title}
+  tds_salary_certificate:
+    title:
+      - form no. 16
+      - form 16
+      - certificate under section 203 of the income-tax act
+    content:                 # Part B's own heading is content: as a title it would cut the page in two at Part B's details
+      - {phrase: details of salary paid and any other income and tax deducted, weight: 2}
+      - {phrase: tan of the deductor, weight: 2}
+      - {phrase: pan of the employee, weight: 2}
+      - pan of the deductor
+      - name and address of the employer
+      - name and address of the employee
+      - salary as per provisions contained in section 17(1)
+      - standard deduction under section 16
+      - period with the employer
+      - assessment year
+  consumer_bureau:
+    title:                   # never "credit information report" alone: a commercial report's title holds it
+      - consumer credit information report
+      - consumer credit report
+      - consumer cir
+      - individual credit report
+    content:
+      - {phrase: credit score, weight: 2}
+      - {phrase: personal information, weight: 1}
+      - {phrase: date of birth, weight: 1}
+      - enquiries
+      - ownership
+      - account type
+      - gender
+      - addresses reported
+      - date opened
+      - opened
+      - dpd
+    warning:
+      - {phrase: commercial credit information report, zone: title}
+      - {phrase: company credit information report, zone: title}
+      - {phrase: company credit report, zone: title}
+  transactions_loan:
+    title:
+      - loan account statement
+      - statement of loan account
+      - loan statement of account
+      - loan statement
+    content:
+      - {phrase: loan account number, weight: 2}
+      - {phrase: principal outstanding, weight: 2}
+      - {phrase: emi, weight: 1}
+      - instalment
+      - rate of interest
+      - sanctioned amount
+      - disbursal date
+      - due date
+      - days past due
+      - tenure
+  sale_deed:
+    title:
+      - sale deed
+      - deed of sale
+      - conveyance deed
+      - deed of conveyance
+      - agreement for sale
+      - agreement to sell
+    content:
+      - {phrase: allottee, weight: 1}
+      - {phrase: the developer, weight: 1}
+      - {phrase: sub-registrar, weight: 2}
+      - {phrase: purchaser, weight: 1}
+      - {phrase: vendor, weight: 1}
+      - {phrase: stamp duty, weight: 1}
+      - consideration
+      - schedule of the property
+      - this deed witnesses
+      - bounded as follows
+      - carpet area
+      - registration
+    warning:
+      - {phrase: deed of partnership, zone: title}
+      - {phrase: valuation report, zone: title}
+      - {phrase: lease agreement, zone: title}
+      - {phrase: rent agreement, zone: title}
+      - {phrase: leave and licence agreement, zone: title}
+      - {phrase: tenancy agreement, zone: title}
+      - {phrase: lease deed, zone: title}
+  property_tax:
+    title:
+      - property tax receipt
+      - receipt of property tax
+      - property tax bill
+      - house tax receipt
+    content:
+      - {phrase: property tax, weight: 2}
+      - {phrase: municipal corporation, weight: 1}
+      - {phrase: assessee, weight: 1}
+      - property no
+      - property id
+      - assessment no
+      - ward
+      - arrears
+      - amount paid
+      - receipt no
+      - tax period
+  valuation:
+    title:
+      - technical valuation report
+      - valuation report
+      - report of valuation
+      - valuation of immovable property
+    content:
+      - {phrase: market value, weight: 2}
+      - {phrase: distress value, weight: 2}
+      - realisable value
+      - realizable value
+      - land rate
+      - built-up area
+      - carpet area
+      - residual life
+      - age of the building
+      - date of inspection
+      - registered valuer
+      - deviations
+      - latitude
+
+  field_verification:
+    title:
+      - field investigation report
+      - field verification report
+      - residence verification
+      - office verification
+      - fi report
+    content:
+      - {phrase: points verified, weight: 2}
+      - {phrase: address verified, weight: 2}
+      - {phrase: years at address, weight: 2}
+      - {phrase: neighbour check, weight: 2}
+      - {phrase: person met, weight: 1}
+      - date of visit
+      - field executive
+      - verification agency
+  title_search:
+    title:
+      - title search report
+      - legal scrutiny and title search report
+      - report of investigation of title
+      - legal opinion on title
+    content:
+      - {phrase: chain of title, weight: 2}
+      - {phrase: documents examined, weight: 2}
+      - {phrase: marketable, weight: 1}
+      - {phrase: equitable mortgage, weight: 1}
+      - documents to be deposited
+      - advocate
+      - encumbrances found
+      - opinion
+  encumbrance:
+    title:
+      - encumbrance certificate
+      - form 15 encumbrance certificate
+      - search of the index of registered documents
+      - nil encumbrance certificate
+    content:
+      - {phrase: period searched, weight: 2}
+      - {phrase: sub-registrar, weight: 2}
+      - {phrase: executant, weight: 1}
+      - claimant
+      - nature of transaction
+      - registered against the property
+  cersai_search:
+    title:
+      - central registry of security interests
+      - cersai search
+      - asset based search
+      - search result
+    content:
+      - {phrase: security interest, weight: 2}
+      - {phrase: secured creditor, weight: 2}
+      - {phrase: asset id, weight: 2}
+      - date of creation
+      - search criteria
+  rcu_report_part:
+    title:
+      - risk containment unit report
+      - rcu report
+      - risk containment report
+    content:
+      - {phrase: risk containment, weight: 2}
+      - {phrase: documents sampled, weight: 2}
+      - outcome
+      - remarks
+
+  signature_letter:
+    title:
+      - signature verification letter
+      - signature verification
+      - banker's verification
+      - banker's certificate of signature
+    content:
+      - {phrase: specimen signature, weight: 2}
+      - {phrase: account holder, weight: 1}
+      - account number
+      - customer id
+      - ifsc
+      - branch seal
+      - to whomsoever it may concern
+      - branch manager
+      - account open since
+    warning:
+      - {phrase: account statement, zone: title}
+  salary_certificate_letter:
+    title:
+      - salary certificate
+      - certificate of salary
+      - certificate of employment and salary
+      - employment and salary certificate
+    content:
+      - {phrase: to whomsoever it may concern, weight: 1}
+      - {phrase: is employed with, weight: 2}
+      - {phrase: confirmed employee, weight: 1}
+      - {phrase: monthly salary, weight: 1}
+      - gross monthly earnings
+      - net monthly salary
+      - employee id
+      - designation
+      - issued at the employee's request
+  gst_registration_certificate:
+    needs_title: true        # a GSTIN is printed on many documents; the certificate says what it is
+    title:
+      - form gst reg-06
+      - gst reg-06
+      - certificate of registration under goods and services tax
+    content:
+      - {phrase: gstin, weight: 1}
+      - {phrase: legal name, weight: 1}
+      - trade name
+      - constitution of business
+      - principal place of business
+      - date of liability
+      - period of validity
+      - type of registration
+      - approving authority
+      - additional places of business
+      - details of proprietor
+  professional_registration_certificate:
+    full: 7             # generic title phrases: a title alone is not enough
+    title:
+      - certificate of registration
+      - medical council
+      - dental council
+      - council of architecture
+      - bar council
+      - institute of chartered accountants
+      - institute of company secretaries
+      - institute of cost accountants
+    content:
+      - {phrase: registered by this council, weight: 2}
+      - {phrase: medical practitioner, weight: 2}
+      - {phrase: state medical register, weight: 2}
+      - {phrase: registration no, weight: 1}
+      - date of first registration
+      - last renewed on
+      - valid up to
+      - qualification
+      - registrar
+      - registrant
+    warning:
+      - {phrase: certificate of incorporation, zone: title}
+      - {phrase: udyam, zone: title}
+      - {phrase: gst, zone: title}
+  occupancy_certificate:
+    full: 7             # the headings are content, not title: a valuer's or a deed's line naming one is not a heading
+    title:
+      - occupancy completion certificate
+    content:
+      - {phrase: occupancy certificate, weight: 3}
+      - {phrase: occupation certificate, weight: 3}
+      - {phrase: completion certificate, weight: 2}
+      - {phrase: occupation of the building is permitted, weight: 3}
+      - {phrase: completed in accordance with the plans sanctioned, weight: 3}
+      - {phrase: deviation from the sanctioned plan, weight: 2}
+      - fire safety clearance
+      - commencement certificate
+      - use permitted
+      - number of floors
+      - built-up area
+      - this certificate does not confer any right of ownership
+    warning:
+      - {phrase: valuation report, zone: title}
+      - {phrase: market value, weight: 4}
+      - {phrase: distress value, weight: 4}
+      - {phrase: documents verified, weight: 4}
+  building_permission:
+    full: 7             # the heading "building permission" is content, not title: a deed or a report names it in its lines
+    title:
+      - building permission and sanction of plans
+      - sanction of plans
+      - approval of plan
+      - building licence
+      - building permit
+      - plan summary
+    content:
+      - {phrase: building permission, weight: 3}
+      - {phrase: plan summary, weight: 2}
+      - {phrase: sanctioned plan, weight: 2}
+      - {phrase: this permission is valid, weight: 2}
+      - setbacks
+      - commencement certificate
+      - town planning
+      - design professional on record
+      - structural safety
+      - built-up area shall not exceed
+    warning:
+      - {phrase: occupancy certificate, zone: title}
+      - {phrase: occupation certificate, zone: title}
+      - {phrase: completion certificate, zone: title}
+      - {phrase: sale deed, zone: title}
+      - {phrase: market value, weight: 4}      # a valuer's report names the permission among its approvals
+      - {phrase: distress value, weight: 4}
+      - {phrase: risk of demolition, weight: 4}
+      - {phrase: documents verified, weight: 4}
+  society_no_objection:
+    full: 7             # generic title phrases: a title alone is not enough
+    title:
+      - no objection certificate
+      - society no objection certificate
+      - noc from the society
+      - society noc
+    content:
+      - {phrase: housing society, weight: 2}
+      - {phrase: share certificate, weight: 2}
+      - {phrase: members of this society, weight: 2}
+      - {phrase: no objection to the mortgage, weight: 2}
+      - maintenance charges
+      - managing committee
+      - sinking fund
+      - bye-laws
+      - society's records
+  lender_document_list:
+    full: 7             # generic title phrases: a title alone is not enough
+    title:
+      - list of documents
+      - list of original documents
+      - list of documents held
+      - documents held by us in custody
+      - documents held in safe custody
+    content:
+      - {phrase: held by us in custody, weight: 3}
+      - {phrase: safe custody, weight: 2}
+      - {phrase: original / copy, weight: 1}
+      - {phrase: original or copy, weight: 1}
+      - memorandum of deposit of title deeds
+      - will be returned to you
+      - after the loan is repaid
+      - request for closure
+      - not a document of title
+  repayment_schedule:
+    full: 7             # generic title phrases: a title alone is not enough
+    title:
+      - repayment schedule
+      - loan repayment schedule
+      - amortisation schedule
+      - amortization schedule
+      - emi schedule
+    content:
+      - {phrase: opening principal, weight: 2}
+      - {phrase: closing principal, weight: 2}
+      - {phrase: first emi date, weight: 1}
+      - {phrase: last emi date, weight: 1}
+      - due date
+      - interest basis
+      - revised schedule
+      - interest
+      - principal
+      - emi
+
+  shareholders_list:
+    full: 7             # generic words: a title alone is not enough
+    needs_title: true   # directors and shareholders are named on many pages; a bare "list of shareholders" is also a page of the audited statements' set
+    title:
+      - list of directors and shareholders
+      - list of shareholders and directors
+      - list of directors, shareholders
+      - list of directors and partners
+      - list of partners and their shareholding
+      - shareholding pattern
+    content:
+      - {phrase: shareholders, weight: 1}
+      - {phrase: directors, weight: 1}
+      - {phrase: equity shares, weight: 2}
+      - {phrase: folio, weight: 2}
+      - {phrase: paid-up share capital, weight: 2}
+      - {phrase: date of appointment, weight: 1}
+      - din
+      - designation
+      - holding
+    warning:
+      - {phrase: memorandum of association, zone: title}
+      - {phrase: articles of association, zone: title}
+      - {phrase: certified true copy of the resolution, zone: title}
+      - {phrase: board resolution, zone: title}
+      - {phrase: application for loan against property, zone: title}
+  rent_agreement_part:
+    full: 7             # generic words: a title alone is not enough
+    title:
+      - rent agreement
+      - lease agreement
+      - lease deed
+      - leave and licence agreement
+      - leave and license agreement
+      - tenancy agreement
+      - rental agreement
+    content:
+      - {phrase: the lessor, weight: 2}
+      - {phrase: the lessee, weight: 2}
+      - {phrase: the licensor, weight: 2}
+      - {phrase: the licensee, weight: 2}
+      - {phrase: the landlord, weight: 2}
+      - {phrase: the tenant, weight: 2}
+      - {phrase: monthly rent, weight: 2}
+      - {phrase: security deposit, weight: 1}
+      - lock-in period
+      - leased premises
+      - term of
+    warning:
+      - {phrase: sale deed, zone: title}
+      - {phrase: deed of sale, zone: title}
+      - {phrase: agreement for sale, zone: title}
+      - {phrase: valuation report, zone: title}
+  form_60_declaration:
+    title:
+      - form no 60
+      - form 60
+    content:
+      - {phrase: rule 114b, weight: 3}
+      - {phrase: does not have either a permanent account number, weight: 3}
+      - {phrase: general index register number, weight: 2}
+      - {phrase: amount of the transaction, weight: 1}
+      - {phrase: nature of the transaction, weight: 1}
+      - {phrase: declaration, weight: 1}
+      - {phrase: i do not have a permanent account number, weight: 2}
+      - agricultural income
+  land_record:
+    full: 7
+    title:
+      - record of rights
+      - village form vii-xii
+      - village form vii xii
+      - 7/12 extract
+      - satbara utara
+      - extract of 7/12
+    content:
+      - {phrase: form vii, weight: 2}
+      - {phrase: form xii, weight: 2}
+      - {phrase: crops grown, weight: 2}
+      - {phrase: gat number, weight: 1}
+      - {phrase: bhumiswami, weight: 2}
+      - {phrase: mutation, weight: 1}
+      - {phrase: taluka, weight: 1}
+      - {phrase: other rights, weight: 1}
+      - {phrase: land use, weight: 1}
+      - {phrase: holders, weight: 1}
+      - revenue department
+    warning:
+      - {phrase: sale deed, zone: title}
+      - {phrase: valuation report, zone: title}
+  foreclosure_letter_part:
+    full: 7             # generic words: a title alone is not enough
+    title:
+      - foreclosure letter
+      - foreclosure statement
+      - loan foreclosure statement
+      - letter of foreclosure
+      - pre-closure statement
+      - preclosure statement
+      - pre-closure letter
+      - payoff letter
+    content:
+      - {phrase: foreclosure amount, weight: 3}
+      - {phrase: total payoff amount, weight: 3}
+      - {phrase: foreclosure charges, weight: 2}
+      - {phrase: pre-closure charges, weight: 2}
+      - {phrase: principal outstanding, weight: 1}
+      - {phrase: interest due, weight: 1}
+      - {phrase: valid until, weight: 1}
+      - {phrase: closure of the loan, weight: 1}
+      - {phrase: no objection, weight: 1}
+    warning:
+      - {phrase: sanction letter, zone: title}
+      - {phrase: list of documents, zone: title}
+      - {phrase: repayment schedule, zone: title}
+
 # identity: how a document of the type is told from another of its type in one file (by its period, account or
 # person), and which kinds of period it prints (stages/periods.py; Epic 4 of the restructure).
 types:
@@ -653,6 +1250,7 @@ types:
       - six months ended
       - half year ended
       - for the period ended
+      - figures of the previous period
     warning:
       - {phrase: independent auditor's report, zone: title}
       - {phrase: projected, zone: title}
@@ -707,3 +1305,46 @@ types:
   existing_facilities_declaration: {parts: [facilities_declaration]}
   sanction_letter: {parts: [sanction_letter]}
   commercial_bureau_report: {parts: [bureau_report]}
+
+  # Loan against property (document_types.json `products: [lap]`; set aside for every other product).
+  application_form: {parts: [lap_application]}
+  pan_card:
+    parts: [pan_person, pan_letter]
+    needs_part: [pan_person]
+    identity: {by: person}
+  aadhaar_masked: {parts: [aadhaar_card]}
+  salary_slip:
+    parts: [salary_slip]
+    identity: {by: period, period: [month]}
+  form_16:
+    parts: [tds_salary_certificate, tax_credit_statement]
+    needs_part: [tds_salary_certificate]
+    identity: {by: period, period: [assessment_year], body: true}
+  consumer_bureau_report:
+    parts: [consumer_bureau, bureau_report]
+    needs_part: [consumer_bureau]
+  loan_statement:
+    parts: [transactions_loan, transactions, sanction_letter]
+    needs_part: [transactions_loan]
+  property_title: {parts: [sale_deed]}
+  property_tax_receipt: {parts: [property_tax]}
+  valuation_report: {parts: [valuation]}
+  fi_report: {parts: [field_verification]}
+  title_search_report: {parts: [title_search]}
+  encumbrance_certificate: {parts: [encumbrance]}
+  cersai_search_report: {parts: [cersai_search]}
+  rcu_report: {parts: [rcu_report_part]}
+  signature_proof: {parts: [signature_letter]}
+  salary_certificate: {parts: [salary_certificate_letter]}
+  gst_registration: {parts: [gst_registration_certificate]}
+  professional_registration: {parts: [professional_registration_certificate]}
+  property_completion: {parts: [occupancy_certificate]}
+  approved_plan: {parts: [building_permission]}
+  society_noc: {parts: [society_no_objection]}
+  lender_document_list: {parts: [lender_document_list]}
+  repayment_schedule: {parts: [repayment_schedule]}
+  directors_shareholders_list: {parts: [shareholders_list]}
+  rent_agreement: {parts: [rent_agreement_part]}
+  form_60: {parts: [form_60_declaration]}
+  land_record: {parts: [land_record]}
+  foreclosure_letter: {parts: [foreclosure_letter_part]}

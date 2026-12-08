@@ -323,7 +323,9 @@ test("a statement whose rows the model mapped says so on its table", async ({ pa
   api.fields.set(KESTREL, mapped);
   await page.reload();
   await page.getByTestId("data-filter-all").click();
-  await expect(page.getByTestId("field-table-by-model")).toHaveText(
-    "Rows mapped by the model · figures read from the page",
-  );
+  // Each table with a figure the model read carries the note: the bank statement's monthly table has one
+  // too (fixtures/data.ts), so look at the balance sheet's.
+  await expect(
+    page.getByTestId("field-section-financials").getByTestId("field-table-by-model"),
+  ).toHaveText("Rows mapped by the model · figures read from the page");
 });

@@ -22,7 +22,9 @@ const property = (page: Page, key: string) =>
 
 // --- TC-L12: the tabs of a product ---
 
-test("TC-L12: a LAP case shows the same tabs as business banking", async ({ page }) => {
+test("TC-L12: a LAP case shows business banking's tabs and its own Verifications", async ({
+  page,
+}) => {
   await open(page);
   const strip = page.getByTestId("stage-progress");
   await expect(strip).toBeVisible();
@@ -33,6 +35,7 @@ test("TC-L12: a LAP case shows the same tabs as business banking", async ({ page
     "Extracted data",
     "Identity",
     "Document readiness",
+    "Verifications",
     "Cross-verification",
     "Financials and Policy",
     "Outputs",
@@ -229,6 +232,9 @@ test("TC-L22: the case type is changed with a reason", async ({ page }) => {
   await page.getByTestId("lap-change-case-type").click();
   const dialog = page.getByTestId("lap-edit-dialog");
   await dialog.getByTestId("field-case_type").locator("select").selectOption("fresh");
+  // A changed loan is checked like a new one: it needs a tenor and an end use.
+  await dialog.getByTestId("field-tenor_months").locator("input").fill("180");
+  await dialog.getByTestId("field-end_use").locator("select").selectOption("business_expansion");
   await dialog.getByTestId("lap-edit-reason").fill("The existing loan is not being taken over");
   await dialog.getByTestId("lap-edit-save").click();
   await expect(page.getByTestId("lap-case-type")).toHaveText("Fresh");

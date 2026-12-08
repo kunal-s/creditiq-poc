@@ -40,6 +40,10 @@ import type {
   LapCaseCreate,
   LapCaseDetail,
   LapForm,
+  LapVerificationChange,
+  LapIncomeAssessment,
+  LapIncomeChoice,
+  LapVerifications,
   LogicalDocument,
   OutputFormat,
   OutputKind,
@@ -68,6 +72,8 @@ import type {
 import { checklistPreview } from "../fixtures/data";
 import { usageCalls, usageSummary } from "../fixtures/modelUsage";
 import { LAP_FORM, lapLabel } from "../fixtures/lap";
+import { applyVerificationChange } from "../fixtures/lapVerifications";
+import { applyIncomeChoice } from "../fixtures/lapIncome";
 import {
   APPROVAL,
   APPROVAL_MATRIX,
@@ -385,6 +391,15 @@ export class MockApi {
     reason: string;
     values: Record<string, LapValue> | undefined;
   }[] = [];
+  /** The verifications of loan against property cases (GET /api/lap/cases/{id}/verifications). */
+  lapVerifications = new Map<string, LapVerifications>();
+  /** The changes made to them, as the engine's decision log would hold them. */
+  verificationChanges: { caseId: string; taskId: string; body: Partial<LapVerificationChange> }[] =
+    [];
+  /** The income by program of loan against property cases (GET /api/lap/cases/{id}/income). */
+  lapIncome = new Map<string, LapIncomeAssessment>();
+  /** The choices made on them, as the engine's decision log would hold them. */
+  incomeChoices: { caseId: string; key: string; body: LapIncomeChoice }[] = [];
   /** Requests received, as "METHOD /path" with the parsed JSON body if any. */
   calls: { key: string; body: unknown }[] = [];
   overrides: [string, RegExp, Handler][] = [];
@@ -694,6 +709,33 @@ export class MockApi {
         "PUT",
         new RegExp(`^/api/lap/cases/${id}/loan$`),
         (req, m) => this.changeLap(m[1]!, "loan", null, req.postDataJSON()),
+      ],
+      [
+        "GET",
+        new RegExp(`^/api/lap/cases/${id}/verifications$`),
+        (_req, m) => {
+          const view = this.lapVerifications.get(decodeURIComponent(m[1]!));
+          return view ? { json: view } : refused(404, "no loan against property form");
+        },
+      ],
+      [
+        "PATCH",
+        new RegExp(`^/api/lap/cases/${id}/verifications/${id}$`),
+        (req, m) => this.changeVerification(m[1]!, m[2]!, req.postDataJSON()),
+      ],
+      [
+        "GET",
+        new RegExp(`^/api/lap/cases/${id}/income$`),
+        (_req, m) => {
+          if (!this.can("finding.read")) return this.denied("finding.read");
+          const view = this.lapIncome.get(decodeURIComponent(m[1]!));
+          return view ? { json: view } : refused(404, "no loan against property form");
+        },
+      ],
+      [
+        "PUT",
+        new RegExp(`^/api/lap/cases/${id}/income/${id}$`),
+        (req, m) => this.chooseIncome(m[1]!, m[2]!, req.postDataJSON()),
       ],
       ["POST", /^\/api\/cases\/intake$/, (req) => this.intake(req)],
       [
@@ -1570,6 +1612,42 @@ export class MockApi {
     });
     this.lapCases.set(caseId, next);
     return { json: next };
+  }
+
+  /** engine/lap/verifications.py: a change to one verification, with the permission to create
+   * cases (403 otherwise); an accepted change is kept in `verificationChanges`. */
+  private changeVerification(
+    rawId: string,
+    rawTask: string,
+    body: Partial<LapVerificationChange>,
+  ): Reply {
+    if (!this.can("case.create")) return this.denied("case.create");
+    const caseId = decodeURIComponent(rawId);
+    const taskId = decodeURIComponent(rawTask);
+    const view = this.lapVerifications.get(caseId);
+    if (!view) return refused(404, "no loan against property form");
+    const { reply, view: next } = applyVerificationChange(view, taskId, body, this.user);
+    if (reply.status === 200) {
+      this.lapVerifications.set(caseId, next);
+      this.verificationChanges.push({ caseId, taskId, body });
+    }
+    return reply;
+  }
+
+  /** engine/lap/income.py: a choice of program or of an other-income line, with the permission to
+   * decide (403 otherwise); an accepted choice is kept in `incomeChoices`. */
+  private chooseIncome(rawId: string, rawKey: string, body: LapIncomeChoice): Reply {
+    if (!this.can("review.decide")) return this.denied("review.decide");
+    const caseId = decodeURIComponent(rawId);
+    const key = decodeURIComponent(rawKey);
+    const view = this.lapIncome.get(caseId);
+    if (!view) return refused(404, "no loan against property form");
+    const { reply, view: next } = applyIncomeChoice(view, key, body, this.user);
+    if (reply.status === 200) {
+      this.lapIncome.set(caseId, next);
+      this.incomeChoices.push({ caseId, key, body });
+    }
+    return reply;
   }
 
   /** POST /api/cases/intake as engine/api.py answers it: the case part and the files together,

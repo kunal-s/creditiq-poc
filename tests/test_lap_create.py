@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from engine.contracts import CaseSummary
 
 from engine import db
+from tests import lap_support
 from tests.conftest import ANALYST, MANAGER, RM, new_case, sign_in
 
 PAN_MAIN = "ABCDE1234F"
@@ -32,9 +33,9 @@ def lap_body(loan: dict | None = None, applicants: list[dict] | None = None, pro
     rows = applicants if applicants is not None else [{"name": "Meera Joshi", "profile": "senp"}]
     places = properties if properties is not None else [{"city": "Pune"}]
     return {
-        "loan": {"case_type": "fresh", "loan_amount_inr": 8_500_000, **(loan or {})},
-        "applicants": [{"key": f"a{n}", "values": v} for n, v in enumerate(rows, start=1)],
-        "properties": [{"key": f"p{n}", "values": v} for n, v in enumerate(places, start=1)],
+        "loan": lap_support.loan({"case_type": "fresh", "loan_amount_inr": 8_500_000, **(loan or {})}),
+        "applicants": [{"key": f"a{n}", "values": lap_support.applicant(v)} for n, v in enumerate(rows, start=1)],
+        "properties": [{"key": f"p{n}", "values": lap_support.prop(v)} for n, v in enumerate(places, start=1)],
         **extra,
     }
 
@@ -181,7 +182,9 @@ def test_a_refused_form_names_what_is_missing_and_what_is_refused(client: TestCl
     response = client.post("/api/lap/cases", json=body, headers=sign_in(client, RM))
     assert response.status_code == 422
     detail = response.json()["detail"]
-    assert set(detail) == {"message", "missing", "invalid"}
+    # Coded as business banking codes its refusals (engine/contracts/intake.py IntakeRefusal).
+    assert set(detail) == {"code", "message", "missing", "invalid"}
+    assert detail["code"] == "minimum_missing"
     assert detail["missing"] == ["applicants[0].name", "properties[0].city_or_pin"]
     assert detail["invalid"] == [{"field": "loan.case_type", "reason": "is not one of the choices"}]
     assert not _rows_for_any_case(client)
@@ -207,7 +210,7 @@ def test_a_co_applicant_pan_on_a_business_banking_case_is_a_duplicate(client: Te
     rm = sign_in(client, RM)
     bbg = client.post("/api/cases", json=new_case(pan=PAN_PERSON, constitution="proprietorship"), headers=rm).json()
     detail = _conflict(client, rm, full_body() | {"applicants": [
-        {"key": "a1", "values": {"name": "Meera Joshi", "profile": "senp"}},
+        {"key": "a1", "values": {"name": "Meera Joshi", "profile": "senp", "form60": True}},
         {"key": "a2", "values": {"name": "Anil Joshi", "role": "co_applicant", "pan": PAN_PERSON.lower()}}]})
     assert [d["id"] for d in detail["duplicates"]] == [bbg["id"]]
 
@@ -265,8 +268,8 @@ def test_meta_lists_lap_with_its_form_and_its_case_types(client: TestClient):
     assert [(p["id"], p["label"], p["form"], p["tabs"]) for p in meta["products"]] == [
         ("bbg", "Business banking", None, None),
         ("lap", "Loan against property", "lap",
-         ["overview", "identity", "documents", "extraction", "completeness", "crossVerification", "policy",
-          "outputs", "rating", "submission", "comparison"]),
+         ["overview", "identity", "documents", "extraction", "completeness", "verifications", "crossVerification",
+          "policy", "outputs", "rating", "submission", "comparison"]),
     ]
     assert meta["product_default"] == "bbg"
     assert [o["id"] for o in meta["product_case_types"]["lap"]] == ["fresh", "balance_transfer", "top_up",

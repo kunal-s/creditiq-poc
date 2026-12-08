@@ -173,7 +173,7 @@ function TextEditor({ field, value, onChange, label, id, required }: Props & { i
   const text = typeof value === "string" ? value : value == null ? "" : String(value);
   const full = FULL_LENGTH[field.kind];
   const judged = left || (full !== undefined && text.length >= full);
-  const invalid = judged && given(text) && !wellFormed(field.kind, text);
+  const invalid = judged && given(text) && !wellFormed(field.kind, text, field.zero_allowed);
   const noted = NOTED.has(field.kind);
   const code = CODES.has(field.kind);
   const figure = field.kind in DIGIT_KINDS || field.kind === "aadhaar_last4";

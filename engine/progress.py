@@ -73,10 +73,15 @@ def _gate(conn: sqlite3.Connection, root: Path, case: CaseDetail, readiness: Rea
     from . import pending
 
     exceptions = open_exceptions(conn, case.id)
-    # The required fields (config/ingestion/fields.yaml, F-13.6) are business banking's: a loan against
-    # property case has no such list yet, so its gate does not ask for them.
-    gaps = (pending.required_gaps(conn, root, case.id, date.fromisoformat(case.as_of[:10]))
-            if case.as_of and case.product != LAP_PRODUCT else [])
+    # The required fields: business banking's (config/ingestion/fields.yaml, F-13.6), or a loan against
+    # property case's own, per applicant and per property (config/lap_required_fields.yaml, L-11, L-12).
+    if case.product == LAP_PRODUCT:
+        from .lap import required_fields as lap_required
+
+        gaps = lap_required.gaps(conn, root, case)
+    else:
+        gaps = (pending.required_gaps(conn, root, case.id, date.fromisoformat(case.as_of[:10]))
+                if case.as_of else [])
     blockers: list[str] = []
     if not readiness.gate_met:
         blockers.append("review_gate")

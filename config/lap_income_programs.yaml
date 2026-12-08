@@ -1,0 +1,88 @@
+# Loan against property: the income programs (docs/lap-functional-requirements.md L-20). Published configuration:
+# the section `lap_income_programs` (schema engine/configstore/lap_income_schema.py), read by engine/lap/income.py, so
+# a change takes effect on the next publish (`creditiq config publish`; the bank's own values through
+# `--private-config`) and every working names the version it used.
+#
+# Each applicant whose income counts (config/lap_grids.yaml `income`) is worked out under every program below that
+# applies to their profile and whose documents are on file; the analyst applies one, with a reason (L-20.4). The
+# other-income lines are added to the program applied, each included or left out with a reason (L-20.1a).
+#
+# Every factor carries `status`. `provisional` is a value taken for the proof of concept until the bank's own credit
+# policy for loan against property gives it; change it to `confirmed` once it has. The values are the FRD's own
+# examples where it gives one (the average balance divided by 1.25; rent counted within the 50% to 70% range).
+# Every `label` is a key of terminology/rbl.yaml.
+
+programs:
+  # Monthly gross fixed pay less statutory deductions, from the salary slips; variable pay at a share of its average
+  # over the months set; reimbursements and one-time payments left out.
+  salaried:
+    label: lap.income.program.salaried
+    profiles: [salaried]
+    statutory_deductions: [provident fund, pf, epf, professional tax, income tax, tds, esi, labour welfare]
+    variable_pay_words: [variable, incentive, bonus, performance pay, commission]
+    excluded_pay_words: [reimbursement, arrears, leave encashment, joining, one time, ex gratia]
+    variable_pay_share_pct: {value: 50, status: provisional}
+    variable_pay_months: {value: 12, status: provisional}
+
+  # Profit before the year's tax, as the return's computation prints it, less the year's tax, plus depreciation; for a
+  # firm, plus what it pays its partners. Averaged over the latest years; the audited statements' profit after tax
+  # and depreciation where no return is read.
+  self_employed:
+    label: lap.income.program.self_employed
+    profiles: [sep, senp, non_individual]
+    years: {value: 2, status: provisional}
+    profit:
+      wordings: [profits and gains of business or profession, profit as per profit and loss,
+                 profit as per statement of profit and loss, profit before tax as per profit and loss,
+                 profit before tax as per statement of profit and loss, net profit as per profit and loss]
+    depreciation:
+      wordings: [depreciation as per books, depreciation debited to profit and loss, add depreciation]
+      excluding: [allowable, section 32]
+    partner_remuneration:
+      wordings: [remuneration to partners, salary to partners, remuneration paid to partners]
+    partner_interest:
+      wordings: [interest to partners, interest on partners capital, interest paid to partners]
+    firm_profiles: [non_individual]
+    partner_profiles: [sep, senp]
+
+  # From the business account statements over the months set. `credit_summation`: the month's credits, after the
+  # exclusions of the banking analysis and the credits counted as rent or commission, times the margin.
+  # `average_balance`: the balance on the days set, averaged, divided by the multiple: an instalment capacity.
+  banking:
+    label: lap.income.program.banking
+    profiles: [sep, senp]
+    variant: credit_summation
+    months: {value: 12, status: provisional}
+    credit_margin_pct: {value: 10, status: provisional}
+    balance_multiple: {value: 1.25, status: provisional}
+    balance_days: [5, 15, 25]
+
+# Added to the program applied, never applied on its own. A line is worked out when the applicant declares it on the
+# form or one of its documents is on file.
+other_income:
+  # The lower of the agreement's rent and the rent credited in the bank, times the share counted; not counted when
+  # less than the residual term set is left on the agreement.
+  rental:
+    label: lap.income.program.rental
+    documents: [rent_agreement]
+    share_counted_pct: {value: 60, status: provisional}
+    min_residual_months: {value: 12, status: provisional}
+
+  # The lower of the land record's crop income and the agricultural income the return states, times the share
+  # counted, a twelfth; at most the share set of the applicant's total eligible income.
+  agricultural:
+    label: lap.income.program.agricultural
+    documents: [land_record]
+    share_counted_pct: {value: 50, status: provisional}
+    cap_pct: {value: 25, status: provisional}
+    in_return:
+      wordings: [agricultural income]
+
+  # The commission credited in the bank (credits naming the words below) over the months set, a month's average,
+  # times the share counted.
+  commission:
+    label: lap.income.program.commission
+    documents: [commission_certificate]
+    share_counted_pct: {value: 60, status: provisional}
+    months: {value: 12, status: provisional}
+    words: [commission, brokerage]

@@ -14,13 +14,10 @@ import { ConditionList } from "./ConditionList";
 export function AssessmentLocked({ caseId, className }: { caseId: string; className?: string }) {
   const progress = useCaseProgress(caseId);
   const gate = progress.data?.gate ?? null;
-  // A loan against property case opens these steps once it is sent to credit review, and has no
-  // required-field list (F-13.6 is business banking's).
+  // A loan against property case opens these steps once it is sent to credit review.
   const lap = useCase(caseId).data?.product === LAP_PRODUCT;
   const word = (key: string) => t(lap ? `assessment.lap.${key}` : `assessment.${key}`);
-  const conditions = gate
-    ? gateConditions(gate).filter((c) => !(lap && c.key === "required_fields"))
-    : [];
+  const conditions = gate ? gateConditions(gate) : [];
   return (
     <section
       className={cn("rounded border border-border bg-surface p-6", className)}

@@ -42,3 +42,6 @@ __pycache__/
 /.claude/
 /Company Financials Metrics and Ratios.html# TypeScript incremental build cache
 *.tsbuildinfo
+
+# Real bank documents are never tracked (CLAUDE.md rule 3); keep them under workflow/ or outside the repo.
+/OneDrive_*/

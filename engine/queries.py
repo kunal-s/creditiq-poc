@@ -10,7 +10,8 @@ Phrasing comes from config/app.yaml `query_phrasing`. The list is refreshed
 whenever the case changes; an item that no longer applies is kept and shown
 as resolved (F-14.4). Nothing is sent from the system (F-14.3).
 
-A loan against property case differs in three ways, each read from configuration:
+A loan against property case differs in four ways, each read from configuration:
+- its required fields are its own, each named for an applicant or a property (config/lap_required_fields.yaml);
 - documents are asked for only for the checklist stages the case's bank stage has reached
   (config/app.yaml `lap_request_stages`, L-14.3); later-stage items stay on the checklist, unasked;
 - a cross-check finding is asked about only while its rule runs for the product
@@ -30,7 +31,7 @@ from . import cam_review, cases, completeness
 from .config import load_app_config
 from .configstore import reader
 from .lap import PRODUCT as LAP_PRODUCT
-from .parties import hint_types
+from .parties import case_product, hint_types
 from .util import stable_id
 
 RESOLVED = 1
@@ -106,7 +107,13 @@ def _build(conn: sqlite3.Connection, root: Path, case_id: str) -> tuple[list[dic
                     d.evidence)
 
     # Required fields no document received supplies (F-13.6), with what cannot be worked out without them.
-    # Business banking's list: a loan against property case has none yet.
+    # A loan against property case asks for its own, each naming the applicant or the property, in the words of
+    # config/lap_required_fields.yaml (L-11, L-13.3).
+    if lap:
+        from .lap import required_fields as lap_required
+
+        for lap_gap in lap_required.gaps(conn, root, case):
+            add("clarifications", lap_gap.query, "required_field", lap_gap.field)
     if case.as_of and not lap:
         from datetime import date
 
@@ -148,7 +155,7 @@ def _build(conn: sqlite3.Connection, root: Path, case_id: str) -> tuple[list[dic
         from .pipeline import effective_types
 
         content = _join_names([types[t].name for d in in_file for t in effective_types(d) if t in types])
-        label = _join_names(sorted({types[t].name for t in hint_types(doc["label_hint"]) if t in types}))
+        label = _join_names(sorted({types[t].name for t in hint_types(doc["label_hint"], case_product(conn, case_id)) if t in types}))
         text = phr["label"].format(file=doc["original_name"], label=label.lower(), content=content.lower())
         add("clarifications", text, "label", f"file:{doc['file_id']}", [{"document_id": doc["id"], "page": doc["page_from"]}])
 
@@ -249,11 +256,12 @@ def _subject(conn: sqlite3.Connection, detail: dict, types: dict) -> tuple[str, 
     return "A document", []
 
 
-def _closed_as(case: sqlite3.Row | None, row: sqlite3.Row, checklist: dict[str, str], running: set[str]) -> int:
+def _closed_as(case: sqlite3.Row | None, row: sqlite3.Row, checklist: dict[str, str], running: set[str],
+               required: frozenset[str] = frozenset()) -> int:
     """How an item that is no longer asked is kept: `NO_LONGER_NEEDED` when a loan against property
     item dropped out because it does not apply (its checklist item is not on the case's checklist, or
-    is not asked for at its stage; its rule does not run for the product), otherwise `RESOLVED`.
-    Business banking items are always resolved."""
+    is not asked for at its stage; its rule does not run for the product; its required field is no longer
+    asked of anyone on the case, `required`), otherwise `RESOLVED`. Business banking items are always resolved."""
     if case is None or case["product"] != LAP_PRODUCT:
         return RESOLVED
     ref = row["source_ref"]
@@ -263,7 +271,7 @@ def _closed_as(case: sqlite3.Row | None, row: sqlite3.Row, checklist: dict[str, 
     if row["source_kind"] == "finding":
         return RESOLVED if ref.split(":")[0] in running else NO_LONGER_NEEDED
     if row["source_kind"] == "required_field":
-        return NO_LONGER_NEEDED
+        return RESOLVED if ref in required else NO_LONGER_NEEDED
     return RESOLVED
 
 
@@ -273,6 +281,12 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> None:
     case = conn.execute("SELECT product FROM cases WHERE id = ?", (case_id,)).fetchone()
     lap = case is not None and case["product"] == LAP_PRODUCT
     running = {r.id for r in reader.load_crosschecks(root).rules_for(LAP_PRODUCT)} if lap else set()
+    if lap:
+        from .lap import required_fields as lap_required
+
+        required = frozenset(lap_required.applicable(conn, case_id))
+    else:
+        required = frozenset()
     conn.execute("BEGIN IMMEDIATE")
     try:
         existing = {r["id"]: r for r in conn.execute("SELECT * FROM query_items WHERE case_id = ?", (case_id,))}
@@ -298,7 +312,7 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> None:
                 conn.execute("DELETE FROM query_items WHERE id = ?", (qid,))
                 continue
             conn.execute("UPDATE query_items SET resolved = ? WHERE id = ?",
-                         (_closed_as(case, row, checklist, running), qid))
+                         (_closed_as(case, row, checklist, running, required), qid))
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")

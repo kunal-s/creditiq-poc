@@ -268,14 +268,25 @@ def _hint_party(hint: str | None, parties: list[_Party]) -> _Party | None:
     return found[0] if len(found) == 1 else None
 
 
-def hint_types(hint: str | None) -> set[str]:
+def hint_types(hint: str | None, product: str | None = None) -> set[str]:
+    """The document types a file's name suggests (F-10.1): config/app.yaml `label_keywords`, and for a case of a
+    product with its own document types, that product's `label_keywords_by_product` as well."""
     if not hint:
         return set()
+    app = load_app_config()
+    keywords = dict(app.get("label_keywords") or {})
+    for type_id, patterns in ((app.get("label_keywords_by_product") or {}).get(product) or {}).items():
+        keywords[type_id] = [*keywords.get(type_id, []), *patterns]
     out = set()
-    for type_id, patterns in (load_app_config().get("label_keywords") or {}).items():
+    for type_id, patterns in keywords.items():
         if any(re.search(p, hint, re.IGNORECASE) for p in patterns):
             out.add(type_id)
     return out
+
+
+def case_product(conn: sqlite3.Connection, case_id: str) -> str | None:
+    row = conn.execute("SELECT product FROM cases WHERE id = ?", (case_id,)).fetchone()
+    return row["product"] if row is not None else None
 
 
 def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
@@ -299,9 +310,10 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
         file_types: dict[str, set[str]] = {}
         for doc in docs:
             file_types.setdefault(doc["file_id"], set()).update(_types(doc))
+        product = case_product(conn, case_id)
         for doc in docs:
             types = _types(doc)
-            expected = hint_types(doc["label_hint"])
+            expected = hint_types(doc["label_hint"], product)
             mismatch = bool(types) and bool(expected) and not (expected & file_types[doc["file_id"]])
             if "application_message" in types:
                 mismatch = False
@@ -313,6 +325,8 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
             if not any(types_cfg.get(t) and types_cfg[t].personal for t in types):
                 continue
             party_id, flag, summary, labelled = _attribute(conn, doc, people, tol)
+            if flag == "no_party" and _is_lap(conn, case_id):
+                party_id, flag = _business_party(conn, root, case_id, doc["id"], party_id, flag)
             if doc["party_override"]:
                 party_id = None if doc["party_override"] == "none" else doc["party_override"]
                 flag = None
@@ -346,6 +360,22 @@ def refresh(conn: sqlite3.Connection, root: Path, case_id: str) -> list[_Party]:
         conn.execute("ROLLBACK")
         raise
     return parties
+
+
+def _is_lap(conn: sqlite3.Connection, case_id: str) -> bool:
+    row = conn.execute("SELECT product FROM cases WHERE id = ?", (case_id,)).fetchone()
+    return bool(row) and row["product"] == LAP_PRODUCT
+
+
+def _business_party(conn: sqlite3.Connection, root: Path, case_id: str, doc_id: str,
+                    party_id: str | None, flag: str | None) -> tuple[str | None, str | None]:
+    """A loan against property document that names no applicant may still be an applicant's business's
+    (its GSTIN, Udyam number or trade name): it is flagged only when the checklist does not attribute it either."""
+    from . import cases
+    from .lap.checklist import attributed_applicants
+
+    key = attributed_applicants(conn, root, cases.get_case(conn, case_id)).get(doc_id)
+    return (stable_id("PTY", case_id, key), None) if key else (party_id, flag)
 
 
 def _document_aadhaar(identity: dict, fields: dict, people: list[_Party]) -> str | None:

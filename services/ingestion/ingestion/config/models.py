@@ -66,9 +66,17 @@ class DocumentTypeDef(Strict):
     enabled: bool = True
     """A switched-off type is never offered to the classifier: not scored, not looked for by the second
     pass, not in the model's list. A person can still assign it, and its rules stay checked at publish."""
+    products: list[str] | None = Field(default=None, min_length=1)
+    """The products whose cases the classifier may give this type (`bbg`, `lap`); absent: every product. For a request
+    of another product the type is as if switched off (IngestionConfig.for_product); a person can still assign it."""
     schema_: SchemaDef = Field(alias="schema")
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    def offered_to(self, product: str | None) -> bool:
+        """Whether the classifier may give a case of `product` this type: switched on, and of that product or of
+        every product. No product: every switched-on type."""
+        return self.enabled and (product is None or self.products is None or product in self.products)
 
 
 class DocumentTypesConfig(Strict):
@@ -81,9 +89,9 @@ class DocumentTypesConfig(Strict):
     def by_id(self) -> dict[str, DocumentTypeDef]:
         return {d.document_type: d for d in self.documents}
 
-    def enabled_ids(self) -> set[str]:
-        """The types the classifier may choose (`enabled`)."""
-        return {d.document_type for d in self.documents if d.enabled}
+    def enabled_ids(self, product: str | None = None) -> set[str]:
+        """The types the classifier may choose (`enabled`), for a case of `product` when one is given (`products`)."""
+        return {d.document_type for d in self.documents if d.offered_to(product)}
 
 
 # --- fields.yaml -------------------------------------------------------------------------------
@@ -106,6 +114,10 @@ class FieldRule(Strict):
     normaliser: str | None = None
     next_line: bool = True
     take: Literal["segment", "rest"] = "segment"
+    ends_before: str | None = None
+    """A label value: a regex (any case) the value ends before, for a label printed after it on the same line closer
+    than a column gap (routing.yaml `reading.column_gap`), which therefore does not split it off ("Name of Employee :
+    A B C Employee No. : 17"). The value is kept whole when the regex would leave nothing of it."""
     validators: list[str] = Field(default_factory=list)
     key_field: bool | None = None
     page_match: str | None = None
@@ -185,6 +197,8 @@ class KwTable(Strict):
     dash_is_zero: bool = False
     repair: dict | None = None
     y_tol: float | None = None
+    gap: float | None = Field(default=None, gt=0)
+    """The width of a gap that separates two columns in this table, where the page's default (reading.column_gap) is wider than the space between its narrow columns."""
     model: bool = True
     """When no header is found, the model maps the table from the pages the keyword scorer chooses for it (its part,
     or its headings); every value is read from the line it names, and the document goes to a person once for it."""
@@ -192,6 +206,17 @@ class KwTable(Strict):
     """What a column holds, in words, for the model, where its name does not say."""
     model_pages: int = Field(default=4, ge=1)
     """The most pages shown to the model for the table."""
+    block_labels: dict[str, list[str]] = Field(default_factory=dict)
+    """A table printed as one block of "label value" pairs per record (a credit report's accounts), not as a grid: each
+    column's labels as printed. The region runs from a line holding one of `start_words` to one holding an `end_words`;
+    a record ends where a label it already holds comes round again. Read before the headings (blocks.py)."""
+    block_min: int = Field(default=3, ge=1)
+    """A record is a block only when it holds at least this many columns with a value: a grid's header line, which
+    names a few labels with no values, is not one."""
+    block_ignore: list[str] = Field(default_factory=list)
+    """Labels inside the block that belong to no column (a second line of a wrapped label, a date reported)."""
+    block_patterns: dict[str, str] = Field(default_factory=dict)
+    """A column's value is the first group of this pattern in what follows its label ("24,300/MONTHLY" -> 24,300)."""
     signed: dict[str, str] | None = None
     """One amount column for both directions (Story 5.10): {amount, marker, debit, credit}, the columns by role. Each
     row's amount goes to debit or credit by its marker column or the marker printed with it (numbers.debit_markers,
@@ -214,11 +239,14 @@ class TableRule(Strict):
     multi_page: bool = False
     optional: bool = False   # a statement the document type may legitimately lack: still reported missing, but not a reason for review
     y_tol: float | None = None
+    gap: float | None = None
     dash_is_zero: bool = False   # a statement prints nil as a dash: the cell is 0, not unread
     repair: dict | None = None  # {kind: running_balance, debit, credit, balance}: arithmetic repair, recorded
 
 
-IDENTITY_KEYS = {"name", "pan", "din", "dob", "gstin", "cin"}
+IDENTITY_KEYS = {"name", "pan", "din", "dob", "gstin", "cin", "aadhaar"}
+"""`aadhaar`: the last four digits of an Aadhaar number only (the engine matches a loan against property applicant by
+PAN, then these, then name: engine/lap/parties.py)."""
 #: Identifier kinds a field rule may scan for, and that `format:` validators check (stages/extract/identifiers.py).
 IDENTIFIER_KINDS = set(_IDENTIFIER_PATTERNS)
 #: Normalisers a field rule may name (stages/extract/normalise.py); the default follows the field type.
@@ -980,6 +1008,23 @@ class IngestionConfig(Strict):
     keywords: KeywordsConfig
     """How pages are typed and documents told apart (F-09, decision 14)."""
 
+    def for_product(self, product: str | None) -> "IngestionConfig":
+        """The configuration as a request for a case of `product` reads it: each switched-on type of other products only
+        is switched off, and its keyword entry and the parts no type left uses are set aside, so pages are typed, cut
+        into sections and their tables bounded exactly as if the type were not published. No product, or none to set
+        aside: the configuration as published (the same object)."""
+        off = {d.document_type for d in self.document_types.documents if d.enabled and not d.offered_to(product)}
+        if not off:
+            return self
+        docs = [d.model_copy(update={"enabled": False}) if d.document_type in off else d for d in self.document_types.documents]
+        update: dict = {"document_types": self.document_types.model_copy(update={"documents": docs})}
+        if self.keywords is not None:
+            types = {n: t for n, t in self.keywords.types.items() if n not in off}
+            used = {p for t in types.values() for p in t.parts}
+            update["keywords"] = self.keywords.model_copy(
+                update={"types": types, "parts": {n: p for n, p in self.keywords.parts.items() if n in used}})
+        return self.model_copy(update=update)
+
     def check_consistency(self) -> list[str]:
         """Cross-section checks run at publish: every reference points at something real."""
         problems: list[str] = []
@@ -1020,6 +1065,8 @@ class IngestionConfig(Strict):
                     _compile(p.regex, f"fields.{tid}.{fname}", problems, p.flags)
                 if rule.page_match:
                     _compile(rule.page_match, f"fields.{tid}.{fname}.page_match", problems)
+                if rule.ends_before:
+                    _compile(rule.ends_before, f"fields.{tid}.{fname}.ends_before", problems)
                 if rule.identifier and rule.identifier not in IDENTIFIER_KINDS:
                     problems.append(f"fields.{tid}.{fname}.identifier: unknown kind {rule.identifier}")
                 for v in rule.validators:

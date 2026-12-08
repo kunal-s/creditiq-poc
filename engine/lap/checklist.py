@@ -11,7 +11,8 @@
 - Status, deficiency, coverage, age and defects are completeness's own Evaluator. Its candidates are
   the case's documents of a type the item names (`satisfied_by`, any one of them: L-06.6) and, for an
   applicant's item, those attributed to that applicant (L-03.8): by PAN, then Aadhaar last four
-  digits, then normalised name within the `name_match` tolerance. A document that matches no applicant
+  digits, then normalised name within the `name_match` tolerance (a rent agreement: its landlord's name,
+  then its tenant's; config/app.yaml `lap_business.party_fields`). A document that matches no applicant
   counts only when a single applicant has any item taking a document of its type; otherwise it waits
   for a person and the item is in review while nothing attributed is on file. A property's items take every document of their type: telling
   one property's papers from another's comes with the property documents themselves (L-07).
@@ -48,6 +49,7 @@ from ..contracts import (
 from ..names import similarity
 from ..parties import name_tolerance
 from ..util import stable_id
+from .business import business_owner, is_organisation, party_names, trade_name_owner, trade_names_of, vocabulary
 from .config import MAIN_ROLE, LapConfig, load_lap_config
 from .labels import in_sentence, place, property_label, property_name, role_label, text, with_article
 from .read import lap_case
@@ -293,11 +295,15 @@ NAMES_SOMEONE_ELSE = "~names-someone-else"
 NOT_AN_APPLICANTS = "~not-an-applicants"
 
 
-def _owner(d: Doc, applicants: list[LapApplicant], tolerance: float) -> str | None:
+def _owner(d: Doc, applicants: list[LapApplicant], tolerance: float,
+           trade_names: dict[str, list[str]] | None = None) -> str | None:
     """The key of the applicant the document belongs to: a person's decision on its party first, then by
-    PAN, then Aadhaar last four digits, then name. SOMEONE_ELSE when it names a person who matches no
-    applicant (NAMES_SOMEONE_ELSE, or NOT_AN_APPLICANTS once a person says so); None only when it names
-    no one (it may then count for the one applicant it can be)."""
+    PAN, then Aadhaar last four digits, then name, then the applicant's business (engine/lap/business.py:
+    GSTIN, Udyam number, a trade name known from the applicant's other documents). A document whose reading
+    names no one person but whose type names its parties (a rent agreement's landlord, then its tenant:
+    business.party_names) is read by each of those names in turn. SOMEONE_ELSE when it names a person who
+    matches no applicant (NAMES_SOMEONE_ELSE, or NOT_AN_APPLICANTS once a person says so); None when it
+    names no one, or only organisations (it may then count for the one applicant it can be)."""
     override = d.row["party_override"] if "party_override" in d.row.keys() else None
     if override:
         if override == "none":
@@ -317,12 +323,81 @@ def _owner(d: Doc, applicants: list[LapApplicant], tolerance: float) -> str | No
         if match is not None:
             return match.key
     name = identity.get("name") or d.value("person_name")
-    if name:
-        scored = sorted(((similarity(str(name), a.name), a.seq, a.key) for a in applicants),
-                        key=lambda s: (-s[0], s[1]))
+    names = [str(name)] if name else party_names(d)
+    for n in names:
+        scored = sorted(((similarity(n, a.name), a.seq, a.key) for a in applicants), key=lambda s: (-s[0], s[1]))
         if scored and scored[0][0] >= tolerance:
             return scored[0][2]
-    return NAMES_SOMEONE_ELSE if (pan or last4 or name) else None
+    return _business_owner(d, applicants, tolerance, trade_names or {}, bool(pan or last4), names)
+
+
+def _business_owner(d: Doc, applicants: list[LapApplicant], tolerance: float, trade_names: dict[str, list[str]],
+                    names_a_person: bool, names: list[str]) -> str | None:
+    """What a document that matched no applicant by PAN, Aadhaar or name is: an applicant's business, no
+    one's (only organisations' names), or someone else's."""
+    voc = vocabulary()
+    gstin = next((v for f in voc.gstin_fields if (v := d.value(f))), None)
+    udyam = next((v for f in voc.udyam_fields if (v := d.value(f))), None)
+    pan = d.value("pan")
+    found = business_owner(applicants, gstin, udyam, pan)
+    if found is None:
+        found = next((k for n in names if (k := trade_name_owner(applicants, trade_names, n, tolerance))), None)
+    if found is not None:
+        return found
+    if names_a_person or gstin or udyam:
+        return NAMES_SOMEONE_ELSE
+    if not names:
+        return None
+    return None if all(is_organisation(n, voc) for n in names) else NAMES_SOMEONE_ELSE
+
+
+def owners_for(docs: list[Doc], applicants: list[LapApplicant], tolerance: float) -> dict[str, str | None]:
+    """Each document's owner (`_owner`). A trade name is learnt from the documents already attributed to
+    an applicant, so the documents that carry only the trade name are attributed in a second reading."""
+    owners = {d.id: _owner(d, applicants, tolerance) for d in docs}
+    keys = {a.key for a in applicants}
+    trade_names: dict[str, list[str]] = {}
+    for d in docs:
+        if owners[d.id] in keys:
+            trade_names.setdefault(owners[d.id], []).extend(trade_names_of(d))
+    if not any(trade_names.values()):
+        return owners
+    return {d.id: _owner(d, applicants, tolerance, trade_names) if owners[d.id] in (None, NAMES_SOMEONE_ELSE)
+            else owners[d.id] for d in docs}
+
+
+def claimants(derived: Derived, docs: list[Doc]) -> dict[str, set[str]]:
+    """For each document, the applicants with any item that takes a document of its type: a document that
+    matches no one counts only when that is a single applicant (a salaried co-applicant's salary account and
+    the applicant's business account are both bank statements, so neither is assumed)."""
+    return {d.id: {i.applicant.key for i in derived.instances
+                   if i.applicant is not None and set(i.defn.satisfied_by) & set(d.types)}
+            for d in docs}
+
+
+def applicant_of(d: Doc, owners: dict[str, str | None], claimed: dict[str, set[str]]) -> str | None:
+    """The key of the applicant a document counts for: the one it is attributed to, or, when it names no one,
+    the only applicant with an item that takes it. None while it waits for a person."""
+    owner = owners.get(d.id)
+    if owner is None:
+        only = claimed.get(d.id) or set()
+        return next(iter(only)) if len(only) == 1 else None
+    return None if owner in (NAMES_SOMEONE_ELSE, NOT_AN_APPLICANTS) else owner
+
+
+def attributed_applicants(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> dict[str, str]:
+    """Document id -> the key of the applicant it counts for, exactly as the checklist attributes it, for the
+    documents that count for one (the Identity screen's party flags follow this)."""
+    taxonomy = reader.load_checklist_taxonomy(root)
+    detail = lap_case(conn, case.id)
+    if taxonomy.lap is None or detail is None:
+        return {}
+    derived = derive(taxonomy.lap, load_lap_config(), case.case_type, detail)
+    data = completeness.load_case_data(conn, case)
+    owners = owners_for(data.docs, detail.applicants, name_tolerance(root))
+    claimed = claimants(derived, data.docs)
+    found = {d.id: applicant_of(d, owners, claimed) for d in data.docs}
+    return {doc_id: key for doc_id, key in found.items() if key is not None}
 
 
 class LapEvaluator(Evaluator):
@@ -332,14 +407,7 @@ class LapEvaluator(Evaluator):
         super().__init__(root, data)
         self.instances = {i.item.id: i for i in derived.instances}
         self.owners = owners
-        self.claimants = {
-            d.id: {i.applicant.key for i in derived.instances
-                   if i.applicant is not None and set(i.defn.satisfied_by) & set(d.types)}
-            for d in data.docs
-        }
-        """For each document, the applicants with any item that takes a document of its type: a document
-        that matches no one counts only when that is a single applicant (a salaried co-applicant's salary
-        account and the applicant's business account are both bank statements, so neither is assumed)."""
+        self.claimants = claimants(derived, data.docs)
 
     def _of_type(self, inst: Instance) -> list[Doc]:
         wanted = set(inst.defn.satisfied_by)
@@ -425,7 +493,7 @@ def evaluate(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> tuple[Re
     # message) are not asked of a LAP applicant: each applicant's statements cover their own accounts.
     data = replace(completeness.load_case_data(conn, case), declared_accounts=[])
     tolerance = name_tolerance(root)
-    owners = {d.id: _owner(d, detail.applicants, tolerance) for d in data.docs}
+    owners = owners_for(data.docs, detail.applicants, tolerance)
     evaluator = LapEvaluator(root, data, derived, owners)
     results = [evaluator.evaluate(i.item) for i in derived.instances]
     main = next((a for a in detail.applicants if a.role == MAIN_ROLE), None)

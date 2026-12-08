@@ -4,8 +4,6 @@ with their source, and matched in the duplicate check."""
 
 from __future__ import annotations
 
-import pytest
-
 import sqlite3
 
 from fastapi.testclient import TestClient
@@ -13,8 +11,6 @@ from fastapi.testclient import TestClient
 from engine import db
 from tests.conftest import ANALYST, RM, new_case, sign_in
 
-LAP_V2_REASON = ("A loan against property case is created from its own form (engine/lap, POST /api/lap/cases) "
-                 "and takes its own checklist since the LAP v2 merge; tests/test_lap_*.py cover it.")
 
 
 def test_defaults_are_filled_and_their_source_kept(client: TestClient):
@@ -140,28 +136,6 @@ def test_preview_refuses_unknown_choices_and_needs_create_permission(client: Tes
 
 
 # --- Products (plan 2026-11-27 section 14) ---
-
-
-@pytest.mark.skip(reason=LAP_V2_REASON)
-def test_a_case_of_another_product_takes_its_prefix_and_keeps_its_rows(client: TestClient):
-    rm = sign_in(client, RM)
-    cell = {"proposed": None, "source": "person"}
-    body = {
-        "product": "lap", "channel": "email", "customer_type": "self_employed", "amount_inr": 3000000,
-        "tenure_months": 120,
-        "groups": {"applicants": [{"name": {"value": "Kavita Joshi", **cell}, "role": {"value": "applicant", **cell}}],
-                   "properties": [{"property_type": {"value": "commercial", **cell}}]},
-    }
-    created = client.post("/api/cases", json=body, headers=rm)
-    assert created.status_code == 201, created.text
-    case = created.json()
-    assert case["id"].startswith("LAP-") and case["id"].endswith("-000001")
-    assert (case["borrower"], case["customer_type"], case["tenure_months"]) == ("Kavita Joshi", "self_employed", 120)
-    assert case["groups"]["properties"][0]["property_type"]["value"] == "commercial"
-    listed = next(c for c in client.get("/api/cases", headers=rm).json() if c["id"] == case["id"])
-    assert (listed["product"], listed["customer_type"]) == ("lap", "self_employed")
-    # Business banking numbering is its own.
-    assert client.post("/api/cases", json=new_case(), headers=rm).json()["id"].endswith("-000001")
 
 
 def test_a_business_customer_type_is_its_constitution(client: TestClient):

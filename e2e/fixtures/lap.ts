@@ -17,6 +17,7 @@ const field = (id: string, kind: LapField["kind"], extra: Partial<LapField> = {}
   kind,
   options: null,
   required: null,
+  zero_allowed: false,
   ...extra,
 });
 
@@ -93,6 +94,7 @@ export const LAP_FORM: LapForm = {
       min_rows: 1,
       max_rows: 1,
       required_any: [],
+      required_any_rows: "first",
       fields: [
         field("case_type", "select", { options: "case_types", required: "all" }),
         field("loan_amount_inr", "amount", { required: "all" }),
@@ -104,8 +106,8 @@ export const LAP_FORM: LapForm = {
         field("existing_outstanding_inr", "amount", {
           show_when: { case_type: ["balance_transfer", "top_up", "bt_top_up"] },
         }),
-        field("tenor_months", "months"),
-        field("end_use", "select", { options: "end_uses" }),
+        field("tenor_months", "months", { required: "all" }),
+        field("end_use", "select", { options: "end_uses", required: "all" }),
         field("branch", "select", { options: "branches" }),
         field("application_id", "text"),
         field("customer_id", "text"),
@@ -116,7 +118,8 @@ export const LAP_FORM: LapForm = {
       repeating: true,
       min_rows: 1,
       max_rows: 6,
-      required_any: [],
+      required_any: ["pan", "form60"],
+      required_any_rows: "all",
       fields: [
         field("name", "text", { required: "all" }),
         field("role", "select", { options: "roles", required: "all" }),
@@ -146,13 +149,14 @@ export const LAP_FORM: LapForm = {
       min_rows: 1,
       max_rows: 3,
       required_any: ["city", "pin"],
+      required_any_rows: "all",
       fields: [
         field("city", "text"),
         field("pin", "pin"),
-        field("property_type", "select", { options: "property_types" }),
+        field("property_type", "select", { options: "property_types", required: "all" }),
         field("occupancy", "select", { options: "occupancies" }),
         field("declared_value_inr", "amount"),
-        field("owners", "owners"),
+        field("owners", "owners", { required: "all" }),
         field("other_owners", "names"),
       ],
     },

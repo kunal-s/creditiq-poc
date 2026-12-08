@@ -179,15 +179,39 @@ def test_people_named_on_the_form_are_parties_of_the_case(client, published_data
     assert ishita["role"] == "promoter"   # no role given: the people section's default
 
 
-def test_intake_people_marks_the_primary_applicant():
+def test_intake_people_marks_the_primary_person(monkeypatch):
+    import copy
+
+    from engine import intake
     from engine.config import product
     from engine.parties import intake_people
 
     def row(name, role=None):
         return {"name": {"value": name}, **({"role": {"value": role}} if role else {})}
 
-    people = intake_people(product("lap"), {"applicants": [row("Asha Rao", "co_applicant"),
-                                                            row("Vikram Rao", "applicant"), row("  "),
-                                                            row("Neel Rao", "uncle")]})
+    # A people section whose primary role is the borrower itself (config/intake.yaml `people.primary_role`).
+    cfg = copy.deepcopy(intake.load_intake_config())
+    next(s for s in cfg["bbg"]["sections"] if s["id"] == "people")["people"]["primary_role"] = "proprietor"
+    monkeypatch.setattr(intake, "load_intake_config", lambda: cfg)
+    rows = {"people": [row("Asha Rao", "director"), row("Vikram Rao", "proprietor"), row("  "),
+                       row("Neel Rao", "uncle")]}
+    people = intake_people(product("bbg"), rows)
     assert [(p["name"], p["role"], p["primary"]) for p in people] == [
-        ("Asha Rao", "co_applicant", False), ("Vikram Rao", "applicant", True), ("Neel Rao", "co_applicant", False)]
+        ("Asha Rao", "director", False), ("Vikram Rao", "proprietor", True), ("Neel Rao", "promoter", False)]
+    # A product created from its own form names its people there (engine/lap), none here.
+    assert intake_people(product("lap"), rows) == []
+
+
+def test_a_lap_files_name_suggests_lap_types_only_on_a_lap_case():
+    """F-10.1: a loan against property file named for its document ("02 pan card meera", "21 bureau report meera")
+    suggests the LAP type it holds, so it is not reported as named for another document; a business banking case
+    reads the same name exactly as before."""
+    from engine.parties import hint_types
+
+    assert hint_types("02 pan card meera") == {"company_pan", "director_kyc"}
+    assert {"pan_card"} <= hint_types("02 pan card meera", "lap")
+    assert "aadhaar_masked" in hint_types("04 aadhaar meera", "lap")
+    assert "consumer_bureau_report" in hint_types("21 bureau report meera", "lap")
+    assert "provisional_financial_statements" in hint_types("25 provisional financials h1 fy2026 27", "lap")
+    assert hint_types("47 approved plan") == set() and hint_types("47 approved plan", "lap") == {"approved_plan"}
+    assert hint_types("47 approved plan", "bbg") == set()

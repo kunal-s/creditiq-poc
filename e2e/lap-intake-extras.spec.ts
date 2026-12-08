@@ -102,6 +102,13 @@ async function readMessage(page: Page) {
   await expect(page.getByTestId("prefill-row")).toHaveCount(PREFILL.values.length);
 }
 
+/** The values a message does not give and a case still needs: end use, Form 60 and an owner. */
+async function fillRest(page: Page) {
+  await select(loan(page), "end_use").selectOption("business_expansion");
+  await applicant(page, 1).getByTestId("field-form60").locator("input").check();
+  await property(page, 1).getByTestId("owner-a1").click();
+}
+
 /** The mock engine's drafts, kept in the test. */
 function withDrafts(api: MockApi) {
   const saved = new Map<string, LapDraft>();
@@ -288,6 +295,7 @@ test("L-02.1: the applied values are what Create sends, and the page holds on a 
   await row(page, "properties:0:pin").getByTestId("prefill-candidate").first().click();
   await page.getByTestId("prefill-apply").click();
   await select(applicant(page, 1), "profile").selectOption("salaried");
+  await fillRest(page);
   await page.getByTestId("upload-input").setInputFiles(FILE);
   await page.getByTestId("create-lap").click();
   const body = api.called("POST", "/api/lap/cases").slice(-1)[0]!.body as LapCaseCreate;
@@ -295,12 +303,141 @@ test("L-02.1: the applied values are what Create sends, and the page holds on a 
     case_type: "fresh",
     loan_amount_inr: 8_500_000,
     tenor_months: 180,
+    end_use: "business_expansion",
   });
   expect(body.properties[0]!.values).toMatchObject({
     pin: "411038",
+    property_type: "residential_flat",
+    owners: ["a1"],
     declared_value_inr: 12_800_000,
   });
   expect(await scrollsSideways(page)).toBe(false);
+});
+
+// --- L-02.1 with L-04.2: a message that offers two properties ---
+
+const TWO =
+  "Fresh LAP 60 lakh for Mr Om Patil, 10 years.\n" +
+  "Property: flat, Nashik, Maharashtra 422001; owned by Om Patil; self-occupied residence; value Rs 80,00,000.\n" +
+  "Property: plot, Satara, Maharashtra 415001; owned by Om Patil; vacant; value Rs 45,00,000.";
+const SECOND_LINE = TWO.indexOf("Property: plot");
+
+/** A value read from TWO; a property's value is read on that property's own line. */
+const fromTwo = (
+  section: LapProposedValue["section"],
+  row: number,
+  field: string,
+  value: LapProposedValue["value"],
+  needle: string,
+): LapProposedValue => {
+  const start = TWO.indexOf(needle, section === "properties" && row === 1 ? SECOND_LINE : 0);
+  return {
+    section,
+    row,
+    field,
+    value: value ?? null,
+    status: "found",
+    span: { start, end: start + needle.length },
+    candidates: [],
+    note: null,
+  };
+};
+
+/** What the engine's parser answers for TWO: one property row per property line. */
+const PREFILL_TWO: LapPrefill = {
+  text_sha256: "1".repeat(64),
+  stripped: [],
+  values: [
+    fromTwo("loan", 0, "case_type", "fresh", "Fresh"),
+    fromTwo("loan", 0, "loan_amount_inr", 6_000_000, "60 lakh"),
+    fromTwo("loan", 0, "tenor_months", 120, "10 years"),
+    fromTwo("applicants", 0, "name", "Om Patil", "Om Patil"),
+    fromTwo("properties", 0, "property_type", "residential_flat", "flat"),
+    fromTwo("properties", 0, "occupancy", "self_occupied_residence", "residence"),
+    fromTwo("properties", 0, "declared_value_inr", 8_000_000, "Rs 80,00,000"),
+    fromTwo("properties", 0, "pin", "422001", "422001"),
+    fromTwo("properties", 0, "city", "Nashik", "Nashik"),
+    fromTwo("properties", 0, "owners", ["a1"], "Om Patil"),
+    fromTwo("properties", 1, "property_type", "plot", "plot"),
+    fromTwo("properties", 1, "occupancy", "vacant", "vacant"),
+    fromTwo("properties", 1, "declared_value_inr", 4_500_000, "Rs 45,00,000"),
+    fromTwo("properties", 1, "pin", "415001", "415001"),
+    fromTwo("properties", 1, "city", "Satara", "Satara"),
+    fromTwo("properties", 1, "owners", ["a1"], "Om Patil"),
+  ],
+};
+
+test("L-02.1, L-04.2: a message offering two properties fills a property row for each, adding the second", async ({
+  page,
+}) => {
+  const api = new MockApi().on("POST", /^\/api\/lap\/proposals$/, () => ({
+    json: PREFILL_TWO,
+  }));
+  await openLap(page, api);
+  await expect(page.getByTestId("row-properties")).toHaveCount(1);
+  await page.getByTestId("prefill-input").fill(TWO);
+  await page.getByTestId("prefill-read").click();
+  await expect(page.getByTestId("prefill-row")).toHaveCount(PREFILL_TWO.values.length);
+
+  // Each property's values are listed under their own property, with the words of its own line.
+  await expect(row(page, "properties:0:pin")).toContainText("Property 1");
+  await expect(row(page, "properties:1:pin")).toContainText("Property 2");
+  await expect(row(page, "properties:1:pin").getByTestId("prefill-source")).toContainText("415001");
+  await expect(row(page, "properties:1:declared_value_inr")).toContainText("INR 45.00 lakh");
+  await expect(row(page, "properties:1:pin")).toHaveAttribute("data-effect", "fill");
+
+  await expect(page.getByTestId("prefill-apply")).toHaveText(
+    `Put ${PREFILL_TWO.values.length} on the form`,
+  );
+  await page.getByTestId("prefill-apply").click();
+
+  await expect(page.getByTestId("row-properties")).toHaveCount(2);
+  const first = property(page, 1);
+  await expect(select(first, "property_type")).toHaveValue("residential_flat");
+  await expect(select(first, "occupancy")).toHaveValue("self_occupied_residence");
+  await expect(input(first, "declared_value_inr")).toHaveValue("8000000");
+  await expect(input(first, "pin")).toHaveValue("422001");
+  await expect(input(first, "city")).toHaveValue("Nashik");
+  await expect(first.getByTestId("owner-a1")).toHaveAttribute("aria-pressed", "true");
+  const second = property(page, 2);
+  await expect(second.getByTestId("row-title")).toHaveText("Property 2");
+  await expect(select(second, "property_type")).toHaveValue("plot");
+  await expect(select(second, "occupancy")).toHaveValue("vacant");
+  await expect(input(second, "declared_value_inr")).toHaveValue("4500000");
+  await expect(input(second, "pin")).toHaveValue("415001");
+  await expect(input(second, "city")).toHaveValue("Satara");
+  await expect(second.getByTestId("owner-a1")).toHaveAttribute("aria-pressed", "true");
+  await expect(first.getByTestId("from-message")).toHaveCount(6);
+  await expect(second.getByTestId("from-message")).toHaveCount(6);
+  // The form holds three properties: one more can still be added by hand.
+  await expect(page.getByTestId("add-properties")).toBeVisible();
+
+  // Create sends each property as its own record.
+  await select(applicant(page, 1), "profile").selectOption("salaried");
+  await select(loan(page), "end_use").selectOption("business_expansion");
+  await applicant(page, 1).getByTestId("field-form60").locator("input").check();
+  await page.getByTestId("upload-input").setInputFiles(FILE);
+  await page.getByTestId("create-lap").click();
+  await expect.poll(() => api.called("POST", "/api/lap/cases").length).toBe(1);
+  const body = api.called("POST", "/api/lap/cases")[0]!.body as LapCaseCreate;
+  expect(body.properties.map((p) => p.values)).toEqual([
+    expect.objectContaining({
+      property_type: "residential_flat",
+      occupancy: "self_occupied_residence",
+      declared_value_inr: 8_000_000,
+      pin: "422001",
+      city: "Nashik",
+      owners: ["a1"],
+    }),
+    expect.objectContaining({
+      property_type: "plot",
+      occupancy: "vacant",
+      declared_value_inr: 4_500_000,
+      pin: "415001",
+      city: "Satara",
+      owners: ["a1"],
+    }),
+  ]);
 });
 
 // --- L-02.4: drafts ---
@@ -394,6 +531,7 @@ test("L-02.4: the values from a message stay marked in a reopened draft, and cre
   await expect(page.getByTestId("from-message")).toHaveCount(7);
   await expect(input(loan(page), "loan_amount_inr")).toHaveValue("8500000");
 
+  await fillRest(page);
   await page.getByTestId("upload-input").setInputFiles(FILE);
   await page.getByTestId("create-lap").click();
   await expect(page).toHaveURL(/\/appraisals\/LAP-2026-000001/);

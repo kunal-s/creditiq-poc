@@ -13,6 +13,7 @@ import ast
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from types import SimpleNamespace
 
 from .configstore.schema import StatementsSection
 from .contracts import Evidence
@@ -363,6 +364,21 @@ def itr_lines(doc, cfg: StatementsSection) -> dict[str, Line]:
         if found:
             out[key] = _line(doc, *found)
     return out
+
+
+def printed_row(doc, spec) -> Line | None:
+    """A row a table prints, found by its label as a statement line is (`spec`: its table, wordings, excluding,
+    column and label column), with the row's own label: the loan against property income programs read the rows of
+    a return's computation this way (engine/lap/income_programs.py)."""
+    found = _find_row(doc, SimpleNamespace(table=spec.table, wordings=list(spec.wordings), row=None, section=None,
+                                           group=None, label=spec.label, excluding=list(spec.excluding)),
+                      spec.column)
+    if found is None:
+        return None
+    number, cell, label = found
+    line = _line(doc, number, cell)
+    line.label, line.document_id = label, doc.id
+    return line
 
 
 def period_end(doc) -> date | None:

@@ -64,10 +64,8 @@ export function ReadinessPanel({
   const blocking = r.items.filter((i) => i.blocking);
   const blockingDone = blocking.filter((i) => DONE.has(i.status)).length;
   const pending = gate && !gate.open;
-  // A loan against property case has no required-field list (F-13.6 is business banking's).
-  const conditions = pending
-    ? gateConditions(gate).filter((c) => !(lap && c.key === "required_fields"))
-    : [];
+  // A loan against property case's required fields are its own, each naming the applicant or the property.
+  const conditions = pending ? gateConditions(gate) : [];
   const met = conditions.filter((c) => c.met).length;
   // What stands in the way, named on the action and on the count of conditions.
   const unmet = conditions

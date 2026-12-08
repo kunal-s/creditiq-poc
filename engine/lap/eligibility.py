@@ -1,6 +1,6 @@
 """Loan against property: the eligibility calculator (docs/lap-functional-requirements.md L-23).
 
-Pure arithmetic over declared values and the policy (config/lap_policy.yaml): no database, no clock, no
+Pure arithmetic over declared values and the policy (config/lap_grids.yaml): no database, no clock, no
 model. Each constraint gives the loan it allows; the eligible loan is the lowest, the binding constraint is the
 one that gives it, and the request is compared with the others. This module runs the constraints that need only
 declared values (L-05): the request, FOIR, LTV, loan to income and the product's minimum and maximum. Tenor by

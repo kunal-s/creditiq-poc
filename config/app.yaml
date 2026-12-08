@@ -68,10 +68,11 @@ facilities:
 # form asks is in config/intake.yaml). `default` is pre-selected. Placeholders marked
 # "RBL to confirm" are provisional until RBL supplies its own lists (plan 13, questions 1 to 5).
 # `form` names the form a product is created from (config/lap_intake.yaml for lap): such a product
-# is never created from the business-banking proposal, and its case types and profiles are the
-# form's. `tabs` lists the case tabs a case of the product shows, by key (src/components/shell/nav.ts
-# CASE_TABS), in the tab strip's own order; a product without it shows every tab. A tab left out
-# is hidden and its stage is neither counted nor pointed at in the case's progress.
+# is never created from the business-banking proposal, has no form in config/intake.yaml and no
+# `minimum` (its form says what it requires), and its case types and profiles are the form's. `tabs` lists the case tabs a case of the product shows, by key (src/components/shell/nav.ts
+# CASE_TABS), in the tab strip's own order; a product without it shows every tab but those only a
+# product's list can show (verifications, loan against property's own). A tab left out is hidden
+# and its stage is neither counted nor pointed at in the case's progress.
 products:
   default: bbg
   options:
@@ -88,12 +89,11 @@ products:
       label: Loan against property
       prefix: LAP
       form: lap
-      tabs: [overview, identity, documents, extraction, completeness, crossVerification, policy, outputs, rating, submission, comparison]
+      tabs: [overview, identity, documents, extraction, completeness, verifications, crossVerification, policy, outputs, rating, submission, comparison]
       case_types: [new, balance_transfer, balance_transfer_top_up, top_up]    # RBL to confirm
       stages: [login, pd, sanction, post_sanction]                            # RBL to confirm
       customer_types: [salaried, self_employed_professional, self_employed, non_individual]   # RBL to confirm
       programs: [income, banking_surrogate, gst_surrogate, rental]            # placeholders; RBL to provide
-      minimum: [applicants, customer_type, amount_inr, tenure_months, properties]
 
 # Customer types other than constitutions (a loan against property is made to an individual or a
 # business). A product's `customer_types` name ids of `constitutions` or of this list.
@@ -208,6 +208,52 @@ uploads:
     prefixes: ["~$", "._"]
     folders: [__MACOSX, .git, .svn]
 
+# A self-employed applicant's business documents carry the trade name, not the person
+# (engine/lap/business.py, used by the loan against property checklist's attribution): where a
+# document's trade name, Udyam number and GSTIN are read, and the words that mark a name as an
+# organisation's. The company and firm suffixes under `proposal` count as organisation words too.
+# `party_fields`: the fields that name the parties of a document of a type whose reading names no one person
+# (it has no identity name), tried in order: a rent agreement is its landlord's (the rent is the landlord's
+# income) or else its tenant's (an address proof). A document none of whose parties is an applicant names
+# someone else, unless every party named is an organisation.
+lap_business:
+  name_fields: [trade_name, enterprise_name, business_name, firm_name, company_name]
+  party_fields:
+    rent_agreement: [landlord_name, tenant_name]
+  gstin_fields: [gstin]
+  udyam_fields: [udyam_number, udyam]
+  organisation_words: [m/s, messrs, "&", hardware, electricals, electrical, clinic, hospital, nursing home, diagnostics, pharmacy, medicals, stores, store, enterprise, traders, associates, agencies, agency, industries, engineering, services, solutions, motors, garage, restaurant, hotel, bakery, textiles, jewellers, marketing, distributors, suppliers]
+
+# The words the loan against property cross-checks (engine/lap/crosschecks/) read documents by: what a
+# bank narration says about salary and rent, the bureau account types that are revolving, the statuses that
+# mean a loan is closed, and the standing instructions that are investments and not loans. Whole words, any case.
+lap_crosschecks:
+  salary_words: [salary, sal, payroll, wages]
+  rent_words: [rent, rental, lease]
+  revolving_words: [credit card, card, overdraft, cash credit, revolving, line of credit]
+  closed_words: [closed, settled, written off, transferred, foreclosed, paid off, inactive]
+  # Words a bank narration prints before or around the lender's name, and the words that label a bureau cell (not a lender).
+  narration_words: [d, ach, nach, ecs, dr, si, emi, auto, debit, mandate, to, by]
+  label_words: [date, amount, account, sanctioned, sanction, current, credit limit, dpd, status, member name, closed, instl, instlamt, overdue, payment, ownership, emi, last paid, disbd, high credit, balance, inquiries, enquiries, reported, jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec, apr may]
+  mandate_words: [sip, mutual fund, mf, nach investment, ecs investment, insurance, premium, lic, demat, ppf, nps]
+  # Charges (XL-16): what an entry's nature or status says. A charge that reads as released is not subsisting.
+  released_words: [released, release, satisfied, satisfaction, discharged, discharge, reconveyed, reconveyance, redeemed, closed, cancelled, vacated, paid off, settled]
+  charge_words: [mortgage, charge, hypothecation, lien, pledge, lis pendens, attachment, loan, deposit of title deeds]
+  no_charge_words: [nil, none, no encumbrance, no encumbrances, no charge, no charges, no mortgage, no lien, free from encumbrance,
+                    free from encumbrances, free from all encumbrances, not applicable, n/a]
+  # Words of lenders' names that do not tell one lender from another: a charge's holder is matched to a lender by
+  # the lender's first other word of four letters or more ("Larkspur" of Larkspur Capital Finance Limited).
+  lender_generic_words: [bank, banking, limited, finance, financial, finserv, fincorp, housing, home, homes, capital,
+                         private, company, corporation, services, credit, loans, india, indian, the, cooperative,
+                         society, trust, investments, leasing, mortgage, mortgages, nbfc]
+  # A no-charge statement that makes an exception ("Nil, save a mortgage in favour of ...") is still a charge.
+  charge_exception_words: [except, excepting, save, saving, other than, apart from, excluding, subject to]
+  # Field investigation (XL-19): outcomes that are findings, and the words that say the occupation found fits the profile declared.
+  office_visit_words: [office, business, premises, shop, factory]
+  negative_outcome_words: [negative, refer, referred, adverse, untraceable, not traceable, not found]
+  occupation_salaried_words: [salaried, salary, employee, employed, service, executive, engineer, manager, officer, analyst, clerk, teacher]
+  occupation_business_words: [self employed, self-employed, business, businessman, proprietor, trader, trading, shop, manufacturer, manufacturing, contractor, consultant, practice, clinic, professional, doctor, advocate, chartered accountant, architect, firm, partner, director, owner, services]
+
 # The rule-based message parser (F-04.9). Vocabulary only; the rules are in
 # engine/proposal.py. Every word here is matched as a whole word.
 proposal:
@@ -245,6 +291,33 @@ label_keywords:
   existing_facilities_declaration: ['declaration', 'existing\s+facilit', 'nil\s+facilit']
   sanction_letter: ['sanction']
   commercial_bureau_report: ['bureau', '\bcmr\b', '\bccr\b', 'credit\s+(information\s+)?report']
+# A product's own document types, suggested by a file's name only on a case of that product (added to the list
+# above, so a business banking case is checked exactly as before).
+label_keywords_by_product:
+  lap:
+    application_form: ['application\s*form']
+    pan_card: ['\bpan\b']
+    aadhaar_masked: ['aadhaa?r']
+    identity_proof: ['aadhaa?r', 'passport', 'voter', 'driving', 'licen[cs]e']
+    signature_proof: ['signature', 'cancell?ed\s+cheque']
+    salary_slip: ['salary\s*slips?', 'pay\s*slips?']
+    salary_certificate: ['salary\s*certificate']
+    form_16: ['form\s*16']
+    form_26as: ['26\s*as']
+    consumer_bureau_report: ['bureau', 'cibil', 'credit\s+(information\s+)?report']
+    provisional_financial_statements: ['provisional']
+    udyam_registration: ['udyam']
+    gst_registration: ['gst\s*(registration|certificate|reg)\b']
+    professional_registration: ['(medical|professional)\s+registration', 'registration\s+certificate']
+    loan_statement: ['loan\s*(account\s*)?statement']
+    repayment_schedule: ['repayment', 'amorti[sz]ation', 'emi\s*schedule']
+    lender_document_list: ['list\s+of\s+documents']
+    property_title: ['sale\s*deed', 'title', 'agreement\s+for\s+sale', 'conveyance', 'gift\s*deed']
+    property_tax_receipt: ['property\s*tax', 'tax\s*receipt']
+    valuation_report: ['valuation']
+    property_completion: ['occupancy', 'completion']
+    approved_plan: ['approved\s+(building\s+)?plan', 'building\s+plan', 'sanctioned\s+plan']
+    society_noc: ['\bnoc\b', 'society', 'share\s+certificate']
 
 # Plain-language phrasing of the pre-login query list (F-14.2). Placeholders
 # are filled by engine/queries.py.

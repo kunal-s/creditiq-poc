@@ -133,10 +133,14 @@ from .outputs import (
 )
 from .policy import (
     NormComponent,
+    NormFigure,
     NormFamily,
     NormInput,
     NormOutcome,
+    NormPart,
+    NormReason,
     NormResult,
+    NormStep,
     PolicyAssessment,
     PolicyCounts,
     PolicyGroup,
@@ -263,6 +267,14 @@ from .lap_extras import (
     LapPrefillRequest,
     LapProposedValue,
 )
+from .lap_verifications import (
+    LapVerificationChange,
+    LapVerificationDocument,
+    LapVerificationKind,
+    LapVerificationLabel,
+    LapVerifications,
+    LapVerificationTask,
+)
 from .session import (
     DisplayUnit,
     IntakeDocuments,
@@ -340,9 +352,13 @@ __all__ = [
     "Working",
     "WorkingCapitalAssessment",
     "NormComponent",
+    "NormFigure",
     "NormInput",
     "NormOutcome",
+    "NormPart",
+    "NormReason",
     "NormResult",
+    "NormStep",
     "PolicyAssessment",
     "PolicyCounts",
     "PolicyGroup",
@@ -515,4 +531,10 @@ __all__ = [
     "LapPrefillRequest",
     "LapProposedValue",
     "LapSection",
+    "LapVerificationChange",
+    "LapVerificationDocument",
+    "LapVerificationKind",
+    "LapVerificationLabel",
+    "LapVerifications",
+    "LapVerificationTask",
 ]

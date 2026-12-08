@@ -653,6 +653,12 @@
             "required": false
           },
           {
+            "name": "presumptive_receipts",
+            "type": "number",
+            "required": false,
+            "description": "Gross receipts of a profession or turnover of a business the return states for presumptive income (section 44AD or 44ADA)."
+          },
+          {
             "name": "refund_amount",
             "type": "number",
             "required": false
@@ -1821,31 +1827,175 @@
       "display_name": "Application Form",
       "category": "identity",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
             "name": "applicant_name",
-            "type": "string",
-            "required": false
+            "type": "array",
+            "required": true,
+            "description": "Name of each applicant. One row per applicant",
+            "items": {
+              "type": "string"
+            }
           },
           {
-            "name": "application_date",
-            "type": "date",
-            "required": false
+            "name": "applicant_role",
+            "type": "array",
+            "required": true,
+            "description": "Role of each applicant. Applicant, co-applicant, guarantor.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicant_pan",
+            "type": "array",
+            "required": true,
+            "description": "PAN of each applicant.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicant_dob",
+            "type": "array",
+            "required": true,
+            "description": "Date of birth of each applicant.",
+            "items": {
+              "type": "string"
+            }
           },
           {
             "name": "loan_amount",
             "type": "number",
-            "required": false
+            "required": true,
+            "description": "Loan amount applied for. Also the numerator of LTV."
           },
           {
-            "name": "pan",
+            "name": "tenor_months",
+            "type": "number",
+            "required": true,
+            "description": "Tenor."
+          },
+          {
+            "name": "end_use",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "End use of the loan."
+          },
+          {
+            "name": "property_address",
+            "type": "string",
+            "required": true,
+            "description": "Address of the property offered."
+          },
+          {
+            "name": "signatures_present",
+            "type": "boolean",
+            "required": true,
+            "description": "Signed by each applicant. One per applicant; a missing signature is a query."
+          },
+          {
+            "name": "application_date",
+            "type": "date",
+            "required": true,
+            "description": "Date of the application. Sets the 90-day age."
+          },
+          {
+            "name": "residence_address",
+            "type": "array",
+            "required": false,
+            "description": "Current residence address of each applicant.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "residence_pin",
+            "type": "array",
+            "required": false,
+            "description": "PIN code of the current residence of each applicant.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profile",
+            "type": "array",
+            "required": false,
+            "description": "Occupation of each applicant. Salaried, self-employed professional, self-employed non-professional.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "employer_or_business",
+            "type": "array",
+            "required": false,
+            "description": "Employer or business name.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "monthly_income_declared",
+            "type": "array",
+            "required": false,
+            "description": "Monthly income declared.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "property_type",
+            "type": "string",
+            "required": false,
+            "description": "Property type and occupancy. Self-occupied residential, let-out, commercial: decides the LTV cap."
+          },
+          {
+            "name": "declared_property_value",
+            "type": "number",
+            "required": false,
+            "description": "Property value declared. LTV is shown on it until a valuation arrives."
+          },
+          {
+            "name": "photograph_affixed",
+            "type": "array",
+            "required": false,
+            "description": "Photograph of each applicant affixed.",
+            "items": {
+              "type": "string"
+            }
           }
         ],
-        "tables": []
+        "tables": [
+          {
+            "name": "existing_loans_declared",
+            "description": "Existing loans declared (lender, type, outstanding, EMI).",
+            "columns": [
+              {
+                "name": "lender",
+                "type": "string"
+              },
+              {
+                "name": "loan_type",
+                "type": "string"
+              },
+              {
+                "name": "outstanding",
+                "type": "number"
+              },
+              {
+                "name": "emi",
+                "type": "number"
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -1853,28 +2003,47 @@
       "display_name": "PAN Card",
       "category": "identity",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
-            "name": "person_name",
-            "type": "string",
-            "required": false
-          },
-          {
             "name": "pan",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "PAN. Ten characters, AAAAA9999A; the fourth letter is P for an individual."
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "required": true,
+            "description": "Name."
           },
           {
             "name": "father_name",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Father's name."
           },
           {
             "name": "date_of_birth",
             "type": "date",
-            "required": false
+            "required": true,
+            "description": "Date of birth."
+          },
+          {
+            "name": "signature_present",
+            "type": "boolean",
+            "required": false,
+            "description": "Signature on the card."
+          },
+          {
+            "name": "photo_present",
+            "type": "boolean",
+            "required": false,
+            "description": "Photograph on the card."
           }
         ],
         "tables": []
@@ -1885,7 +2054,10 @@
       "display_name": "Form 60",
       "category": "identity",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -1913,6 +2085,9 @@
       "category": "identity",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -1950,27 +2125,120 @@
       }
     },
     {
+      "document_type": "aadhaar_masked",
+      "display_name": "Aadhaar (Masked)",
+      "category": "identity",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "aadhaar_last4",
+            "type": "string",
+            "required": true,
+            "description": "Last four digits of the Aadhaar number. Only the last four digits are kept."
+          },
+          {
+            "name": "is_masked",
+            "type": "boolean",
+            "required": true,
+            "description": "First eight digits masked. An unmasked copy is a query; the full number is never stored."
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "required": true,
+            "description": "Name."
+          },
+          {
+            "name": "date_of_birth",
+            "type": "date",
+            "required": true,
+            "description": "Date of birth (or year of birth). Some cards print only the year."
+          },
+          {
+            "name": "address",
+            "type": "string",
+            "required": true,
+            "description": "Address."
+          },
+          {
+            "name": "pin_code",
+            "type": "string",
+            "required": true,
+            "description": "PIN code."
+          },
+          {
+            "name": "gender",
+            "type": "string",
+            "required": false,
+            "description": "Gender."
+          },
+          {
+            "name": "care_of",
+            "type": "string",
+            "required": false,
+            "description": "Relation printed (S/O, D/O, W/O, C/O)."
+          },
+          {
+            "name": "issue_date",
+            "type": "date",
+            "required": false,
+            "description": "Issue or download date."
+          }
+        ],
+        "tables": []
+      }
+    },
+    {
       "document_type": "signature_proof",
       "display_name": "Signature Proof",
       "category": "identity",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
             "name": "person_name",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Account holder, as the verification letter names the account."
+          },
+          {
+            "name": "signatory_name",
+            "type": "string",
+            "required": false,
+            "description": "The person whose specimen signature is verified."
           },
           {
             "name": "bank_name",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The bank that issued the letter."
           },
           {
             "name": "account_number",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The account number."
+          },
+          {
+            "name": "account_type",
+            "type": "string",
+            "required": false,
+            "description": "Savings or current."
+          },
+          {
+            "name": "letter_date",
+            "type": "date",
+            "required": false,
+            "description": "Date of the letter."
           }
         ],
         "tables": []
@@ -1982,6 +2250,9 @@
       "category": "identity",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2013,36 +2284,109 @@
       "display_name": "Salary Slip",
       "category": "financials",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
-            "name": "employee_name",
-            "type": "string",
-            "required": false
-          },
-          {
             "name": "employer_name",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Employer."
           },
           {
-            "name": "pay_period",
+            "name": "employee_name",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Employee."
+          },
+          {
+            "name": "pay_month",
+            "type": "string",
+            "required": true,
+            "description": "Month."
           },
           {
             "name": "gross_salary",
             "type": "number",
-            "required": false
+            "required": true,
+            "description": "Gross salary."
           },
           {
-            "name": "net_salary",
+            "name": "net_pay",
             "type": "number",
-            "required": false
+            "required": true,
+            "description": "Net pay."
+          },
+          {
+            "name": "employee_pan",
+            "type": "string",
+            "required": false,
+            "description": "PAN of the employee."
+          },
+          {
+            "name": "employee_id",
+            "type": "string",
+            "required": false,
+            "description": "Employee ID."
+          },
+          {
+            "name": "designation",
+            "type": "string",
+            "required": false,
+            "description": "Designation."
+          },
+          {
+            "name": "date_of_joining",
+            "type": "date",
+            "required": false,
+            "description": "Date of joining. Employment vintage."
+          },
+          {
+            "name": "uan",
+            "type": "string",
+            "required": false,
+            "description": "UAN or PF number."
+          },
+          {
+            "name": "salary_account",
+            "type": "string",
+            "required": false,
+            "description": "Account the salary is paid into. Ties the slip to the bank statement."
           }
         ],
-        "tables": []
+        "tables": [
+          {
+            "name": "earnings",
+            "description": "Required. Earnings (each component and amount).",
+            "columns": [
+              {
+                "name": "component",
+                "type": "string"
+              },
+              {
+                "name": "amount",
+                "type": "number"
+              }
+            ]
+          },
+          {
+            "name": "deductions",
+            "description": "Required. Deductions (each component and amount). A loan or advance recovery shows a loan the bureau may not.",
+            "columns": [
+              {
+                "name": "component",
+                "type": "string"
+              },
+              {
+                "name": "amount",
+                "type": "number"
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -2050,33 +2394,65 @@
       "display_name": "Salary Certificate",
       "category": "financials",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
             "name": "employee_name",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "The employee."
+          },
+          {
+            "name": "employee_pan",
+            "type": "string",
+            "required": false,
+            "description": "PAN of the employee, when the certificate prints it."
           },
           {
             "name": "employer_name",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The employer issuing the certificate."
+          },
+          {
+            "name": "employee_id",
+            "type": "string",
+            "required": false,
+            "description": "The employee ID."
           },
           {
             "name": "designation",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "Designation."
+          },
+          {
+            "name": "date_of_joining",
+            "type": "date",
+            "required": false,
+            "description": "Date of joining, as printed."
           },
           {
             "name": "certificate_date",
             "type": "date",
-            "required": false
+            "required": false,
+            "description": "Date of the certificate."
           },
           {
             "name": "gross_monthly_salary",
             "type": "number",
-            "required": false
+            "required": false,
+            "description": "Gross monthly earnings, the amount only."
+          },
+          {
+            "name": "net_monthly_salary",
+            "type": "number",
+            "required": false,
+            "description": "Net monthly salary, the amount only."
           }
         ],
         "tables": []
@@ -2087,38 +2463,65 @@
       "display_name": "Form 16",
       "category": "financials",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
-            "name": "employee_name",
-            "type": "string",
-            "required": false
-          },
-          {
-            "name": "pan",
-            "type": "string",
-            "required": false
-          },
-          {
             "name": "employer_name",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Employer."
+          },
+          {
+            "name": "employer_tan",
+            "type": "string",
+            "required": true,
+            "description": "TAN of the employer."
+          },
+          {
+            "name": "employee_pan",
+            "type": "string",
+            "required": true,
+            "description": "PAN of the employee."
+          },
+          {
+            "name": "employee_name",
+            "type": "string",
+            "required": false,
+            "description": "Name of the employee."
           },
           {
             "name": "assessment_year",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Assessment year."
           },
           {
             "name": "gross_salary",
             "type": "number",
-            "required": false
+            "required": true,
+            "description": "Gross salary."
           },
           {
-            "name": "tax_deducted",
+            "name": "taxable_income",
             "type": "number",
-            "required": false
+            "required": true,
+            "description": "Taxable income."
+          },
+          {
+            "name": "tds",
+            "type": "number",
+            "required": true,
+            "description": "Tax deducted."
+          },
+          {
+            "name": "exemptions",
+            "type": "number",
+            "required": false,
+            "description": "Exemptions under section 10."
           }
         ],
         "tables": []
@@ -2130,6 +2533,9 @@
       "category": "financials",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2172,6 +2578,9 @@
       "category": "financials",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2203,28 +2612,53 @@
       "display_name": "GST Registration Certificate",
       "category": "identity",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
             "name": "legal_name",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Legal name."
           },
           {
             "name": "gstin",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "GSTIN."
+          },
+          {
+            "name": "trade_name",
+            "type": "string",
+            "required": false,
+            "description": "Trade name, if any."
+          },
+          {
+            "name": "constitution_of_business",
+            "type": "string",
+            "required": false,
+            "description": "Constitution of business."
           },
           {
             "name": "registration_date",
             "type": "date",
-            "required": false
+            "required": false,
+            "description": "Date of liability or registration."
           },
           {
             "name": "address",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "Address of the principal place of business."
+          },
+          {
+            "name": "certificate_date",
+            "type": "date",
+            "required": false,
+            "description": "Date of issue of the certificate."
           }
         ],
         "tables": []
@@ -2236,6 +2670,9 @@
       "category": "identity",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2267,33 +2704,47 @@
       "display_name": "Professional Registration Certificate",
       "category": "identity",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
             "name": "person_name",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "The registrant."
           },
           {
             "name": "qualification",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "Qualifications listed."
           },
           {
             "name": "registration_number",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "Registration number."
           },
           {
             "name": "issuing_body",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The council or body that registers."
           },
           {
             "name": "registration_date",
             "type": "date",
-            "required": false
+            "required": false,
+            "description": "Date of registration."
+          },
+          {
+            "name": "valid_until",
+            "type": "date",
+            "required": false,
+            "description": "Valid up to, as printed."
           }
         ],
         "tables": []
@@ -2305,6 +2756,9 @@
       "category": "identity",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2349,43 +2803,75 @@
       "display_name": "List of Directors, Shareholders or Partners",
       "category": "identity",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
             "name": "entity_name",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The company, firm or LLP the list is about."
           },
           {
             "name": "as_at_date",
             "type": "date",
-            "required": false
-          },
-          {
-            "name": "people",
-            "type": "array",
             "required": false,
-            "items": {
-              "type": "object",
-              "fields": [
-                {
-                  "name": "name",
-                  "type": "string"
-                },
-                {
-                  "name": "designation",
-                  "type": "string"
-                },
-                {
-                  "name": "holding_percent",
-                  "type": "string"
-                }
-              ]
-            }
+            "description": "The date the list is as at."
           }
         ],
-        "tables": []
+        "tables": [
+          {
+            "name": "directors_table",
+            "description": "Directors or partners (name, DIN, designation, date of appointment, PAN).",
+            "columns": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "din",
+                "type": "string"
+              },
+              {
+                "name": "designation",
+                "type": "string"
+              },
+              {
+                "name": "date_of_appointment",
+                "type": "string"
+              },
+              {
+                "name": "pan",
+                "type": "string"
+              }
+            ]
+          },
+          {
+            "name": "shareholders_table",
+            "description": "Shareholders or partners with their holdings (name, folio, shares, holding).",
+            "columns": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "folio",
+                "type": "string"
+              },
+              {
+                "name": "shares",
+                "type": "number"
+              },
+              {
+                "name": "holding_percent",
+                "type": "string"
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -2394,6 +2880,9 @@
       "category": "identity",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2423,31 +2912,172 @@
       "display_name": "Consumer Bureau Report",
       "category": "banking",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
-            "name": "person_name",
+            "name": "name",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Name."
+          },
+          {
+            "name": "date_of_birth",
+            "type": "date",
+            "required": true,
+            "description": "Date of birth."
           },
           {
             "name": "pan",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "PAN."
           },
           {
             "name": "report_date",
             "type": "date",
-            "required": false
+            "required": true,
+            "description": "Report date."
           },
           {
-            "name": "credit_score",
+            "name": "score",
             "type": "number",
-            "required": false
+            "required": true,
+            "description": "Score."
+          },
+          {
+            "name": "employment",
+            "type": "string",
+            "required": false,
+            "description": "Employer reported."
+          },
+          {
+            "name": "address",
+            "type": "string",
+            "required": false,
+            "description": "Address of the person as the report prints it, with its PIN code."
+          },
+          {
+            "name": "bureau",
+            "type": "string",
+            "required": false,
+            "description": "Bureau (CIBIL, Experian, Equifax, CRIF)."
+          },
+          {
+            "name": "dpd_values",
+            "type": "array",
+            "required": false,
+            "description": "Every days-past-due value the report prints for the accounts' monthly history, in the order printed (000 when no delay).",
+            "items": {
+              "type": "string"
+            }
           }
         ],
-        "tables": []
+        "tables": [
+          {
+            "name": "accounts",
+            "description": "Required. Accounts (lender, type, ownership, sanctioned, outstanding, EMI, opened, DPD history, status).",
+            "columns": [
+              {
+                "name": "lender",
+                "type": "string"
+              },
+              {
+                "name": "account_type",
+                "type": "string"
+              },
+              {
+                "name": "ownership",
+                "type": "string"
+              },
+              {
+                "name": "account_number",
+                "type": "string"
+              },
+              {
+                "name": "sanctioned_amount",
+                "type": "number"
+              },
+              {
+                "name": "current_balance",
+                "type": "number"
+              },
+              {
+                "name": "emi",
+                "type": "number"
+              },
+              {
+                "name": "date_opened",
+                "type": "string"
+              },
+              {
+                "name": "dpd_history",
+                "type": "string"
+              },
+              {
+                "name": "status",
+                "type": "string"
+              },
+              {
+                "name": "date_closed",
+                "type": "string"
+              }
+            ]
+          },
+          {
+            "name": "enquiries",
+            "description": "Required. Enquiries (date, lender, purpose, amount).",
+            "columns": [
+              {
+                "name": "date",
+                "type": "string"
+              },
+              {
+                "name": "lender",
+                "type": "string"
+              },
+              {
+                "name": "purpose",
+                "type": "string"
+              },
+              {
+                "name": "amount",
+                "type": "number"
+              }
+            ]
+          },
+          {
+            "name": "addresses",
+            "description": "Addresses reported.",
+            "columns": [
+              {
+                "name": "address",
+                "type": "string"
+              },
+              {
+                "name": "date_reported",
+                "type": "string"
+              }
+            ]
+          },
+          {
+            "name": "phone_numbers",
+            "description": "Phone numbers reported.",
+            "columns": [
+              {
+                "name": "number",
+                "type": "string"
+              },
+              {
+                "name": "type",
+                "type": "string"
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -2456,6 +3086,9 @@
       "category": "banking",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2492,41 +3125,82 @@
       "display_name": "Loan Statement of Account",
       "category": "banking",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
-            "name": "lender_name",
+            "name": "lender",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Lender."
           },
           {
-            "name": "borrower_name",
+            "name": "account_number",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Loan account."
           },
           {
-            "name": "loan_account_number",
-            "type": "string",
-            "required": false
-          },
-          {
-            "name": "statement_date",
-            "type": "date",
-            "required": false
-          },
-          {
-            "name": "outstanding_amount",
+            "name": "outstanding",
             "type": "number",
-            "required": false
+            "required": true,
+            "description": "Outstanding."
           },
           {
-            "name": "emi_amount",
+            "name": "emi",
             "type": "number",
-            "required": false
+            "required": true,
+            "description": "EMI."
+          },
+          {
+            "name": "sanctioned_amount",
+            "type": "number",
+            "required": true,
+            "description": "Sanctioned amount."
+          },
+          {
+            "name": "roi",
+            "type": "number",
+            "required": false,
+            "description": "Rate of interest."
+          },
+          {
+            "name": "borrower_names",
+            "type": "array",
+            "required": false,
+            "description": "Borrowers.",
+            "items": {
+              "type": "string"
+            }
           }
         ],
-        "tables": []
+        "tables": [
+          {
+            "name": "repayment_track",
+            "description": "Required. Repayment track (due date, paid date, amount, days past due).",
+            "columns": [
+              {
+                "name": "due_date",
+                "type": "string"
+              },
+              {
+                "name": "paid_date",
+                "type": "string"
+              },
+              {
+                "name": "amount",
+                "type": "number"
+              },
+              {
+                "name": "days_past_due",
+                "type": "number"
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -2534,60 +3208,98 @@
       "display_name": "Repayment Schedule",
       "category": "banking",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
             "name": "lender_name",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The lender."
           },
           {
             "name": "loan_account_number",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "Loan account number."
+          },
+          {
+            "name": "borrower_names",
+            "type": "string",
+            "required": false,
+            "description": "Borrowers."
+          },
+          {
+            "name": "sanctioned_amount",
+            "type": "number",
+            "required": false,
+            "description": "Sanctioned amount, the amount only."
           },
           {
             "name": "emi_amount",
             "type": "number",
-            "required": false
+            "required": false,
+            "description": "EMI, the amount only."
           },
           {
             "name": "tenure",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "Tenure, as printed."
+          },
+          {
+            "name": "rate_of_interest",
+            "type": "string",
+            "required": false,
+            "description": "Rate of interest, as printed."
+          },
+          {
+            "name": "first_emi_date",
+            "type": "date",
+            "required": false,
+            "description": "First EMI date."
           }
         ],
         "tables": []
       }
     },
     {
-      "document_type": "loan_closure",
-      "display_name": "Foreclosure Letter",
+      "document_type": "lender_document_list",
+      "display_name": "Lender's List of Documents",
       "category": "banking",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
             "name": "lender_name",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The lender holding the documents."
           },
           {
             "name": "loan_account_number",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "Loan account number."
           },
           {
             "name": "letter_date",
             "type": "date",
-            "required": false
+            "required": false,
+            "description": "Date of the letter."
           },
           {
-            "name": "foreclosure_amount",
-            "type": "number",
-            "required": false
+            "name": "borrower_names",
+            "type": "string",
+            "required": false,
+            "description": "Borrowers addressed."
           }
         ],
         "tables": []
@@ -2596,36 +3308,115 @@
     {
       "document_type": "property_title",
       "display_name": "Property Title Documents",
-      "category": "identity",
+      "category": "property",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
-            "name": "property_address",
+            "name": "instrument",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Kind of deed. Sale, conveyance, gift, partition, allotment."
           },
           {
-            "name": "document_kind",
+            "name": "seller_names",
+            "type": "array",
+            "required": true,
+            "description": "Sellers.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "buyer_names",
+            "type": "array",
+            "required": true,
+            "description": "Buyers (the owners now).",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "property_description",
             "type": "string",
-            "required": false
+            "required": true,
+            "description": "Property (flat or house number, floor, building or wing, survey, CTS or plot number, locality, city, PIN)."
+          },
+          {
+            "name": "area",
+            "type": "number",
+            "required": true,
+            "description": "Area, with its unit and basis (carpet, built-up or plot)."
+          },
+          {
+            "name": "consideration",
+            "type": "number",
+            "required": true,
+            "description": "Consideration."
+          },
+          {
+            "name": "stamp_duty",
+            "type": "number",
+            "required": true,
+            "description": "Stamp duty paid."
+          },
+          {
+            "name": "registration_number",
+            "type": "string",
+            "required": true,
+            "description": "Registration number."
           },
           {
             "name": "registration_date",
             "type": "date",
-            "required": false
+            "required": true,
+            "description": "Date of registration."
           },
           {
-            "name": "owners",
-            "type": "array",
+            "name": "sub_registrar_office",
+            "type": "string",
+            "required": true,
+            "description": "Sub-registrar office."
+          },
+          {
+            "name": "execution_date",
+            "type": "date",
             "required": false,
-            "items": {
-              "type": "string"
-            }
+            "description": "Date of execution."
+          },
+          {
+            "name": "boundaries",
+            "type": "string",
+            "required": false,
+            "description": "Boundaries (north."
+          },
+          {
+            "name": "stamp_value",
+            "type": "number",
+            "required": false,
+            "description": "Market value per the stamp authority."
           }
         ],
-        "tables": []
+        "tables": [
+          {
+            "name": "owner_shares",
+            "description": "Share of each buyer.",
+            "columns": [
+              {
+                "name": "owner",
+                "type": "string"
+              },
+              {
+                "name": "share",
+                "type": "string"
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -2633,23 +3424,723 @@
       "display_name": "Property Completion Certificate",
       "category": "identity",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
-            "name": "property_address",
+            "name": "certificate_number",
             "type": "string",
-            "required": false
-          },
-          {
-            "name": "issuing_authority",
-            "type": "string",
-            "required": false
+            "required": false,
+            "description": "Certificate number."
           },
           {
             "name": "certificate_date",
             "type": "date",
-            "required": false
+            "required": false,
+            "description": "Date of the certificate."
+          },
+          {
+            "name": "issuing_authority",
+            "type": "string",
+            "required": false,
+            "description": "The authority that issued the certificate."
+          },
+          {
+            "name": "building_name",
+            "type": "string",
+            "required": false,
+            "description": "The building certified."
+          },
+          {
+            "name": "property_address",
+            "type": "string",
+            "required": false,
+            "description": "Land or property address, as printed."
+          },
+          {
+            "name": "built_up_area",
+            "type": "number",
+            "required": false,
+            "description": "Built-up area, the number only."
+          }
+        ],
+        "tables": []
+      }
+    },
+    {
+      "document_type": "approved_plan",
+      "display_name": "Approved Building Plan",
+      "category": "property",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "permission_number",
+            "type": "string",
+            "required": false,
+            "description": "Building permission or licence number."
+          },
+          {
+            "name": "permission_date",
+            "type": "date",
+            "required": false,
+            "description": "Date of the permission."
+          },
+          {
+            "name": "issuing_authority",
+            "type": "string",
+            "required": false,
+            "description": "The authority that sanctioned the plan."
+          },
+          {
+            "name": "applicant_name",
+            "type": "string",
+            "required": false,
+            "description": "The person or firm the permission is given to."
+          },
+          {
+            "name": "building_name",
+            "type": "string",
+            "required": false,
+            "description": "The building sanctioned."
+          },
+          {
+            "name": "property_address",
+            "type": "string",
+            "required": false,
+            "description": "Land or property address, as printed."
+          }
+        ],
+        "tables": []
+      }
+    },
+    {
+      "document_type": "society_noc",
+      "display_name": "Society NOC",
+      "category": "property",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "society_name",
+            "type": "string",
+            "required": false,
+            "description": "The housing society."
+          },
+          {
+            "name": "noc_number",
+            "type": "string",
+            "required": false,
+            "description": "Reference number of the certificate."
+          },
+          {
+            "name": "noc_date",
+            "type": "date",
+            "required": false,
+            "description": "Date of the certificate."
+          },
+          {
+            "name": "member_names",
+            "type": "string",
+            "required": false,
+            "description": "The members named."
+          },
+          {
+            "name": "flat_number",
+            "type": "string",
+            "required": false,
+            "description": "The flat or unit."
+          },
+          {
+            "name": "share_certificate_number",
+            "type": "string",
+            "required": false,
+            "description": "Share certificate number."
+          },
+          {
+            "name": "dues_paid_up_to",
+            "type": "string",
+            "required": false,
+            "description": "Date up to which dues are paid, as printed."
+          }
+        ],
+        "tables": []
+      }
+    },
+    {
+      "document_type": "property_tax_receipt",
+      "display_name": "Property Tax Receipt",
+      "category": "property",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "assessee_name",
+            "type": "string",
+            "required": true,
+            "description": "Assessee (owner) name."
+          },
+          {
+            "name": "property_id",
+            "type": "string",
+            "required": true,
+            "description": "Property or assessment number."
+          },
+          {
+            "name": "property_address",
+            "type": "string",
+            "required": true,
+            "description": "Property address."
+          },
+          {
+            "name": "tax_period",
+            "type": "string",
+            "required": true,
+            "description": "Period paid for."
+          },
+          {
+            "name": "amount_paid",
+            "type": "number",
+            "required": true,
+            "description": "Amount paid."
+          },
+          {
+            "name": "payment_date",
+            "type": "date",
+            "required": true,
+            "description": "Date paid."
+          },
+          {
+            "name": "municipal_body",
+            "type": "string",
+            "required": false,
+            "description": "Municipal body."
+          },
+          {
+            "name": "receipt_number",
+            "type": "string",
+            "required": false,
+            "description": "Receipt number."
+          },
+          {
+            "name": "arrears",
+            "type": "number",
+            "required": false,
+            "description": "Arrears shown. Unpaid arrears are a query."
+          },
+          {
+            "name": "property_use",
+            "type": "string",
+            "required": false,
+            "description": "Use (residential, commercial)."
+          }
+        ],
+        "tables": []
+      }
+    },
+    {
+      "document_type": "valuation_report",
+      "display_name": "Technical Valuation Report",
+      "category": "property",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "valuer",
+            "type": "string",
+            "required": true,
+            "description": "Valuer (firm and signatory)."
+          },
+          {
+            "name": "inspection_date",
+            "type": "date",
+            "required": true,
+            "description": "Date of inspection."
+          },
+          {
+            "name": "report_date",
+            "type": "date",
+            "required": true,
+            "description": "Date of the report."
+          },
+          {
+            "name": "property_address",
+            "type": "string",
+            "required": true,
+            "description": "Property address."
+          },
+          {
+            "name": "property_type",
+            "type": "string",
+            "required": true,
+            "description": "Property type."
+          },
+          {
+            "name": "owner_names",
+            "type": "array",
+            "required": true,
+            "description": "Owners as per the documents seen.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "land_area",
+            "type": "number",
+            "required": true,
+            "description": "Land area."
+          },
+          {
+            "name": "built_up_area",
+            "type": "number",
+            "required": true,
+            "description": "Built-up area."
+          },
+          {
+            "name": "carpet_area",
+            "type": "number",
+            "required": true,
+            "description": "Carpet area."
+          },
+          {
+            "name": "age_years",
+            "type": "number",
+            "required": true,
+            "description": "Age of the building."
+          },
+          {
+            "name": "residual_life_years",
+            "type": "number",
+            "required": true,
+            "description": "Residual life. Limits the tenor."
+          },
+          {
+            "name": "land_rate",
+            "type": "number",
+            "required": true,
+            "description": "Land rate."
+          },
+          {
+            "name": "market_value",
+            "type": "number",
+            "required": true,
+            "description": "Market value. The lower of two valuations is the value used for LTV."
+          },
+          {
+            "name": "distress_value",
+            "type": "number",
+            "required": true,
+            "description": "Distress value."
+          },
+          {
+            "name": "deviations",
+            "type": "string",
+            "required": false,
+            "description": "Deviations and remarks (unauthorised construction. Any deviation is a finding."
+          },
+          {
+            "name": "approvals_seen",
+            "type": "string",
+            "required": false,
+            "description": "Approvals seen (plan, OC)."
+          },
+          {
+            "name": "occupancy",
+            "type": "string",
+            "required": false,
+            "description": "Occupied by (owner, tenant, vacant)."
+          },
+          {
+            "name": "geo_coordinates",
+            "type": "string",
+            "required": false,
+            "description": "Latitude and longitude."
+          },
+          {
+            "name": "valuer_registration",
+            "type": "string",
+            "required": false,
+            "description": "Valuer's registration number."
+          }
+        ],
+        "tables": []
+      }
+    },
+    {
+      "document_type": "fi_report",
+      "display_name": "Field Investigation (FI) Report",
+      "category": "identity",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "applicant_name",
+            "type": "string",
+            "required": true,
+            "description": "The applicant the visit was about."
+          },
+          {
+            "name": "fi_type",
+            "type": "string",
+            "required": true,
+            "description": "Kind of verification: residence or office (business premises)."
+          },
+          {
+            "name": "address_verified",
+            "type": "string",
+            "required": true,
+            "description": "The address visited."
+          },
+          {
+            "name": "pin",
+            "type": "string",
+            "required": false,
+            "description": "PIN code of the address visited."
+          },
+          {
+            "name": "occupation",
+            "type": "string",
+            "required": false,
+            "description": "Occupation or business activity found."
+          },
+          {
+            "name": "years_at_address",
+            "type": "number",
+            "required": false,
+            "description": "Years the applicant has been at the address."
+          },
+          {
+            "name": "outcome",
+            "type": "string",
+            "required": true,
+            "description": "Outcome of the visit: positive, negative or refer."
+          },
+          {
+            "name": "remarks",
+            "type": "string",
+            "required": false,
+            "description": "Remarks of the agency."
+          },
+          {
+            "name": "report_date",
+            "type": "date",
+            "required": true,
+            "description": "Date of the report."
+          },
+          {
+            "name": "agency",
+            "type": "string",
+            "required": false,
+            "description": "The verification agency."
+          }
+        ],
+        "tables": []
+      }
+    },
+    {
+      "document_type": "title_search_report",
+      "display_name": "Title Search Report",
+      "category": "property",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "advocate",
+            "type": "string",
+            "required": true,
+            "description": "Advocate or firm that gave the report."
+          },
+          {
+            "name": "property_description",
+            "type": "string",
+            "required": true,
+            "description": "The property searched."
+          },
+          {
+            "name": "owners",
+            "type": "array",
+            "required": false,
+            "description": "Owners as per the title chain, one per person.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period_searched",
+            "type": "string",
+            "required": false,
+            "description": "Period the search covers, as printed."
+          },
+          {
+            "name": "encumbrances_found",
+            "type": "string",
+            "required": false,
+            "description": "Encumbrances found, as written (nil when none)."
+          },
+          {
+            "name": "opinion",
+            "type": "string",
+            "required": true,
+            "description": "Opinion: clear, clear with conditions or not clear."
+          },
+          {
+            "name": "report_date",
+            "type": "date",
+            "required": true,
+            "description": "Date of the report."
+          }
+        ],
+        "tables": [
+          {
+            "name": "chain_of_title",
+            "description": "Chain of title (date, instrument, from, to, registration).",
+            "columns": [
+              {
+                "name": "date",
+                "type": "string"
+              },
+              {
+                "name": "instrument",
+                "type": "string"
+              },
+              {
+                "name": "from",
+                "type": "string"
+              },
+              {
+                "name": "to",
+                "type": "string"
+              },
+              {
+                "name": "registration",
+                "type": "string"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "document_type": "encumbrance_certificate",
+      "display_name": "Encumbrance Certificate",
+      "category": "property",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "property_description",
+            "type": "string",
+            "required": true,
+            "description": "The property searched."
+          },
+          {
+            "name": "period_from",
+            "type": "string",
+            "required": false,
+            "description": "Start of the period searched, as printed."
+          },
+          {
+            "name": "period_to",
+            "type": "string",
+            "required": false,
+            "description": "End of the period searched, as printed."
+          },
+          {
+            "name": "issuing_office",
+            "type": "string",
+            "required": true,
+            "description": "The registration office that issued it."
+          },
+          {
+            "name": "certificate_number",
+            "type": "string",
+            "required": false,
+            "description": "Certificate number."
+          },
+          {
+            "name": "issue_date",
+            "type": "date",
+            "required": false,
+            "description": "Date of issue."
+          }
+        ],
+        "tables": [
+          {
+            "name": "encumbrances",
+            "description": "Transactions and charges found (date, nature, executant, holder, document number, amount).",
+            "columns": [
+              {
+                "name": "date",
+                "type": "string"
+              },
+              {
+                "name": "nature",
+                "type": "string"
+              },
+              {
+                "name": "executant",
+                "type": "string"
+              },
+              {
+                "name": "holder",
+                "type": "string"
+              },
+              {
+                "name": "document",
+                "type": "string"
+              },
+              {
+                "name": "amount",
+                "type": "number"
+              },
+              {
+                "name": "remarks",
+                "type": "string"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "document_type": "cersai_search_report",
+      "display_name": "CERSAI Search Report",
+      "category": "property",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "search_date",
+            "type": "date",
+            "required": true,
+            "description": "Date of the search."
+          },
+          {
+            "name": "searched_for",
+            "type": "string",
+            "required": true,
+            "description": "The property or borrower searched."
+          },
+          {
+            "name": "charges_found",
+            "type": "number",
+            "required": false,
+            "description": "Number of security interests found."
+          }
+        ],
+        "tables": [
+          {
+            "name": "charges",
+            "description": "Security interests found (security interest ID, asset ID, lender, type, amount, date, status).",
+            "columns": [
+              {
+                "name": "security_interest_id",
+                "type": "string"
+              },
+              {
+                "name": "asset_id",
+                "type": "string"
+              },
+              {
+                "name": "lender",
+                "type": "string"
+              },
+              {
+                "name": "type",
+                "type": "string"
+              },
+              {
+                "name": "amount",
+                "type": "number"
+              },
+              {
+                "name": "date",
+                "type": "string"
+              },
+              {
+                "name": "status",
+                "type": "string"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "document_type": "rcu_report",
+      "display_name": "RCU Report",
+      "category": "identity",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "subject",
+            "type": "string",
+            "required": false,
+            "description": "The applicant or documents the report is about."
+          },
+          {
+            "name": "outcome",
+            "type": "string",
+            "required": true,
+            "description": "Outcome: positive, negative or refer."
+          },
+          {
+            "name": "remarks",
+            "type": "string",
+            "required": false,
+            "description": "Remarks of the unit."
+          },
+          {
+            "name": "report_date",
+            "type": "date",
+            "required": true,
+            "description": "Date of the report."
+          },
+          {
+            "name": "agency",
+            "type": "string",
+            "required": false,
+            "description": "The agency or unit that gave the report."
           }
         ],
         "tables": []
@@ -2660,38 +4151,59 @@
       "display_name": "Rent Agreement",
       "category": "financials",
       "priority": "optional",
-      "enabled": false,
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
             "name": "landlord_name",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The landlord, lessor or licensor."
           },
           {
             "name": "tenant_name",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The tenant, lessee or licensee."
           },
           {
             "name": "property_address",
             "type": "string",
-            "required": false
+            "required": false,
+            "description": "The property let."
           },
           {
             "name": "monthly_rent",
             "type": "number",
-            "required": false
+            "required": false,
+            "description": "The monthly rent, in rupees."
           },
           {
             "name": "start_date",
             "type": "date",
-            "required": false
+            "required": false,
+            "description": "The date the term starts."
           },
           {
             "name": "end_date",
             "type": "date",
-            "required": false
+            "required": false,
+            "description": "The date the term ends."
+          },
+          {
+            "name": "security_deposit",
+            "type": "number",
+            "required": false,
+            "description": "The security deposit, in rupees."
+          },
+          {
+            "name": "registration_number",
+            "type": "string",
+            "required": false,
+            "description": "The registration number of the agreement, when registered."
           }
         ],
         "tables": []
@@ -2703,6 +4215,9 @@
       "category": "financials",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2730,6 +4245,9 @@
       "category": "financials",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2762,6 +4280,9 @@
       "category": "identity",
       "priority": "optional",
       "enabled": false,
+      "products": [
+        "lap"
+      ],
       "schema": {
         "fields": [
           {
@@ -2778,6 +4299,181 @@
             "name": "subject",
             "type": "string",
             "required": false
+          }
+        ],
+        "tables": []
+      }
+    },
+    {
+      "document_type": "land_record",
+      "display_name": "Land Record (7/12 Extract)",
+      "category": "financials",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "holder_names",
+            "type": "array",
+            "required": false,
+            "description": "The holders or occupants named, one entry per person.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "village",
+            "type": "string",
+            "required": false,
+            "description": "The village."
+          },
+          {
+            "name": "gat_number",
+            "type": "string",
+            "required": false,
+            "description": "The gat, survey or khasra number."
+          },
+          {
+            "name": "area_hectare",
+            "type": "number",
+            "required": false,
+            "description": "The total area, in hectares."
+          },
+          {
+            "name": "land_use",
+            "type": "string",
+            "required": false,
+            "description": "The land use (agricultural, non-agricultural)."
+          },
+          {
+            "name": "tenure",
+            "type": "string",
+            "required": false,
+            "description": "The tenure of the holding."
+          },
+          {
+            "name": "issue_date",
+            "type": "date",
+            "required": false,
+            "description": "The date the extract was issued."
+          },
+          {
+            "name": "agricultural_income",
+            "type": "number",
+            "required": false,
+            "description": "The crop income the record states for the holder, in rupees, when it states one."
+          }
+        ],
+        "tables": [
+          {
+            "name": "holders",
+            "description": "Holders of the land with their areas.",
+            "columns": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "area",
+                "type": "number"
+              }
+            ]
+          },
+          {
+            "name": "crops",
+            "description": "Crops grown by year (year, crop, area, irrigation).",
+            "columns": [
+              {
+                "name": "year",
+                "type": "string"
+              },
+              {
+                "name": "crop",
+                "type": "string"
+              },
+              {
+                "name": "area",
+                "type": "number"
+              },
+              {
+                "name": "irrigation",
+                "type": "string"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "document_type": "foreclosure_letter",
+      "display_name": "Foreclosure Letter",
+      "category": "banking",
+      "priority": "optional",
+      "enabled": true,
+      "products": [
+        "lap"
+      ],
+      "schema": {
+        "fields": [
+          {
+            "name": "lender_name",
+            "type": "string",
+            "required": false,
+            "description": "The lender that issued the letter."
+          },
+          {
+            "name": "borrower_names",
+            "type": "array",
+            "required": false,
+            "description": "The borrowers, one entry per person.",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "loan_account_number",
+            "type": "string",
+            "required": false,
+            "description": "The loan account number."
+          },
+          {
+            "name": "letter_date",
+            "type": "date",
+            "required": false,
+            "description": "The date of the letter."
+          },
+          {
+            "name": "principal_outstanding",
+            "type": "number",
+            "required": false,
+            "description": "The principal outstanding, in rupees."
+          },
+          {
+            "name": "interest_due",
+            "type": "number",
+            "required": false,
+            "description": "The interest due, in rupees."
+          },
+          {
+            "name": "charges",
+            "type": "number",
+            "required": false,
+            "description": "The foreclosure and other charges, in rupees."
+          },
+          {
+            "name": "total_payoff_amount",
+            "type": "number",
+            "required": false,
+            "description": "The total amount to be paid to close the loan, in rupees."
+          },
+          {
+            "name": "valid_until",
+            "type": "date",
+            "required": false,
+            "description": "The date up to which the amount stands."
           }
         ],
         "tables": []

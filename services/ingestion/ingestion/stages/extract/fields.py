@@ -76,6 +76,8 @@ def _alias(aliases: list[str], rule: FieldRule, pages: list[Page]) -> Iterator[F
                     seg = re.split(r"\s{2,}", rest, maxsplit=1)[0]
                 else:
                     seg = rest
+                if rule.ends_before and (cut := re.search(rule.ends_before, seg, re.I)) and seg[:cut.start()].strip():
+                    seg = seg[:cut.start()]
                 seg = seg.strip()
                 if not seg:
                     continue
@@ -145,7 +147,8 @@ def _pattern(pats: list[Pattern], pages: list[Page]) -> Iterator[Found]:
                     continue
                 s, e = m.start(pat.group), m.end(pat.group)
                 ev = evidence_for_lines(p, lines_overlapping(p, s, e))
-                yield Found(collapse_ws(m.group(pat.group)), "pattern", ev)
+                text = collapse_ws(m.group(pat.group))
+                yield Found(collapse_ws(re.sub(pat.strip, "", text)) if pat.strip else text, "pattern", ev)
 
 
 def candidates(rule: FieldRule, pages: list[Page], reading: IdentifierReading | None = None) -> Iterator[Found]:

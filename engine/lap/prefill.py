@@ -17,13 +17,17 @@ from ..contracts import FormValue, LapPrefill, LapPrefillCandidate, LapProposedV
 from ..proposal import Amount, Hit, _alias_hits, _amounts, _identifier_hits, _line_bounds, normalise
 from .config import load_lap_config
 from .prefill_config import Vocabulary, load_vocabulary
-from .prefill_people import Person, find_people, number_rows, owner_of
+from ..names import normalise_name, similarity
+from .prefill_people import ADDRESS_NUMBER, Person, find_people, named_on_line, number_rows, owner_of
 
 BT_WORDS = ("balance_transfer", "top_up")
-PIN = re.compile(r"(?<![\d.,])[1-9]\d{5}(?!\d)")
+# Six digits on their own: not the tail of an identifier ("LAPAPP/2026/118204") or of a longer number; "Pune-411038"
+# still reads.
+PIN = re.compile(r"(?<![\w.,/])[1-9]\d{5}(?![\w/])")
 PIN_LABEL = re.compile(r"(?:pin(?:[ \t]*code)?|postal[ \t]*code)[ \t]*[:\-–=]?[ \t]*$", re.I)
 CITY_BEFORE_PIN = re.compile(r"([A-Z][a-z]+(?:[ \t][A-Z][a-z]+)?)[ \t]*[,\-–]?[ \t]*"
                              r"(?i:pin(?:[ \t]*code)?[ \t]*[:\-–=]?[ \t]*)?$")
+CITY_BEFORE_STATE = re.compile(r"([A-Z][a-z]+(?:[ \t][A-Z][a-z]+)?)[ \t]*,[ \t]*$")
 CITY_LABEL = re.compile(r"\bcity[ \t]*[:\-–=][ \t]*(?P<c>[A-Z][a-z]+(?:[ \t][A-Z][a-z]+)?)")
 CITY_AFTER_PREPOSITION = re.compile(r"\b(?:in|at|near)[ \t]+(?P<c>[A-Z][a-z]+(?:[ \t][A-Z][a-z]+)?)\b")
 APPLICATION_ID = r"[ \t]*[:#\-–=]?[ \t]*(?P<v>(?=[A-Za-z0-9/\-]*\d)[A-Za-z0-9][A-Za-z0-9/\-]{3,24})(?![A-Za-z0-9])"
@@ -31,7 +35,25 @@ NEAR_BEFORE, NEAR_AFTER = 40, 25
 TAG_GAP_BEFORE, TAG_GAP_AFTER = 35, 15
 MONTHS_PER_YEAR = 12
 TENOR_MONTHS = (1, 480)
-MAX_ROWS = {"applicants": 6, "properties": 3}
+SAME_OWNER = 0.85
+ATTACHMENT_LINE = re.compile(r"^[ \t]*(?:[-*•]|\d+[.)])?[ \t]*[^\s:]+\.(?:pdf|docx?|xlsx?|csv|jpe?g|png|tiff?|zip|txt)[ \t]*$",
+                             re.I | re.M)
+ATTACHMENT_HEADING = re.compile(r"^[ \t]*(?:documents?|attachments?|enclosures?|files?)\b[^\n:]{0,30}:[ \t]*$", re.I | re.M)
+ORGANISATION_START = re.compile(r"[A-Z][\w&'.-]*(?:[ \t]+(?:[A-Z][\w&'.-]*|&|of(?=[ \t]+[A-Z])))*")
+OWNER_SPLIT = re.compile(r"[ \t]*(?:,|&|\band\b)[ \t]*")
+AADHAAR = re.compile(
+    r"(?<![A-Za-z0-9])(?i:aadhaar|aadhar|uid)(?:[ \t]*(?i:no\b\.?|number|card))?[ \t]*[:\-–=]?[ \t]*"
+    r"(?:(?:[xX*•]{4}[ \t-]*){1,2}|(?i:ending(?:[ \t]+(?:in|with))?|last[ \t]*(?:4|four)(?:[ \t]*digits)?)[ \t]*[:\-–=]?[ \t]*)"
+    r"(?P<d>\d{4})(?![\d])")
+NO_INSTALMENTS = re.compile(r"(?<![A-Za-z])(?i:no|nil|zero)[ \t]+(?:(?i:existing|current)[ \t]+)?(?i:emis?|loans?|obligations?)(?![A-Za-z])")
+# A labelled line that starts a property ("Property: ...", "Property 2: ...", "- Collateral: ..."), and a line that
+# starts something else ("Requirement: ...", "Property owner (joins as co-owner): ..."): short words, then a colon.
+LINE_START = r"^[ \t]*(?:[-*•][ \t]*|\d+[.)][ \t]*)?"
+LABEL_NUMBER = r"(?:[ \t]*(?:no\.?[ \t]*)?\d{1,2})?"
+OTHER_LABEL = re.compile(LINE_START + r"[A-Za-z][A-Za-z ()/&'-]{0,40}:", re.M)
+BLANK_LINE = re.compile(r"^[ \t]*$", re.M)
+SELF_WORDS = re.compile(r"(?:the[ \t]+)?(?:applicant|borrower|self|main[ \t]+applicant)", re.I)
+CO_WORDS = re.compile(r"(?:the[ \t]+)?co[ -]?(?:applicant|borrower)", re.I)
 
 
 @dataclass
@@ -76,6 +98,15 @@ class _Out:
         elif firsts:
             self.add(section, row, field, status="unclear", note=note,
                      candidates=[LapPrefillCandidate(value=v, span=h.span()) for v, h in firsts.values()])
+
+
+def _without_attachments(masked: str) -> str:
+    """The list of attached files is not read: a file name ("Medical_Registration.pdf", "Plot14.pdf") says what
+    was sent, not what the loan is. Same length, so every place read is still the place in the message."""
+    out = masked
+    for pattern in (ATTACHMENT_LINE, ATTACHMENT_HEADING):
+        out = pattern.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), out)
+    return out
 
 
 def _blank(masked: str, hits: list[Hit]) -> str:
@@ -126,6 +157,27 @@ def _earning(masked: str, a: Amount, pat: dict[str, re.Pattern]) -> str:
     return "obligation" if income is None or (owed is not None and owed <= income) else "income"
 
 
+def _of_the_loan_taken_over(masked: str, a: Amount, pat: dict[str, re.Pattern], people: list[Person]) -> bool:
+    """The instalment of the loan a balance transfer closes ("(loan a/c 123, outstanding Rs 35 lakh, EMI Rs 40,199)")
+    is no obligation of an applicant: the amount is inside brackets that also give the outstanding balance, or on a
+    line that names no one and gives the outstanding balance."""
+    ls, le = _line_bounds(masked, a.hit.start)
+    opens = masked.rfind("(", ls, a.hit.start)
+    if opens >= 0 and masked.find(")", opens, a.hit.start) < 0:
+        close = masked.find(")", a.hit.end, le)
+        if pat["outstanding_words"].search(masked, opens, close if close >= 0 else le):
+            return True
+    return not named_on_line(masked, a.hit.start, people) and bool(pat["outstanding_words"].search(masked, ls, le))
+
+
+def _is_outstanding(masked: str, a: Amount, pat: dict[str, re.Pattern]) -> bool:
+    """The balance of the loan taken over: an outstanding word is near, and nearer than a word for an instalment
+    ("outstanding Rs 35 lakh, EMI Rs 40,199": the instalment is not the balance)."""
+    balance = _gap(masked, a, pat["outstanding_words"], 30, 25)
+    owed = _gap(masked, a, pat["obligation_words"], 25, 20)
+    return balance is not None and (owed is None or balance < owed)
+
+
 def _read_amounts(masked: str, amounts: list[Amount], voc: Vocabulary, people: list[Person],
                   case_hits: list[Hit]) -> list[Read]:
     tags = [h for h in case_hits if h.value in BT_WORDS]
@@ -136,16 +188,19 @@ def _read_amounts(masked: str, amounts: list[Amount], voc: Vocabulary, people: l
         r = Read(a)
         owner = owner_of(masked, a.hit.start, people)
         tagged = _tag(masked, a, tags)
-        if tagged and pat["total_words"].search(masked, a.hit.end, a.hit.end + 14):
-            tagged = None
+        total = pat["total_words"].search(masked, a.hit.end, a.hit.end + 14)
+        if tagged and total and not re.search(r"[;,.()\n]", masked[a.hit.end:total.start()]):
+            tagged = None  # "BT + top-up 85L total": the amount is the total; after a break ("; total Rs 55L") it is not
         if _words_near(masked, a, pat["value_words"], 30, 20):
             r.kind = "value"
         elif tagged:
             r.kind = "bt" if tagged == "balance_transfer" else "top_up"
-        elif _words_near(masked, a, pat["outstanding_words"], 30, 25):
+        elif _is_outstanding(masked, a, pat):
             r.kind = "outstanding"
         else:
             r.kind, r.owner = _earning(masked, a, pat), owner
+        if r.kind == "obligation" and _of_the_loan_taken_over(masked, a, pat, people):
+            r.kind = "existing_emi"
         if r.kind in ("income", "obligation"):
             annual = _words_near(masked, a, pat["annual_words"], 25, 25)
             monthly = _words_near(masked, a, pat["monthly_words"], 25, 25)
@@ -173,6 +228,42 @@ def _loan_fields(out: _Out, masked: str, reads: list[Read], case_hits: list[Hit]
     if len(outstanding) == 1:
         out.add("loan", 0, "existing_outstanding_inr", value=outstanding[0].amount.values[0],
                 span=outstanding[0].amount.hit.span())
+    _existing_lender(out, masked, case_hits, voc)
+    _transfer_amount(out, reads, outstanding, bt_top_up)
+
+
+def _existing_lender(out: _Out, masked: str, case_hits: list[Hit], voc: Vocabulary) -> None:
+    """The lender whose loan is taken over: named after a word such as "existing lender", or after "from" / "with"
+    on a line that names the balance transfer or the top-up."""
+    labels = "|".join(re.escape(w).replace(r"\ ", r"[ \t]+") for w in sorted(voc.lists["lender_words"], key=len, reverse=True))
+    found: list[tuple[FormValue, Hit]] = []
+    patterns = [rf"(?<![A-Za-z])(?i:{labels})[ \t]*(?:[:\-–=]|(?i:is|with|from))?[ \t]*"]
+    lines = {_line_bounds(masked, h.start) for h in case_hits if h.value in BT_WORDS}
+    patterns += [r"(?<![A-Za-z])(?i:from|with)[ \t]+"] if lines else []
+    for i, pattern in enumerate(patterns):
+        for m in re.finditer(pattern, masked):
+            if i and not any(ls <= m.start() < le for ls, le in lines):
+                continue
+            name = ORGANISATION_START.match(masked, m.end())
+            words = name[0].split() if name else []
+            if not words or words[0].lower().rstrip(".") in voc.honorifics or words[0].lower() in voc.stopwords:
+                continue
+            kept: list[str] = []
+            for w in words:
+                if w.lower().rstrip(".,") in voc.stopwords and kept:
+                    break
+                kept.append(w)
+            text = " ".join(kept).rstrip(",;")
+            found.append((text, Hit(text, m.end(), m.end() + len(text), kind="lender")))
+    out.choice("loan", 0, "existing_lender", found)
+
+
+def _transfer_amount(out: _Out, reads: list[Read], outstanding: list[Read], bt_top_up: bool) -> None:
+    """With a top-up named, the balance transfer is the outstanding balance of the loan taken over, when the message
+    gives that and no amount of its own."""
+    if bt_top_up and len(outstanding) == 1 and not any(r.kind == "bt" for r in reads):
+        out.add("loan", 0, "bt_amount_inr", value=outstanding[0].amount.values[0], span=outstanding[0].amount.hit.span(),
+                note="Taken as the outstanding balance of the loan transferred.")
 
 
 def _loan_amount(out: _Out, masked: str, reads: list[Read], voc: Vocabulary) -> None:
@@ -222,21 +313,76 @@ def _application_id(out: _Out, masked: str, voc: Vocabulary) -> None:
     out.choice("loan", 0, "application_id", found)
 
 
-def _property_fields(out: _Out, masked: str, plain: str, reads: list[Read], voc: Vocabulary,
+def _property_blocks(masked: str, voc: Vocabulary) -> list[tuple[int, int]]:
+    """Where each property offered on its own labelled line is described (L-04.2: each property is its own record):
+    from its label ("Property: residential flat, ...", "Property 2: plot, ...") to the next such line, a blank line,
+    a line that starts with a label not about the property ("Requirement: ...", where "Owners: ..." goes on), or the
+    end. Fewer than two such lines: none, and the whole message is read for one property."""
+    labels = "|".join(re.escape(w).replace(r"\ ", r"[ \t]+") for w in sorted(voc.lists["property_labels"], key=len, reverse=True))
+    starts = [m.start() for m in re.finditer(rf"{LINE_START}(?i:{labels}){LABEL_NUMBER}[ \t]*[:\-–=]", masked, re.M)]
+    if len(starts) < 2:
+        return []
+    detail = voc.pattern("property_detail_labels")
+    blocks = []
+    for i, start in enumerate(starts):
+        limit = starts[i + 1] if i + 1 < len(starts) else len(masked)
+        line_end = _line_bounds(masked, start)[1]
+        stops = [m.start() for m in BLANK_LINE.finditer(masked, line_end + 1, limit)]
+        stops += [m.start() for m in OTHER_LABEL.finditer(masked, line_end + 1, limit) if not detail.search(m[0])]
+        blocks.append((start, min(stops, default=limit)))
+    return blocks
+
+
+def _within(text: str, start: int, end: int) -> str:
+    """The text with everything outside [start, end) blanked: same length, so every place read is still the place in
+    the message."""
+    return re.sub(r"[^\n]", " ", text[:start]) + text[start:end] + re.sub(r"[^\n]", " ", text[end:])
+
+
+def _properties(out: _Out, masked: str, plain: str, reads: list[Read], voc: Vocabulary, occupancy: list[Hit],
+                people: list[Person]) -> None:
+    """One property, read from the whole message; or, when two or more labelled lines each describe one, a row per
+    line read from that line alone (a line that names nothing of a property takes no row), up to the form's limit."""
+    blocks = _property_blocks(masked, voc)
+    if not blocks:
+        _property_fields(out, 0, masked, plain, reads, voc, occupancy)
+        _owners(out, 0, masked, people, voc)
+        return
+    row, limit = 0, _max_rows("properties")
+    for start, end in blocks:
+        if row >= limit:
+            break
+        before = len(out.values)
+        inside = _within(masked, start, end)
+        _property_fields(out, row, inside, _within(plain, start, end),
+                         [r for r in reads if start <= r.amount.hit.start < end], voc,
+                         [h for h in occupancy if start <= h.start < end])
+        _owners(out, row, inside, people, voc)
+        if len(out.values) > before:
+            row += 1
+
+
+def _max_rows(section: str) -> int:
+    return next(s.max_rows for s in load_lap_config().sections if s.id == section)
+
+
+def _property_fields(out: _Out, row: int, masked: str, plain: str, reads: list[Read], voc: Vocabulary,
                      occupancy: list[Hit]) -> None:
     context = voc.pattern("property_context")
-    out.choice("properties", 0, "property_type",
-               [(h.value, h) for h in _alias_hits(plain, voc.patterns("property_types"), "property")])
-    out.choice("properties", 0, "occupancy", [(h.value, h) for h in occupancy])
+    _property_type(out, row, plain, voc)
+    generic = voc.pattern("occupancy_generic")
+    specific = [h for h in occupancy if not generic.fullmatch(masked[h.start:h.end])]
+    out.choice("properties", row, "occupancy", [(h.value, h) for h in specific or occupancy])
     values = [r for r in reads if r.kind == "value"]
     if len(values) == 1:
-        out.add("properties", 0, "declared_value_inr", value=values[0].amount.values[0],
+        out.add("properties", row, "declared_value_inr", value=values[0].amount.values[0],
                 span=values[0].amount.hit.span())
     elif values:
-        out.add("properties", 0, "declared_value_inr", status="unclear", note="The message gives more than one value.",
+        out.add("properties", row, "declared_value_inr", status="unclear", note="The message gives more than one value.",
                 candidates=[LapPrefillCandidate(value=r.amount.values[0], span=r.amount.hit.span()) for r in values])
     spans = [r.amount.hit for r in reads]
     pins, cities = [], []
+    states = {w.lower() for w in voc.lists["states"]}
     for m in PIN.finditer(masked):
         if any(s.start <= m.start() < s.end for s in spans):
             continue
@@ -245,12 +391,85 @@ def _property_fields(out: _Out, masked: str, plain: str, reads: list[Read], voc:
         place = CITY_BEFORE_PIN.search(before)
         if PIN_LABEL.search(before) or place or context.search(masked[ls:le]):
             pins.append((m[0], Hit(m[0], m.start(), m.end(), kind="pin")))
-            if place and place[1].lower() not in voc.stopwords and not context.fullmatch(place[1]):
+            if place and place[1].lower() in states:  # "Sahyadripur, Maharashtra 411947": the place before the state
+                place = CITY_BEFORE_STATE.search(before[:place.start()])
+            elif place and (place[1].lower() in voc.stopwords or context.fullmatch(place[1])):
+                place = None
+            if place:
                 cities.append((place[1], Hit(place[1], m.start() - len(before) + place.start(1),
                                              m.start() - len(before) + place.end(1), kind="city")))
-    out.choice("properties", 0, "pin", pins)
+    out.choice("properties", row, "pin", pins)
     cities += _cities_named(masked, context, voc)
-    out.choice("properties", 0, "city", cities)
+    out.choice("properties", row, "city", cities)
+
+
+def _property_type(out: _Out, row: int, plain: str, voc: Vocabulary) -> None:
+    """The kind of property: the first words after a property label ("Property: residential flat, ...") when they
+    name one; else every kind named anywhere, the numbers of an address ("Plot No. 14") not counting."""
+    patterns = voc.patterns("property_types")
+    labels = "|".join(re.escape(w).replace(r"\ ", r"[ \t]+") for w in sorted(voc.lists["property_labels"], key=len, reverse=True))
+    hits = _alias_hits(plain, patterns, "property")
+    for m in re.finditer(rf"(?<![A-Za-z])(?i:{labels}){LABEL_NUMBER}[ \t]*[:\-–=][ \t]*(?P<s>[^,;\n]*)", plain):
+        named = [h for h in hits if m.start("s") <= h.start and h.end <= m.end("s")]
+        if len({h.value for h in named}) == 1:
+            out.choice("properties", row, "property_type", [(h.value, h) for h in named])
+            return
+    if len({h.value for h in hits}) > 1:
+        bare = ADDRESS_NUMBER.sub(lambda m: " " * len(m[0]), plain)
+        hits = _alias_hits(bare, patterns, "property") or hits
+    out.choice("properties", row, "property_type", [(h.value, h) for h in hits])
+
+
+def _owners(out: _Out, row: int, masked: str, people: list[Person], voc: Vocabulary) -> None:
+    """Who owns the property, after a word such as "owned by": an applicant's name (or "the applicant") gives that
+    applicant's row key (a1, a2, ... in the order of the form); any other name is an owner who is not an applicant."""
+    words = "|".join(re.escape(w).replace(r"\ ", r"[ \t]+") for w in sorted(voc.lists["owner_words"], key=len, reverse=True))
+    keys: list[str] = []
+    others: list[str] = []
+    first = last = None
+    for m in re.finditer(rf"(?<![A-Za-z])(?i:{words})(?![A-Za-z])[ \t]*[:\-–=]?[ \t]*", masked):
+        ls, le = _line_bounds(masked, m.end())
+        end = min(le, *(x for x in (masked.find(c, m.end()) for c in (";", ". ")) if x >= 0), le)
+        for piece in OWNER_SPLIT.split(masked[m.end():end]):
+            name = _owner_name(piece, voc)
+            if not name:
+                continue
+            owner = _owner_row(name, people)
+            if owner is not None:
+                keys.append(f"a{owner + 1}")
+            elif name.split()[0][:1].isupper() and len(name.split()) > 1:
+                others.append(name)
+            else:
+                continue
+            at = masked.index(piece.strip(), m.end()) if piece.strip() else m.end()
+            first = at if first is None else first
+            last = at + len(piece.strip())
+    if first is not None and last is not None:
+        span = Span(start=first, end=last)
+        if keys:
+            out.add("properties", row, "owners", value=list(dict.fromkeys(keys)), span=span)
+        if others:
+            out.add("properties", row, "other_owners", value=list(dict.fromkeys(others)), span=span)
+
+
+def _owner_name(piece: str, voc: Vocabulary) -> str:
+    words = piece.strip().rstrip(".").split()
+    while words and words[0].lower().rstrip(".") in voc.honorifics:
+        words = words[1:]
+    name = " ".join(words)
+    if {w.lower().strip(".,") for w in words} & set(voc.lists["non_person_words"]):
+        return ""
+    return name
+
+
+def _owner_row(name: str, people: list[Person]) -> int | None:
+    if SELF_WORDS.fullmatch(name):
+        return 0
+    if CO_WORDS.fullmatch(name):
+        return next((p.row for p in people if p.role == "co_applicant"), None)
+    scored = [(similarity(normalise_name(p.name), normalise_name(name)), p.row) for p in people]
+    best = max(scored, default=(0.0, None))
+    return best[1] if best[0] >= SAME_OWNER else None
 
 
 def _cities_named(masked: str, context: re.Pattern, voc: Vocabulary) -> list[tuple[FormValue, Hit]]:
@@ -260,6 +479,9 @@ def _cities_named(masked: str, context: re.Pattern, voc: Vocabulary) -> list[tup
     for m in CITY_AFTER_PREPOSITION.finditer(masked):
         ls, le = _line_bounds(masked, m.start())
         first = m["c"].split()[0].lower()
+        following = re.match(r"[ \t]*([A-Za-z]+)", masked[m.end("c"):])
+        if following and following[1].lower() in voc.lists["non_person_words"]:
+            continue  # "at Vidyaranya Educational Society": an organisation, not a place
         if context.search(masked[ls:le]) and first not in voc.stopwords and first not in voc.honorifics:
             found.append((m["c"], Hit(m["c"], m.start("c"), m.end("c"), kind="city")))
     return found
@@ -270,6 +492,8 @@ def _applicant_fields(out: _Out, masked: str, plain: str, reads: list[Read], peo
     for p in people:
         out.add("applicants", p.row, "name", value=p.name, span=Span(start=p.start, end=p.end))
         if p.row == 0:
+            if p.main and not p.role:
+                out.add("applicants", 0, "role", value="applicant", span=Span(start=p.start, end=p.end))
             continue
         out.add("applicants", p.row, "role", value=p.role or "co_applicant", span=Span(start=p.start, end=p.end),
                 note=None if p.role else "Taken as a co-applicant because the message gives a relationship.")
@@ -280,17 +504,26 @@ def _applicant_fields(out: _Out, masked: str, plain: str, reads: list[Read], peo
         owner = owner_of(masked, pos, people)
         return owner.row if owner else 0
 
+    context = voc.pattern("property_context")
+
     def read(field: str, key: str, hits: list[Hit], wrap=lambda v: v) -> None:
         rows: dict[int, list[tuple[FormValue, Hit]]] = {}
         for h in hits:
+            ls, le = _line_bounds(masked, h.start)
+            if not named_on_line(masked, h.start, people) and context.search(masked[ls:le]):
+                continue  # a line about the property, naming no one, says nothing about a person
             rows.setdefault(row_of(h.start), []).append((wrap(h.value), h))
         for row, found in rows.items():
             out.choice("applicants", row, field, found)
 
     read("pan", "pan", _identifier_hits(masked, "pan"))
+    read("gstin", "gstin", _identifier_hits(masked, "gstin"))
+    read("udyam", "udyam", _identifier_hits(masked, "udyam"))
     read("profile", "profiles", _alias_hits(plain, voc.patterns("profiles"), "profile"))
     read("other_income", "other_income", _alias_hits(plain, voc.patterns("other_income"), "income"),
          lambda v: [v])
+    read("aadhaar_last4", "aadhaar", [Hit(m["d"], m.start("d"), m.end("d"), kind="aadhaar")
+                                      for m in AADHAAR.finditer(masked)])
     for kind, field in (("income", "monthly_income_inr"), ("obligation", "monthly_obligations_inr")):
         found = [r for r in reads if r.kind == kind and r.monthly]
         rows: dict[int, list[Read]] = {}
@@ -302,14 +535,16 @@ def _applicant_fields(out: _Out, masked: str, plain: str, reads: list[Read], peo
             else:
                 out.add("applicants", row, field, status="unclear", note="The message gives more than one amount.",
                         candidates=[LapPrefillCandidate(value=r.monthly, span=r.amount.hit.span()) for r in rs])
+    for m in NO_INSTALMENTS.finditer(masked):  # "no existing EMIs": nothing is paid each month
+        out.add("applicants", row_of(m.start()), "monthly_obligations_inr", value=0, span=Span(start=m.start(), end=m.end()))
 
 
 def propose(text: str) -> LapPrefill:
     norm = normalise(text)
-    masked = norm.masked
+    masked = _without_attachments(norm.masked)
     voc = load_vocabulary()
     out = _Out()
-    people = number_rows(find_people(masked, voc), MAX_ROWS["applicants"])
+    people = number_rows(find_people(masked, voc), _max_rows("applicants"))
     case_hits = _alias_hits(masked, voc.patterns("case_types"), "case_type")
     claimed = (_alias_hits(masked, voc.patterns("end_uses"), "end_use") + _alias_hits(masked, voc.patterns("roles"), "role")
                + _alias_hits(masked, voc.patterns("relationships"), "relationship"))
@@ -321,7 +556,7 @@ def propose(text: str) -> LapPrefill:
     out.choice("loan", 0, "end_use", [(h.value, h) for h in _alias_hits(masked, voc.patterns("end_uses"), "end_use")])
     _application_id(out, masked, voc)
     _applicant_fields(out, masked, plain, reads, people, voc)
-    _property_fields(out, masked, plain, reads, voc, occupancy)
+    _properties(out, masked, plain, reads, voc, occupancy, people)
     order = {"loan": 0, "applicants": 1, "properties": 2}
     values = sorted(out.values, key=lambda v: (order[v.section], v.row))
     return LapPrefill(text_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(), values=values,

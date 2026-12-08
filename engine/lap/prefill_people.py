@@ -28,11 +28,12 @@ class Person:
     relationship: str | None = None
     main: bool = False
     row: int = 0
-    hits: dict[str, Hit] = field(default_factory=dict)
-    """Where each value read for this person came from, by form field."""
+    mentions: list[tuple[int, int]] = field(default_factory=list)
+    """Every place the message names this person (start, end): the subject line, then the line that gives them."""
 
-    def distance(self, pos: int) -> int:
-        return 0 if self.start <= pos <= self.end else (pos - self.end if pos > self.end else self.start - pos)
+    def __post_init__(self) -> None:
+        if not self.mentions:
+            self.mentions = [(self.start, self.end)]
 
 
 def _alternatives(voc: Vocabulary) -> tuple[str, dict[str, tuple[str, str]]]:
@@ -70,9 +71,11 @@ def find_people(masked: str, voc: Vocabulary) -> list[Person]:
 
     def add(m: re.Match, tag: str | None) -> None:
         name = _clean(m["n"], voc)
-        if name is None:
-            return
+        if name is None or {w.lower().strip(".,") for w in name.split()} & set(voc.lists["non_person_words"]):
+            return  # an organisation or a place (the existing lender, an employer, a colony), not a person
         start = m.start("n") + m["n"].index(name.split()[0])
+        if _in_address(masked, start, voc):
+            return
         p = Person(name=name, start=start, end=start + len(name))
         kind, oid = meaning.get(re.sub(r"\s+", " ", tag or "").lower(), (None, None))
         if kind == "roles":
@@ -100,6 +103,19 @@ def find_people(masked: str, voc: Vocabulary) -> list[Person]:
     return _merge(found)
 
 
+ADDRESS_NUMBER = re.compile(r"\b(?:flat|shop|plot|office|unit|house|h|door|survey|road|gala|block)[ \t]*\.?[ \t]*(?:no\b\.?|number|#)",
+                            re.I)
+
+
+def _in_address(masked: str, pos: int, voc: Vocabulary) -> bool:
+    """A name on a property line ("Property: ...") or after an address number ("Plot No. 14, Road No. 6, Sri Ramana
+    Colony") is part of an address, never a person; the owners of the property are read apart (prefill.py)."""
+    ls, _ = _line_bounds(masked, pos)
+    before = masked[ls:pos]
+    labels = "|".join(re.escape(w).replace(r"\ ", r"[ \t]+") for w in voc.lists["property_labels"])
+    return bool(re.match(rf"[ \t]*(?i:{labels})[ \t]*[:\-–=]", before) or ADDRESS_NUMBER.search(before))
+
+
 def _merge(found: list[Person]) -> list[Person]:
     """One person per name: what is known of them from every mention is kept, the first mention places them."""
     people: list[Person] = []
@@ -109,6 +125,7 @@ def _merge(found: list[Person]) -> list[Person]:
         if same is None:
             people.append(p)
             continue
+        same.mentions.extend(p.mentions)
         same.role = same.role or p.role
         same.relationship = same.relationship or p.relationship
         same.main = same.main or p.main
@@ -144,20 +161,32 @@ def _sentence_bounds(masked: str, pos: int, ls: int, le: int) -> tuple[int, int]
     return start, end
 
 
+def _mentions(people: list[Person]) -> list[tuple[int, int, Person]]:
+    return [(a, b, p) for p in people for a, b in p.mentions]
+
+
+def named_on_line(masked: str, pos: int, people: list[Person]) -> bool:
+    """Whether the line at `pos` names a person."""
+    ls, le = _line_bounds(masked, pos)
+    return any(ls <= a < le for a, _, _ in _mentions(people))
+
+
 def owner_of(masked: str, pos: int, people: list[Person]) -> Person | None:
     """The person a value at `pos` belongs to: in its sentence, the person last named before it, else the
     nearest named after it; then the same on its line ("Mr Rohan Mehta, salaried, monthly salary 2.5 lakh.
     Wife Priya Mehta as co-applicant." gives the salary to Rohan Mehta, though Priya Mehta is named nearer);
-    failing that the only person named; failing that the main applicant, when there is one."""
+    failing that the only person named; failing that the main applicant, when there is one. A person named
+    in more than one place (the subject line, then the line that gives them) counts at each."""
     ls, le = _line_bounds(masked, pos)
     ss, se = _sentence_bounds(masked, pos, ls, le)
+    mentions = _mentions(people)
     for lo, hi in ((ss, se), (ls, le)):
-        scope = [p for p in people if lo <= p.start < hi]
-        before = [p for p in scope if p.start <= pos]
+        scope = [(a, b, p) for a, b, p in mentions if lo <= a < hi]
+        before = [m for m in scope if m[0] <= pos]
         if before:
-            return max(before, key=lambda p: p.start)
+            return max(before, key=lambda m: m[0])[2]
         if scope:
-            return min(scope, key=lambda p: (p.distance(pos), p.start))
+            return min(scope, key=lambda m: (0 if m[0] <= pos <= m[1] else min(abs(pos - m[1]), abs(m[0] - pos)), m[0]))[2]
     if len(people) == 1:
         return people[0]
     return next((p for p in people if p.row == 0), None)

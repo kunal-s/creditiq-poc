@@ -238,7 +238,6 @@ lap:
   pending_document_types:
     - {id: lap_application_form, name: Loan application form}
     - {id: individual_pan, name: PAN card}
-    - {id: aadhaar_masked, name: Aadhaar (masked)}
     - {id: passport, name: Passport}
     - {id: voter_id, name: Voter ID card}
     - {id: driving_licence, name: Driving licence}
@@ -249,17 +248,11 @@ lap:
     - {id: udyam_certificate, name: Udyam registration certificate}
     - {id: shop_establishment, name: Shop and Establishment certificate}
     - {id: provisional_financials, name: Provisional financial statements}
-    - {id: land_record, name: Land record}
     - {id: commission_statement, name: Commission statement}
     - {id: loan_account_statement, name: Loan account statement}
-    - {id: foreclosure_letter, name: Foreclosure letter}
-    - {id: lender_document_list, name: List of documents held by the lender}
     - {id: sale_deed, name: Sale or conveyance deed}
     - {id: title_chain_document, name: Previous title document}
-    - {id: property_tax_receipt, name: Property tax receipt}
     - {id: occupancy_certificate, name: Occupancy or completion certificate}
-    - {id: approved_plan, name: Approved building plan}
-    - {id: society_noc, name: Society NOC and share certificate}
     - {id: co_applicant_joining_form, name: Co-applicant joining form}
 
   items:
@@ -318,20 +311,6 @@ lap:
       why: The instalments still to be paid on the loan to be taken over.
       basis: RBL credit policy, balance transfer.
       request: Repayment schedule of the loan to be transferred
-      source: provisional
-
-    - id: lap_bt_foreclosure_letter
-      name: Foreclosure letter
-      section: "Balance transfer"
-      scope: case
-      applies_to: {case_types: [balance_transfer, bt_top_up]}
-      stage: pre_disbursal
-      satisfied_by: [foreclosure_letter, loan_closure]
-      blocking: false
-      weight: 2
-      why: The amount that closes the loan taken over, which the disbursement pays.
-      basis: RBL credit policy, balance transfer.
-      request: Foreclosure letter from the existing lender, stating the amount payable to close the loan
       source: provisional
 
     - id: lap_bt_document_list
@@ -776,6 +755,58 @@ lap:
       why: Evidence that the property is assessed and its taxes are paid.
       basis: RBL credit policy, property documents.
       request: Latest property tax receipt of {property}
+      source: provisional
+
+    - id: lap_valuation_report
+      name: Technical valuation report
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [valuation_report]
+      blocking: false
+      weight: 3
+      why: The property's market and distress value, its areas, age and residual life, on which the loan to value rests.
+      basis: RBL credit policy, valuation.
+      request: Technical valuation report of {property} from an empanelled valuer
+      source: provisional
+
+    - id: lap_title_search_report
+      name: Title search report
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [title_search_report]
+      blocking: false
+      weight: 2
+      why: The advocate's opinion on the title to the property offered as security.
+      basis: RBL credit policy, title and security.
+      request: Title search report of {property} from an empanelled advocate
+      source: provisional
+
+    - id: lap_encumbrance_certificate
+      name: Encumbrance certificate
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [encumbrance_certificate]
+      blocking: false
+      weight: 2
+      why: The transactions and charges registered against the property in the period searched.
+      basis: RBL credit policy, title and security.
+      request: Encumbrance certificate of {property} for the period required
+      source: provisional
+
+    - id: lap_cersai_search
+      name: CERSAI search report
+      section: Property
+      scope: property
+      stage: pre_sanction
+      satisfied_by: [cersai_search_report]
+      blocking: false
+      weight: 1
+      why: Shows any security interest already registered against the property or the borrower.
+      basis: RBL credit policy, title and security.
+      request: CERSAI search report for {property}
       source: provisional
 
     - id: lap_occupancy_certificate

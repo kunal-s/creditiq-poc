@@ -35,13 +35,18 @@ const neededPaths = (page: Page) =>
 const lastBody = (api: MockApi) =>
   api.called("POST", "/api/lap/cases").slice(-1)[0]!.body as LapCaseCreate;
 
-/** The five values a case cannot be created without, and one file. */
+/** The values a case cannot be created without (config/lap_intake.yaml `required`), and one file. */
 async function fillMinimum(page: Page) {
   await select(loan(page), "case_type").selectOption("fresh");
   await input(loan(page), "loan_amount_inr").fill("7500000");
+  await input(loan(page), "tenor_months").fill("180");
+  await select(loan(page), "end_use").selectOption("business_expansion");
   await input(applicant(page, 1), "name").fill("Anaya Vartak");
   await select(applicant(page, 1), "profile").selectOption("salaried");
+  await applicant(page, 1).getByTestId("field-form60").locator("input").check();
   await input(property(page, 1), "city").fill("Pune");
+  await select(property(page, 1), "property_type").selectOption("residential_flat");
+  await property(page, 1).getByTestId("owner-a1").click();
   await page.getByTestId("upload-input").setInputFiles(FILE);
 }
 
@@ -93,7 +98,7 @@ test("TC-L01: New appraisal opens on business banking with the product switch; L
   await expect(page.getByTestId("product-switch")).toHaveCount(0);
 });
 
-test("TC-L03: the five required values and one file are enough, and each of them is needed", async ({
+test("TC-L03: the required values and one file are enough, and each of them is needed", async ({
   page,
 }) => {
   const api = await openLap(page);
@@ -102,15 +107,19 @@ test("TC-L03: the five required values and one file are enough, and each of them
   expect(await neededPaths(page)).toEqual([
     "loan.case_type",
     "loan.loan_amount_inr",
+    "loan.tenor_months",
+    "loan.end_use",
     "applicants[0].name",
     "applicants[0].profile",
+    "applicants[0].pan_or_form60",
+    "properties[0].property_type",
+    "properties[0].owners",
     "properties[0].city_or_pin",
     "files",
   ]);
-  await expect(page.getByTestId("needed-item").nth(2)).toHaveText(
-    "Applicant 1 · Main applicant: Name",
-  );
-  await expect(page.getByTestId("needed-item").nth(4)).toHaveText("Property 1: City or PIN code");
+  const needed = (path: string) => page.locator(`[data-testid="needed-item"][data-path="${path}"]`);
+  await expect(needed("applicants[0].name")).toHaveText("Applicant 1 · Main applicant: Name");
+  await expect(needed("properties[0].city_or_pin")).toHaveText("Property 1: City or PIN code");
 
   await fillMinimum(page);
   await expect(page.getByTestId("still-needed")).toHaveCount(0);
@@ -134,6 +143,16 @@ test("TC-L03: the five required values and one file are enough, and each of them
       () => input(loan(page), "loan_amount_inr").fill("7500000"),
     ],
     [
+      "loan.tenor_months",
+      () => input(loan(page), "tenor_months").fill(""),
+      () => input(loan(page), "tenor_months").fill("180"),
+    ],
+    [
+      "loan.end_use",
+      () => select(loan(page), "end_use").selectOption(""),
+      () => select(loan(page), "end_use").selectOption("business_expansion"),
+    ],
+    [
       "applicants[0].name",
       () => input(applicant(page, 1), "name").fill(""),
       () => input(applicant(page, 1), "name").fill("Anaya Vartak"),
@@ -142,6 +161,22 @@ test("TC-L03: the five required values and one file are enough, and each of them
       "applicants[0].profile",
       () => select(applicant(page, 1), "profile").selectOption(""),
       () => select(applicant(page, 1), "profile").selectOption("salaried"),
+    ],
+    [
+      // A PAN or Form 60: either one is enough.
+      "applicants[0].pan_or_form60",
+      () => applicant(page, 1).getByTestId("field-form60").locator("input").uncheck(),
+      () => input(applicant(page, 1), "pan").fill("ABCPV1234K"),
+    ],
+    [
+      "properties[0].property_type",
+      () => select(property(page, 1), "property_type").selectOption(""),
+      () => select(property(page, 1), "property_type").selectOption("residential_flat"),
+    ],
+    [
+      "properties[0].owners",
+      () => property(page, 1).getByTestId("owner-a1").click(),
+      () => property(page, 1).getByTestId("owner-a1").click(),
     ],
     [
       "properties[0].city_or_pin",
@@ -227,6 +262,8 @@ test("TC-L04: fields appear for their case type and profile, and hidden values a
   expect(body.loan).toEqual({
     case_type: "fresh",
     loan_amount_inr: 7_500_000,
+    tenor_months: 180,
+    end_use: "business_expansion",
     branch: "mumbai_hub",
   });
   expect(body.applicants).toEqual([
@@ -236,11 +273,14 @@ test("TC-L04: fields appear for their case type and profile, and hidden values a
         name: "Anaya Vartak",
         role: "applicant",
         profile: "salaried",
+        form60: true,
         other_income: ["rental"],
       },
     },
   ]);
-  expect(body.properties).toEqual([{ key: "p1", values: { city: "Pune" } }]);
+  expect(body.properties).toEqual([
+    { key: "p1", values: { city: "Pune", property_type: "residential_flat", owners: ["a1"] } },
+  ]);
   expect(body.duplicate_override_reason).toBeUndefined();
 });
 
@@ -290,16 +330,23 @@ test("TC-L06: co-applicants and guarantors are added and removed; the main appli
     "Guarantor",
     "Property owner only",
   ]);
-  expect(await neededPaths(page)).toEqual(["applicants[1].name", "applicants[1].role"]);
+  expect(await neededPaths(page)).toEqual([
+    "applicants[1].name",
+    "applicants[1].role",
+    "applicants[1].pan_or_form60",
+  ]);
   await select(second, "role").selectOption("co_applicant");
   await expect(second.getByTestId("row-title")).toHaveText("Co-applicant 2");
   await input(second, "name").fill("Rohan Vartak");
-  // The profile is needed of the main applicant only.
+  // The profile is needed of the main applicant only; a PAN or Form 60 of every applicant.
+  expect(await neededPaths(page)).toEqual(["applicants[1].pan_or_form60"]);
+  await input(second, "pan").fill("ABCPV1234K");
   await expect(page.getByTestId("still-needed")).toHaveCount(0);
 
   await page.getByTestId("add-applicants").click();
   await select(applicant(page, 3), "role").selectOption("guarantor");
   await input(applicant(page, 3), "name").fill("Kavya Desai");
+  await applicant(page, 3).getByTestId("field-form60").locator("input").check();
   await expect(applicant(page, 3).getByTestId("row-title")).toHaveText("Guarantor 3");
 
   // Remove the co-applicant: the guarantor moves up and the main applicant stays.
@@ -334,20 +381,27 @@ test("TC-L07: a second property; owners are chosen from the applicants and follo
   await page.getByTestId("add-applicants").click();
   await select(applicant(page, 2), "role").selectOption("co_applicant");
   await input(applicant(page, 2), "name").fill("Rohan Vartak");
+  await input(applicant(page, 2), "pan").fill("ABCPV1234K");
   await page.getByTestId("add-applicants").click();
   await select(applicant(page, 3), "role").selectOption("owner_only");
+  await applicant(page, 3).getByTestId("field-form60").locator("input").check();
 
   await page.getByTestId("add-properties").click();
   await expect(property(page, 2).getByTestId("row-title")).toHaveText("Property 2");
-  // The second property needs neither city nor PIN.
-  expect(await neededPaths(page)).toEqual(["applicants[2].name"]);
+  // The second property needs a type, an owner and a city or PIN, as the first does.
+  expect(await neededPaths(page)).toEqual([
+    "applicants[2].name",
+    "properties[1].property_type",
+    "properties[1].owners",
+    "properties[1].city_or_pin",
+  ]);
   const owners = property(page, 2).getByTestId("field-owners").getByRole("button");
   // Each applicant by name, or by place until named.
   await expect(owners).toHaveText(["Anaya Vartak", "Rohan Vartak", "Applicant 3"]);
   await input(applicant(page, 3), "name").fill("Kavya Desai");
   await expect(owners).toHaveText(["Anaya Vartak", "Rohan Vartak", "Kavya Desai"]);
 
-  await property(page, 1).getByTestId("owner-a1").click();
+  // Anaya owns the first property already (from the minimum); Rohan joins her.
   await property(page, 1).getByTestId("owner-a2").click();
   await property(page, 2).getByTestId("owner-a2").click();
   await property(page, 2).getByTestId("owner-a3").click();
@@ -372,7 +426,10 @@ test("TC-L07: a second property; owners are chosen from the applicants and follo
   await page.getByTestId("create-lap").click();
   await expect(page).toHaveURL(/\/appraisals\/LAP-2026-000001$/);
   expect(lastBody(api).properties).toEqual([
-    { key: "p1", values: { city: "Pune", owners: ["a1"] } },
+    {
+      key: "p1",
+      values: { city: "Pune", property_type: "residential_flat", owners: ["a1"] },
+    },
     {
       key: "p2",
       values: {
@@ -391,6 +448,8 @@ test("TC-L08: a PAN is typed in capitals and checked; an Aadhaar number keeps it
   const api = await openLap(page);
   await fillMinimum(page);
   const main = applicant(page, 1);
+  // The minimum used Form 60; a PAN is typed here instead.
+  await main.getByTestId("field-form60").locator("input").uncheck();
   const pan = input(main, "pan");
   const panNote = main.getByTestId("field-pan").getByTestId("field-note");
   await expect(panNote).toHaveText("Five letters, four digits, one letter: ABCDE1234F");
@@ -439,6 +498,7 @@ test("TC-L09: an applicant already on another appraisal is a duplicate; creating
 }) => {
   const api = await openLap(page);
   await fillMinimum(page);
+  await applicant(page, 1).getByTestId("field-form60").locator("input").uncheck();
   await input(applicant(page, 1), "pan").fill("AAACK1234K");
   await page.getByTestId("create-lap").click();
 
@@ -508,6 +568,8 @@ test("the happy path: the case is created, its files uploaded and its page opene
   await select(applicant(page, 2), "role").selectOption("co_applicant");
   await input(applicant(page, 2), "name").fill("Rohan Vartak");
   await select(applicant(page, 2), "relationship").selectOption("spouse");
+  await applicant(page, 2).getByTestId("field-form60").locator("input").check();
+  await select(property(page, 1), "property_type").selectOption("residential_flat");
   await input(property(page, 1), "city").fill("Pune");
   await input(property(page, 1), "pin").fill("411001");
   await property(page, 1).getByTestId("owner-a1").click();
@@ -533,7 +595,12 @@ test("the happy path: the case is created, its files uploaded and its page opene
   });
   expect(body.applicants[1]).toEqual({
     key: "a2",
-    values: { name: "Rohan Vartak", role: "co_applicant", relationship: "spouse" },
+    values: {
+      name: "Rohan Vartak",
+      role: "co_applicant",
+      relationship: "spouse",
+      form60: true,
+    },
   });
   expect(api.lapCases.get("LAP-2026-000001")?.applicants.map((a) => a.name)).toEqual([
     "Anaya Vartak",

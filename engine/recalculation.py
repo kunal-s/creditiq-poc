@@ -23,6 +23,7 @@ from .configstore import reader
 from .contracts import Recalculation, RecalculationChange, RecalculationTrigger
 from .db import log_decision
 from .figure_edits import shown
+from .lap import PRODUCT as LAP
 from .pipeline import effective_types
 from .util import dumps, now_iso
 
@@ -55,15 +56,17 @@ def snapshot(conn: sqlite3.Connection, root: Path, case_id: str) -> Snapshot | N
     if case is None:
         return None
     try:
-        inputs = policy.gather(conn, root, case)
+        # A loan against property case is judged by its own norms (engine/lap/norms.py), each naming its inputs;
+        # business banking's financial figures are not worked for it, so none is recorded as changed.
+        inputs = None if case.product == LAP else policy.gather(conn, root, case)
         assessment = policy.assess(conn, root, case)
         readiness, _ = completeness.evaluate(conn, root, case)
         authority = approval.required(conn, root, case)
     except reader.NoPublishedConfig:
         return None
-    snap = Snapshot(period=inputs.period, readiness=readiness.score_pct,
+    snap = Snapshot(period=inputs.period if inputs else None, readiness=readiness.score_pct,
                     authority=authority.required.label if authority.required else None)
-    for name in policy.FINANCIAL_INPUTS:
+    for name in policy.FINANCIAL_INPUTS if inputs else ():
         v = inputs.values.get(name)
         if v is not None and v.value is not None:
             snap.figures[name] = (policy.INPUT_LABELS.get(name, name), float(v.value))

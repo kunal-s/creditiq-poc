@@ -1734,6 +1734,48 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/lap/cases/{case_id}/income": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Lap Income Assessment
+     * @description L-20: each applicant's income under every program their documents support, with its working, the program
+     *     applied (chosen, or proposed until someone chooses), the other income and the combined eligible income.
+     */
+    get: operations["lap_income_assessment_api_lap_cases__case_id__income_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/income/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Choose Lap Income
+     * @description L-20.4, L-20.1a: apply a program to an applicant (or set their income aside), or include or leave out one
+     *     of their other-income lines, with a reason kept in the decision log.
+     */
+    put: operations["choose_lap_income_api_lap_cases__case_id__income__key__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/lap/cases/{case_id}/indicative-eligibility": {
     parameters: {
       query?: never;
@@ -1788,6 +1830,89 @@ export interface paths {
      * @description L-04: change a property's values and its owners, with a reason.
      */
     put: operations["change_lap_property_api_lap_cases__case_id__properties__key__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/verifications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Lap Verification List
+     * @description L-15: the case's legal and technical verifications of each property and its RCU, proposed from
+     *     config/lap_verifications.yaml as the case now stands, each with where it stands.
+     */
+    get: operations["lap_verification_list_api_lap_cases__case_id__verifications_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/verifications/{task_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Change Lap Verification
+     * @description L-15.3, L-15.4: change a verification (its status, vendor, dates, outcome, remarks or linked
+     *     document), with a reason kept in the decision log. Only the fields sent change.
+     */
+    patch: operations["change_lap_verification_api_lap_cases__case_id__verifications__task_id__patch"];
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/verifications/{task_id}/pack": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Lap Verification Pack
+     * @description L-15.3: what goes to the agency for one verification: the loan and the property or applicant, the contacts
+     *     masked, and the documents with why each was chosen. Nothing is sent.
+     */
+    get: operations["lap_verification_pack_api_lap_cases__case_id__verifications__task_id__pack_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/lap/cases/{case_id}/verifications/{task_id}/pack.pdf": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Lap Verification Pack Pdf
+     * @description The same pack as a PDF.
+     */
+    get: operations["lap_verification_pack_pdf_api_lap_cases__case_id__verifications__task_id__pack_pdf_get"];
+    put?: never;
     post?: never;
     delete?: never;
     options?: never;
@@ -2134,6 +2259,40 @@ export interface components {
       status: "active" | "provisional";
       /** Up To Inr */
       up_to_inr?: number | null;
+    };
+    /** ApplicantIncome */
+    ApplicantIncome: {
+      /** Applied */
+      applied?: string | null;
+      choice?: components["schemas"]["IncomeChoiceRecord"] | null;
+      /** Chosen */
+      chosen: boolean;
+      /** Instalment Capacity */
+      instalment_capacity?: number | null;
+      /** Key */
+      key: string;
+      /** Missing */
+      missing: string[];
+      /** Monthly */
+      monthly?: number | null;
+      /** Monthly Text */
+      monthly_text?: string | null;
+      /** Name */
+      name: string;
+      /** Notes */
+      notes: string[];
+      /** Other Income */
+      other_income: components["schemas"]["OtherIncomeLine"][];
+      /** Profile */
+      profile?: string | null;
+      /** Profile Label */
+      profile_label?: string | null;
+      /** Programs */
+      programs: components["schemas"]["IncomeProgram"][];
+      /** Proposed */
+      proposed?: string | null;
+      /** Role Label */
+      role_label: string;
     };
     /**
      * ApprovalMatrixSection
@@ -3836,6 +3995,8 @@ export interface components {
     DeviationRule: {
       /** At Least */
       at_least?: string | null;
+      /** Case Product */
+      case_product?: string | null;
       /** Category */
       category: string;
       /**
@@ -4711,6 +4872,106 @@ export interface components {
       legal_name?: components["schemas"]["FactValue"][];
     };
     /**
+     * IncomeChoiceRecord
+     * @description A person's choice as the decision log keeps it.
+     */
+    IncomeChoiceRecord: {
+      /** At */
+      at: string;
+      /** By */
+      by: string;
+      /** Choice */
+      choice: string;
+      /** Reason */
+      reason: string;
+    };
+    /**
+     * IncomeFactor
+     * @description A configured factor of a working, with its configuration key and value (L-20.2).
+     */
+    IncomeFactor: {
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+      /** Provisional */
+      provisional: boolean;
+      /** Text */
+      text: string;
+      /** Value */
+      value: number;
+    };
+    /**
+     * IncomeFigure
+     * @description One input figure of a working, with the document and page it was read from (L-20.2).
+     */
+    IncomeFigure: {
+      /** Awaiting Review */
+      awaiting_review: boolean;
+      /** Document */
+      document?: string | null;
+      /** Evidence */
+      evidence: components["schemas"]["Evidence"][];
+      /** Label */
+      label: string;
+      /** Relies On Manual */
+      relies_on_manual: boolean;
+      /** Text */
+      text: string;
+      /** Value */
+      value?: number | null;
+    };
+    /**
+     * IncomeProgram
+     * @description One program (or other-income line) worked out for one applicant.
+     */
+    IncomeProgram: {
+      /** Awaiting */
+      awaiting: string[];
+      /** Factors */
+      factors: components["schemas"]["IncomeFactor"][];
+      /** Figures */
+      figures: components["schemas"]["IncomeFigure"][];
+      /** Formula */
+      formula: string;
+      /** Id */
+      id: string;
+      /** Label */
+      label: string;
+      /**
+       * Measure
+       * @enum {string}
+       */
+      measure: "income" | "instalment_capacity";
+      /** Missing */
+      missing: string[];
+      /** Monthly */
+      monthly?: number | null;
+      /** Monthly Text */
+      monthly_text?: string | null;
+      /** Notes */
+      notes: string[];
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "computed" | "incomplete";
+      /** Steps */
+      steps: components["schemas"]["IncomeStep"][];
+    };
+    /**
+     * IncomeStep
+     * @description One line of the arithmetic, in the order it is done.
+     */
+    IncomeStep: {
+      /** Label */
+      label: string;
+      /** Text */
+      text: string;
+      /** Value */
+      value: number;
+    };
+    /**
      * IncorporationFact
      * @description The company's incorporation as the certificate of incorporation records it.
      */
@@ -5315,6 +5576,13 @@ export interface components {
       /** Stages */
       stages: components["schemas"]["LapStage"][];
     };
+    /** LapDeviationCategory */
+    LapDeviationCategory: {
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+    };
     /**
      * LapDocumentType
      * @description A document type the loan against property checklist names that is not published yet.
@@ -5406,6 +5674,11 @@ export interface components {
       show_when?: {
         [key: string]: (string | boolean)[];
       };
+      /**
+       * Zero Allowed
+       * @default false
+       */
+      zero_allowed: boolean;
     };
     /** LapForm */
     LapForm: {
@@ -5417,6 +5690,48 @@ export interface components {
       };
       /** Sections */
       sections: components["schemas"]["LapSection"][];
+    };
+    /** LapIncomeAssessment */
+    LapIncomeAssessment: {
+      /** Applicants */
+      applicants: components["schemas"]["ApplicantIncome"][];
+      /** Awaiting */
+      awaiting: string[];
+      /** Case Id */
+      case_id: string;
+      /** Combined Monthly */
+      combined_monthly?: number | null;
+      /** Combined Text */
+      combined_text?: string | null;
+      /** Config Version */
+      config_version: string;
+      /** Instalment Capacity */
+      instalment_capacity?: number | null;
+      /** Instalment Capacity Text */
+      instalment_capacity_text?: string | null;
+      /** Missing */
+      missing: string[];
+      /** Not Counted */
+      not_counted: components["schemas"]["NotCounted"][];
+      /** Provisional */
+      provisional: boolean;
+    };
+    /**
+     * LapIncomeChoice
+     * @description The analyst's choice for one applicant (L-20.4, L-20.1a), with the reason kept in the decision log.
+     */
+    LapIncomeChoice: {
+      /** Included */
+      included?: boolean | null;
+      /** Program */
+      program: string;
+      /** Reason */
+      reason: string;
+      /**
+       * Target
+       * @enum {string}
+       */
+      target: "program" | "other_income";
     };
     /**
      * LapItemDef
@@ -5459,6 +5774,29 @@ export interface components {
       why: string;
     };
     /**
+     * LapList
+     * @description A list the bank supplies. `values: null` is a list not supplied.
+     */
+    LapList: {
+      /** Label */
+      label: string;
+      /** Note */
+      note?: string | null;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source:
+        "published_policy" | "regulatory" | "industry_standard" | "provisional" | "rbl_supplied";
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "active" | "provisional";
+      /** Values */
+      values?: string[] | null;
+    };
+    /**
      * LapLoanChange
      * @description The loan's values as they are to be, the case type among them: every value (one left out is cleared).
      */
@@ -5470,12 +5808,139 @@ export interface components {
       /** Reason */
       reason: string;
     };
+    /** LapNorm */
+    LapNorm: {
+      /** Case Types */
+      case_types?: string[] | null;
+      /** Category */
+      category: string;
+      /**
+       * Family
+       * @enum {string}
+       */
+      family: "eligibility" | "applicant" | "bureau" | "property" | "legal" | "documentation";
+      /** Id */
+      id: string;
+      /** Label */
+      label: string;
+      /** Note */
+      note?: string | null;
+      /**
+       * Pd Gap
+       * @default ask
+       * @enum {string}
+       */
+      pd_gap: "ask" | "skip";
+      /** Pd Gap Question */
+      pd_gap_question?: string | null;
+      /** Pd Question */
+      pd_question?: string | null;
+      /** Profiles */
+      profiles?: string[] | null;
+      /** Roles */
+      roles?: string[] | null;
+      /**
+       * Scope
+       * @default case
+       * @enum {string}
+       */
+      scope: "case" | "applicant" | "property";
+      /**
+       * Source
+       * @enum {string}
+       */
+      source:
+        "published_policy" | "regulatory" | "industry_standard" | "provisional" | "rbl_supplied";
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "active" | "provisional";
+      /** Tests */
+      tests: components["schemas"]["LapTest"][];
+    };
+    /**
+     * LapNormsConfig
+     * @description `policy.lap`: the loan against property norms.
+     */
+    LapNormsConfig: {
+      /** Bureau */
+      bureau?: {
+        [key: string]: string[];
+      };
+      /** Deviation Categories */
+      deviation_categories: components["schemas"]["LapDeviationCategory"][];
+      /** Families */
+      families: ("eligibility" | "applicant" | "bureau" | "property" | "legal" | "documentation")[];
+      /** Income */
+      income?: {
+        [key: string]: string[];
+      };
+      /** Lists */
+      lists: {
+        [key: string]: components["schemas"]["LapList"];
+      };
+      /** Norms */
+      norms: components["schemas"]["LapNorm"][];
+      /** Pd Questions */
+      pd_questions?: {
+        [key: string]: string;
+      };
+      /** Vintage Sources */
+      vintage_sources?: {
+        [key: string]: string[];
+      };
+    };
     /** LapOption */
     LapOption: {
       /** Id */
       id: string;
       /** Label */
       label: string;
+    };
+    /**
+     * LapOutcomeEvidence
+     * @description What the outcome was read from.
+     */
+    LapOutcomeEvidence: {
+      /**
+       * Awaiting Review
+       * @default false
+       */
+      awaiting_review: boolean;
+      /** Document Id */
+      document_id: string;
+      /** Field */
+      field: string;
+      /** Label */
+      label: string;
+      /** Page */
+      page?: number | null;
+      /** Value */
+      value: string;
+    };
+    /** LapPackDocument */
+    LapPackDocument: {
+      /** File Name */
+      file_name: string;
+      /** Page From */
+      page_from: number;
+      /** Page To */
+      page_to: number;
+      /**
+       * Reasons
+       * @default []
+       */
+      reasons: string[];
+      /** Types */
+      types: string[];
+    };
+    /** LapPackFact */
+    LapPackFact: {
+      /** Label */
+      label: string;
+      /** Value */
+      value: string;
     };
     /**
      * LapPendingType
@@ -5560,12 +6025,127 @@ export interface components {
       value?: string | number | boolean | string[] | null;
     };
     /**
+     * LapRcuPack
+     * @description The documents risk containment is asked to look at (L-15.2).
+     */
+    LapRcuPack: {
+      /** Frozen At */
+      frozen_at?: string | null;
+      /** Picks */
+      picks: components["schemas"]["LapRcuPick"][];
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "provisional" | "confirmed";
+    };
+    /** LapRcuPick */
+    LapRcuPick: {
+      /**
+       * Added Since Initiation
+       * @default false
+       */
+      added_since_initiation: boolean;
+      /** Document Id */
+      document_id: string;
+      /** File Name */
+      file_name: string;
+      /** Page From */
+      page_from: number;
+      /** Page To */
+      page_to: number;
+      /** Reasons */
+      reasons: components["schemas"]["LapRcuReason"][];
+      /** Types */
+      types: string[];
+    };
+    /** LapRcuReason */
+    LapRcuReason: {
+      /** Code */
+      code: string;
+      /** Detail */
+      detail?: string | null;
+      /** Label */
+      label: string;
+    };
+    /**
      * LapRemoval
      * @description Taking a co-applicant or guarantor off the case.
      */
     LapRemoval: {
       /** Reason */
       reason: string;
+    };
+    /**
+     * LapReportDocument
+     * @description A report of the case with the values the configuration shows of it.
+     */
+    LapReportDocument: {
+      /** Document Id */
+      document_id: string;
+      /** Label */
+      label?: string | null;
+      /** Tables */
+      tables: components["schemas"]["LapReportTable"][];
+      /** Type */
+      type: string;
+      /** Values */
+      values: components["schemas"]["LapReportValue"][];
+    };
+    /** LapReportTable */
+    LapReportTable: {
+      /**
+       * Awaiting Review
+       * @default false
+       */
+      awaiting_review: boolean;
+      /** Column Ids */
+      column_ids: string[];
+      /** Columns */
+      columns: string[];
+      /** Document Id */
+      document_id: string;
+      /** Label */
+      label: string;
+      /** Pages */
+      pages: (number | null)[];
+      /** Rows */
+      rows: (string | number | null)[][];
+      /** Table */
+      table: string;
+    };
+    /**
+     * LapReportValue
+     * @description One field of a report as read: its value, where on the report it came from, and whether a person has
+     *     still to confirm it.
+     */
+    LapReportValue: {
+      /**
+       * Awaiting Review
+       * @default false
+       */
+      awaiting_review: boolean;
+      /**
+       * Corrected
+       * @default false
+       */
+      corrected: boolean;
+      /** Document Id */
+      document_id: string;
+      /** Field */
+      field: string;
+      /**
+       * Format
+       * @default text
+       * @enum {string}
+       */
+      format: "text" | "inr" | "number";
+      /** Label */
+      label: string;
+      /** Page */
+      page?: number | null;
+      /** Value */
+      value?: string | number | null;
     };
     /** LapRow */
     LapRow: {
@@ -5599,6 +6179,12 @@ export interface components {
       repeating: boolean;
       /** Required Any */
       required_any?: string[];
+      /**
+       * Required Any Rows
+       * @default first
+       * @enum {string}
+       */
+      required_any_rows: "all" | "first";
     };
     /**
      * LapStage
@@ -5609,6 +6195,209 @@ export interface components {
       id: string;
       /** Label */
       label: string;
+    };
+    /**
+     * LapTest
+     * @description One comparison of an input: a number against a threshold (min, max or a range), or a value against a list.
+     */
+    LapTest: {
+      /** By Profile */
+      by_profile?: {
+        [key: string]: number;
+      } | null;
+      /** From List */
+      from_list?: string | null;
+      /** Input */
+      input: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "min" | "max" | "range" | "in" | "not_in";
+      /** Label */
+      label?: string | null;
+      /** Threshold */
+      threshold?: number | null;
+      /** Threshold From */
+      threshold_from?: string | null;
+      /** Threshold Max */
+      threshold_max?: number | null;
+      /** Unit */
+      unit?: ("x" | "%" | "days" | "years" | "inr" | "count" | "score") | null;
+      /** Values */
+      values?: string[] | null;
+    };
+    /**
+     * LapVerificationChange
+     * @description A change to a verification task: only the fields sent change (null clears one), with the reason,
+     *     which is kept with the change in the decision log.
+     */
+    LapVerificationChange: {
+      /** Date Initiated */
+      date_initiated?: string | null;
+      /** Date Report Received */
+      date_report_received?: string | null;
+      /** Document Id */
+      document_id?: string | null;
+      /** Outcome */
+      outcome?: string | null;
+      /** Reason */
+      reason: string;
+      /** Remarks */
+      remarks?: string | null;
+      /** Status */
+      status?: string | null;
+      /** Vendor */
+      vendor?: string | null;
+    };
+    /**
+     * LapVerificationDocument
+     * @description A document on the case a task's report can be linked to.
+     */
+    LapVerificationDocument: {
+      /** File Name */
+      file_name: string;
+      /** Id */
+      id: string;
+      /** Page From */
+      page_from: number;
+      /** Page To */
+      page_to: number;
+      /** Types */
+      types: string[];
+    };
+    /** LapVerificationKind */
+    LapVerificationKind: {
+      /** Id */
+      id: string;
+      /** Label */
+      label: string;
+      /** Outcomes */
+      outcomes?: string[];
+      /**
+       * Scope
+       * @enum {string}
+       */
+      scope: "property" | "case" | "applicant";
+      /** Slot Label */
+      slot_label?: string | null;
+    };
+    /** LapVerificationLabel */
+    LapVerificationLabel: {
+      /** Id */
+      id: string;
+      /** Label */
+      label: string;
+    };
+    /** LapVerificationPack */
+    LapVerificationPack: {
+      /** Case Id */
+      case_id: string;
+      /** Contacts */
+      contacts: components["schemas"]["LapPackFact"][];
+      /** Documents */
+      documents: components["schemas"]["LapPackDocument"][];
+      /** Facts */
+      facts: components["schemas"]["LapPackFact"][];
+      /** Kind */
+      kind: string;
+      /** Kind Label */
+      kind_label: string;
+      /**
+       * Provisional
+       * @default false
+       */
+      provisional: boolean;
+      /** Scope Label */
+      scope_label?: string | null;
+      /** Task Id */
+      task_id: string;
+    };
+    /**
+     * LapVerificationReport
+     * @description What a task's linked report says (L-15.5), and the documents shown beside it.
+     */
+    LapVerificationReport: {
+      primary: components["schemas"]["LapReportDocument"];
+      /** Related */
+      related?: components["schemas"]["LapReportDocument"][];
+      /** Related Missing */
+      related_missing?: string[];
+    };
+    /** LapVerificationTask */
+    LapVerificationTask: {
+      /** Changed At */
+      changed_at?: string | null;
+      /** Changed By */
+      changed_by?: string | null;
+      /** Changed By Name */
+      changed_by_name?: string | null;
+      /** Date Initiated */
+      date_initiated?: string | null;
+      /** Date Report Received */
+      date_report_received?: string | null;
+      /** Document Id */
+      document_id?: string | null;
+      /**
+       * Flagged
+       * @default false
+       */
+      flagged: boolean;
+      /** Id */
+      id: string;
+      /** Kind */
+      kind: string;
+      /** Linked By */
+      linked_by?: string | null;
+      /** Needed */
+      needed: boolean;
+      /** Not Needed */
+      not_needed?: ("property_removed" | "not_proposed") | null;
+      /** Outcome */
+      outcome?: string | null;
+      /** Outcome Read */
+      outcome_read?: string | null;
+      outcome_read_evidence?: components["schemas"]["LapOutcomeEvidence"] | null;
+      rcu?: components["schemas"]["LapRcuPack"] | null;
+      /** Remarks */
+      remarks?: string | null;
+      report?: components["schemas"]["LapVerificationReport"] | null;
+      /** Reports */
+      reports: string[];
+      /** Review Item Id */
+      review_item_id?: string | null;
+      /** Scope */
+      scope: string;
+      /** Scope Label */
+      scope_label?: string | null;
+      /** Slot */
+      slot: number;
+      /** Status */
+      status: string;
+      /** Vendor */
+      vendor?: string | null;
+    };
+    /**
+     * LapVerifications
+     * @description A case's verifications, with the configuration's words for them.
+     */
+    LapVerifications: {
+      /** Case Id */
+      case_id: string;
+      /** Documents */
+      documents: components["schemas"]["LapVerificationDocument"][];
+      /** Kinds */
+      kinds: components["schemas"]["LapVerificationKind"][];
+      /** Outcome From */
+      outcome_from: string;
+      /** Outcomes */
+      outcomes: components["schemas"]["LapVerificationLabel"][];
+      /** Review Outcomes */
+      review_outcomes?: string[];
+      /** Statuses */
+      statuses: components["schemas"]["LapVerificationLabel"][];
+      /** Tasks */
+      tasks: components["schemas"]["LapVerificationTask"][];
     };
     /**
      * LogicalDocument
@@ -6002,6 +6791,41 @@ export interface components {
       working?: components["schemas"]["CellWorking"] | null;
     };
     /**
+     * NormFigure
+     * @description One figure a step of a loan against property norm's working used (L-25): its value as written and where it
+     *     came from. A figure read from a document names the document as the screens name it and carries the page and
+     *     the printed line (`evidence`); any other says which it is: the application form, the appraisal itself, the
+     *     checklist, or the configuration, with the key it is set at.
+     */
+    NormFigure: {
+      /**
+       * Awaiting Review
+       * @default false
+       */
+      awaiting_review: boolean;
+      /**
+       * Basis
+       * @default document
+       * @enum {string}
+       */
+      basis: "document" | "form" | "declared" | "case" | "checklist" | "configuration";
+      /** Document */
+      document?: string | null;
+      /** Evidence */
+      evidence?: components["schemas"]["Evidence"][];
+      /** Key */
+      key?: string | null;
+      /** Label */
+      label: string;
+      /**
+       * Relies On Manual
+       * @default false
+       */
+      relies_on_manual: boolean;
+      /** Text */
+      text: string;
+    };
+    /**
      * NormInput
      * @description One source figure a norm used, with where it came from (F-20.2).
      */
@@ -6016,7 +6840,14 @@ export interface components {
        * @default document
        * @enum {string}
        */
-      basis: "document" | "case" | "checklist" | "statements_coverage" | "not_requested";
+      basis:
+        | "document"
+        | "case"
+        | "checklist"
+        | "statements_coverage"
+        | "not_requested"
+        | "declared"
+        | "form";
       /** Components */
       components?: components["schemas"]["NormComponent"][];
       /** Evidence */
@@ -6037,9 +6868,56 @@ export interface components {
        * @default false
        */
       statement: boolean;
+      /** Text */
+      text?: string | null;
       /** Value */
       value: number | null;
       working?: components["schemas"]["CellWorking"] | null;
+    };
+    /**
+     * NormPart
+     * @description One applicant's or one property's result of a loan against property norm (L-25.2); the norm's result is
+     *     the worst of its parts: a deviation, then cannot evaluate, then met.
+     */
+    NormPart: {
+      /** Actual */
+      actual?: number | null;
+      /** Actual Text */
+      actual_text?: string | null;
+      /** Basis Note */
+      basis_note?: string | null;
+      /** Inputs */
+      inputs?: components["schemas"]["NormInput"][];
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+      /** Missing */
+      missing?: string[];
+      /**
+       * Outcome
+       * @enum {string}
+       */
+      outcome: "pass" | "deviation" | "cannot_evaluate" | "not_applicable";
+      /** Reason */
+      reason?:
+        | (
+            | "zero_denominator"
+            | "denominator_not_positive"
+            | "awaiting_review"
+            | "list_not_supplied"
+          )
+        | null;
+      /** Reason Inputs */
+      reason_inputs?: string[];
+      /** Required */
+      required: string;
+      /** Steps */
+      steps?: components["schemas"]["NormStep"][];
+      /** Sum Text */
+      sum_text?: string | null;
+      /** Threshold Basis */
+      threshold_basis?: string | null;
     };
     /** NormResult */
     NormResult: {
@@ -6065,7 +6943,15 @@ export interface components {
        * Family
        * @enum {string}
        */
-      family: "eligibility" | "ratios" | "security_cover" | "documentation";
+      family:
+        | "eligibility"
+        | "ratios"
+        | "security_cover"
+        | "documentation"
+        | "applicant"
+        | "bureau"
+        | "property"
+        | "legal";
       /** Formula */
       formula: string;
       /** Id */
@@ -6087,6 +6973,8 @@ export interface components {
        * @enum {string}
        */
       outcome: "pass" | "deviation" | "cannot_evaluate" | "not_applicable";
+      /** Parts */
+      parts?: components["schemas"]["NormPart"][];
       /**
        * Provisional
        * @default false
@@ -6095,19 +6983,54 @@ export interface components {
       /** Ratio */
       ratio?: string | null;
       /** Reason */
-      reason?: ("zero_denominator" | "denominator_not_positive" | "awaiting_review") | null;
+      reason?:
+        | (
+            | "zero_denominator"
+            | "denominator_not_positive"
+            | "awaiting_review"
+            | "list_not_supplied"
+          )
+        | null;
       /** Reason Inputs */
       reason_inputs?: string[];
       /** Required */
       required: string;
+      /**
+       * Scope
+       * @default case
+       * @enum {string}
+       */
+      scope: "case" | "applicant" | "property";
       /** Source */
       source?: string | null;
+      /** Steps */
+      steps?: components["schemas"]["NormStep"][];
+      /** Sum Text */
+      sum_text?: string | null;
       /** Threshold */
       threshold?: number | null;
+      /** Threshold Basis */
+      threshold_basis?: string | null;
       /** Threshold Text */
       threshold_text?: string | null;
       /** Unit */
       unit?: string | null;
+    };
+    /**
+     * NormStep
+     * @description One step of how a loan against property norm reached its figure, in the order it is done (L-25).
+     */
+    NormStep: {
+      /** Figures */
+      figures?: components["schemas"]["NormFigure"][];
+      /** How */
+      how?: string | null;
+      /** Label */
+      label: string;
+      /** Steps */
+      steps?: components["schemas"]["NormStep"][];
+      /** Text */
+      text?: string | null;
     };
     /**
      * NotApplicableItem
@@ -6119,6 +7042,15 @@ export interface components {
       group: string;
       /** Item Id */
       item_id: string;
+      /** Name */
+      name: string;
+      /** Reason */
+      reason: string;
+    };
+    /** NotCounted */
+    NotCounted: {
+      /** Key */
+      key: string;
       /** Name */
       name: string;
       /** Reason */
@@ -6150,6 +7082,21 @@ export interface components {
       id: string;
       /** Label */
       label: string;
+    };
+    /** OtherIncomeLine */
+    OtherIncomeLine: {
+      choice?: components["schemas"]["IncomeChoiceRecord"] | null;
+      /** Counted */
+      counted?: number | null;
+      /** Counted Text */
+      counted_text?: string | null;
+      /** Declared */
+      declared: boolean;
+      /** Included */
+      included: boolean;
+      program: components["schemas"]["IncomeProgram"];
+      /** Proposed */
+      proposed: boolean;
     };
     /**
      * OutboxMessage
@@ -6347,7 +7294,7 @@ export interface components {
        * Area
        * @enum {string}
        */
-      area: "identity" | "turnover" | "accounts" | "obligations" | "policy";
+      area: "identity" | "income" | "property" | "turnover" | "accounts" | "obligations" | "policy";
       /** Context */
       context: string;
       /** Evidence */
@@ -6414,7 +7361,7 @@ export interface components {
        * Area
        * @enum {string}
        */
-      area: "identity" | "turnover" | "accounts" | "obligations" | "policy";
+      area: "identity" | "income" | "property" | "turnover" | "accounts" | "obligations" | "policy";
       /** Question Ids */
       question_ids: string[];
       /** Title */
@@ -6492,6 +7439,12 @@ export interface components {
       norms: components["schemas"]["NormResult"][];
       /** Period */
       period: string | null;
+      /**
+       * Product
+       * @default bbg
+       * @enum {string}
+       */
+      product: "bbg" | "lap";
     };
     /**
      * PolicyCounts
@@ -6529,7 +7482,15 @@ export interface components {
        * Family
        * @enum {string}
        */
-      family: "eligibility" | "ratios" | "security_cover" | "documentation";
+      family:
+        | "eligibility"
+        | "ratios"
+        | "security_cover"
+        | "documentation"
+        | "applicant"
+        | "bureau"
+        | "property"
+        | "legal";
       /** Highlights */
       highlights?: string[];
       /** Norms */
@@ -6650,6 +7611,7 @@ export interface components {
       available_ratios?: components["schemas"]["PolicyRatio"][];
       /** Deviation Categories */
       deviation_categories?: components["schemas"]["DeviationCategory"][];
+      lap?: components["schemas"]["LapNormsConfig"] | null;
       /** Norms */
       norms?: components["schemas"]["PolicyNorm"][];
       /** Pd Questions */
@@ -6662,8 +7624,10 @@ export interface components {
     };
     /** ProductGroup */
     ProductGroup: {
+      /** Case Product */
+      case_product?: string | null;
       /** Facilities */
-      facilities: string[];
+      facilities?: string[];
       /** Key */
       key: string;
       /** Label */
@@ -7050,7 +8014,8 @@ export interface components {
         | "manual_entry"
         | "finding"
         | "transactions"
-        | "integrity";
+        | "integrity"
+        | "verification";
       /** Maker */
       maker?: string | null;
       /** Reason */
@@ -11217,6 +12182,77 @@ export interface operations {
       };
     };
   };
+  lap_income_assessment_api_lap_cases__case_id__income_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapIncomeAssessment"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  choose_lap_income_api_lap_cases__case_id__income__key__put: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapIncomeChoice"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapIncomeAssessment"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   lap_indicative_eligibility_api_lap_cases__case_id__indicative_eligibility_get: {
     parameters: {
       query?: never;
@@ -11313,6 +12349,143 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["LapCaseDetail"];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  lap_verification_list_api_lap_cases__case_id__verifications_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapVerifications"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  change_lap_verification_api_lap_cases__case_id__verifications__task_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LapVerificationChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapVerifications"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  lap_verification_pack_api_lap_cases__case_id__verifications__task_id__pack_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LapVerificationPack"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  lap_verification_pack_pdf_api_lap_cases__case_id__verifications__task_id__pack_pdf_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        task_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

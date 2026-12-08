@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from engine import db
 from engine.configstore import reader
 from engine.review_items import raise_item
+from tests import lap_support
 from tests.conftest import ANALYST, RM, make_case, new_case, set_as_of, sign_in
 
 PAN = "ABCDE1234F"
@@ -24,9 +25,9 @@ AS_OF = "2026-09-29"
 def create_lap_case(client: TestClient, root: Path) -> tuple[dict, str]:
     headers = sign_in(client, RM)
     body = {
-        "loan": {"case_type": "fresh", "loan_amount_inr": 8_500_000},
+        "loan": lap_support.loan({"case_type": "fresh", "loan_amount_inr": 8_500_000}),
         "applicants": [{"key": "a1", "values": {"name": "Meera Joshi", "profile": "senp", "pan": PAN}}],
-        "properties": [{"key": "p1", "values": {"city": "Pune", "property_type": "residential_flat"}}],
+        "properties": [{"key": "p1", "values": lap_support.prop({"city": "Pune", "property_type": "residential_flat"})}],
     }
     response = client.post("/api/lap/cases", json=body, headers=headers)
     assert response.status_code == 201, response.text
@@ -71,6 +72,15 @@ def rows(root: Path, sql: str, *args) -> list:
         conn.close()
 
 
+def reads(root: Path, case_id: str) -> int:
+    """The jobs that send the case's pages to the service to be read again: a document read again (`reextract`), or a
+    change of type with something to read (`retype_document`, engine/corrections.py)."""
+    jobs = rows(root, "SELECT kind, payload FROM jobs WHERE case_id = ? AND kind IN ('reextract', 'retype_document')",
+                case_id)
+    return sum(1 for j in jobs if j["kind"] == "reextract"
+               or json.loads(j["payload"]).get("reread") or json.loads(j["payload"]).get("add"))
+
+
 def checklist(client: TestClient, headers: dict, case_id: str) -> dict:
     response = client.get(f"/api/cases/{case_id}/checklist", headers=headers)
     assert response.status_code == 200, response.text
@@ -112,8 +122,7 @@ def test_a_type_marked_by_hand_is_not_sent_to_the_service_to_be_read_again(clien
     headers, case_id = create_lap_case(client, published_data_root)
     doc_id, item_id = file_unclassified(published_data_root, case_id)
     assert decide(client, sign_in(client, ANALYST), item_id, "sale_deed").status_code == 200
-    assert rows(published_data_root, "SELECT COUNT(*) FROM jobs WHERE case_id = ? AND kind = 'reextract'",
-                case_id)[0][0] == 0
+    assert reads(published_data_root, case_id) == 0
     [entry] = rows(published_data_root,
                    "SELECT detail FROM decision_log WHERE action = 'review.decided' AND case_id = ?", case_id)
     assert json.loads(entry["detail"])["assigned_type"] == "sale_deed"
@@ -123,8 +132,7 @@ def test_a_published_type_is_still_read_again_on_a_lap_case(client: TestClient, 
     headers, case_id = create_lap_case(client, published_data_root)
     doc_id, item_id = file_unclassified(published_data_root, case_id)
     assert decide(client, sign_in(client, ANALYST), item_id, "company_pan").status_code == 200
-    assert rows(published_data_root, "SELECT COUNT(*) FROM jobs WHERE case_id = ? AND kind = 'reextract'",
-                case_id)[0][0] == 1
+    assert reads(published_data_root, case_id) == 1
 
 
 def test_a_type_that_is_in_no_list_is_refused_on_a_lap_case(client: TestClient, published_data_root: Path):

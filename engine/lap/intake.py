@@ -40,12 +40,20 @@ NOT_AN_APPLICANT = "names someone who is not an applicant row on this form"
 KEY_TWICE = "is used by another row"
 
 
+#: Refusal codes, as business banking's intake codes its refusals (engine/contracts/intake.py IntakeRefusal):
+#: a required value not given, or only values that are not acceptable.
+MINIMUM_MISSING = "minimum_missing"
+CASE_INVALID = "case_invalid"
+
+
 class LapRefused(ValueError):
-    """The form cannot create a case: values missing, values refused, or both."""
+    """The form cannot create a case: values missing, values refused, or both. `code` is `minimum_missing`
+    when any required value is missing, else `case_invalid`."""
 
     def __init__(self, missing: list[str], invalid: list[dict[str, str]]) -> None:
         self.missing = missing
         self.invalid = invalid
+        self.code = MINIMUM_MISSING if missing else CASE_INVALID
         parts = [f"{len(missing)} required value{'s' if len(missing) != 1 else ''} missing"] if missing else []
         parts += [f"{len(invalid)} value{'s' if len(invalid) != 1 else ''} refused"] if invalid else []
         self.message = "the case cannot be created: " + " and ".join(parts)
@@ -123,16 +131,17 @@ def _rows(config: LapConfig, section_id: str, rows: list[LapRow], problems: _Pro
         problems.refuse(section_id, f"needs {section.min_rows} to {section.max_rows} rows")
     seen: set[str] = set()
     out = []
+    kinds = {f.id: f.kind for f in section.fields}
     for index, row in enumerate(rows):
         prefix = f"{section_id}[{index}]"
         if row.key in seen:
             problems.refuse(f"{prefix}.key", KEY_TWICE)
         seen.add(row.key)
         out.append(LapRow(key=row.key, values=_values(config, section, prefix, row.values, index, problems)))
-    if rows and section.required_any:
-        kinds = {f.id: f.kind for f in section.fields}
-        if not any(_given(rows[0].values.get(name), kinds[name]) for name in section.required_any):
-            problems.miss(f"{section_id}[0]." + "_or_".join(section.required_any))
+        # One of `required_any` on this row: every row, or the first only (`required_any_rows`).
+        needs_one = section.required_any and (section.required_any_rows == "all" or index == 0)
+        if needs_one and not any(_given(row.values.get(name), kinds[name]) for name in section.required_any):
+            problems.miss(f"{prefix}." + "_or_".join(section.required_any))
     return tuple(out)
 
 
@@ -188,7 +197,7 @@ def _clean(config: LapConfig, field: LapField, value: FormValue) -> FormValue:
     if kind in ("select", "checks"):
         return _choice(value, config.option_ids(field.options or ""), several=kind == "checks")
     if kind in ("amount", "months"):
-        return _whole(value, kind)
+        return _whole(value, kind, zero=field.zero_allowed)
     if kind == "checkbox":
         if value is not True:
             raise _Bad("must be ticked or left empty")
@@ -227,10 +236,10 @@ def _choice(value: FormValue, ids: set[str], *, several: bool) -> FormValue:
     return value.strip()
 
 
-def _whole(value: FormValue, kind: str) -> int:
+def _whole(value: FormValue, kind: str, *, zero: bool = False) -> int:
     whole = isinstance(value, int) and not isinstance(value, bool)
-    if kind == "amount" and not (whole and value > 0):
-        raise _Bad("must be a whole number of rupees above zero")
+    if kind == "amount" and not (whole and (value > 0 or (zero and value == 0))):
+        raise _Bad("must be a whole number of rupees" + (" (0 or more)" if zero else " above zero"))
     low, high = TENOR_MONTHS
     if kind == "months" and not (whole and low <= value <= high):
         raise _Bad(f"must be a whole number of months from {low} to {high}")

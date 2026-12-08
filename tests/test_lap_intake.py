@@ -10,6 +10,7 @@ import pytest
 from engine.contracts import LapCaseCreate, LapRow
 from engine.lap.config import LapConfigError, load_lap_config, parse, raw_lap_config
 from engine.lap.intake import LapRefused, validate
+from tests import lap_support
 
 
 def _body(loan: dict | None = None, applicants: list[dict] | None = None, properties: list[dict] | None = None,
@@ -18,9 +19,9 @@ def _body(loan: dict | None = None, applicants: list[dict] | None = None, proper
     rows = applicants if applicants is not None else [{"name": "Meera Joshi", "profile": "senp"}]
     places = properties if properties is not None else [{"city": "Pune"}]
     return LapCaseCreate(
-        loan={"case_type": "fresh", "loan_amount_inr": 8_500_000, **(loan or {})},
-        applicants=[LapRow(key=f"a{n}", values=v) for n, v in enumerate(rows, start=1)],
-        properties=[LapRow(key=f"p{n}", values=v) for n, v in enumerate(places, start=1)],
+        loan=lap_support.loan({"case_type": "fresh", "loan_amount_inr": 8_500_000, **(loan or {})}),
+        applicants=[LapRow(key=f"a{n}", values=lap_support.applicant(v)) for n, v in enumerate(rows, start=1)],
+        properties=[LapRow(key=f"p{n}", values=lap_support.prop(v)) for n, v in enumerate(places, start=1)],
     )
 
 
@@ -53,6 +54,9 @@ def test_the_form_has_its_three_sections_and_every_list_it_names():
     applicants = config.section("applicants")
     assert (applicants.repeating, applicants.min_rows, applicants.max_rows) == (True, 1, 6)
     assert config.section("properties").required_any == ["city", "pin"]
+    assert config.section("properties").required_any_rows == "all"
+    assert (config.section("applicants").required_any, config.section("applicants").required_any_rows) == (
+        ["pan", "form60"], "all")
     assert config.case_id_format == "LAP-{year}-{seq:06d}" and config.channel == "other"
 
 
@@ -101,35 +105,67 @@ def test_other_configuration_mistakes_are_refused_at_load(change, words):
 # --- TC-L03: the minimum ---
 
 
-def test_the_five_values_are_enough_and_the_first_row_is_the_applicant():
+def test_the_required_values_are_enough_and_the_first_row_is_the_applicant():
     clean = _ok(_body())
-    assert clean.loan == {"case_type": "fresh", "loan_amount_inr": 8_500_000}
-    assert clean.applicants[0].values == {"name": "Meera Joshi", "profile": "senp", "role": "applicant"}
-    assert clean.properties[0].values == {"city": "Pune"}
+    assert clean.loan == {"case_type": "fresh", "loan_amount_inr": 8_500_000, "tenor_months": 180,
+                          "end_use": "business_expansion"}
+    assert clean.applicants[0].values == {"name": "Meera Joshi", "profile": "senp", "form60": True,
+                                          "role": "applicant"}
+    assert clean.properties[0].values == {"city": "Pune", "property_type": "residential_flat", "owners": ["a1"]}
 
 
 def test_a_pin_alone_is_enough_for_the_property():
-    assert _ok(_body(properties=[{"pin": "411038"}])).properties[0].values == {"pin": "411038"}
+    values = _ok(_body(properties=[{"pin": "411038"}])).properties[0].values
+    assert (values["pin"], "city" in values) == ("411038", False)
 
 
 def test_an_empty_form_lists_each_missing_value():
     body = LapCaseCreate(loan={}, applicants=[LapRow(key="a1")], properties=[LapRow(key="p1")])
     refusal = _refusal(body)
-    assert refusal.missing == ["loan.case_type", "loan.loan_amount_inr", "applicants[0].name",
-                               "applicants[0].profile", "properties[0].city_or_pin"]
+    assert refusal.missing == ["loan.case_type", "loan.loan_amount_inr", "loan.tenor_months", "loan.end_use",
+                               "applicants[0].name", "applicants[0].profile", "applicants[0].pan_or_form60",
+                               "properties[0].property_type", "properties[0].owners", "properties[0].city_or_pin"]
     assert refusal.invalid == []
-    assert "5" in refusal.message
+    assert "10" in refusal.message
+    assert refusal.code == "minimum_missing"
 
 
 def test_blank_text_and_empty_lists_count_as_not_given():
     body = _body(loan={"case_type": ""}, applicants=[{"name": "   ", "profile": "senp", "other_income": []}],
                  properties=[{"city": " ", "owners": []}])
-    assert _refusal(body).missing == ["loan.case_type", "applicants[0].name", "properties[0].city_or_pin"]
+    assert _refusal(body).missing == ["loan.case_type", "applicants[0].name", "properties[0].owners",
+                                      "properties[0].city_or_pin"]
 
 
 def test_later_rows_need_a_name_and_a_role_but_no_profile():
     body = _body(applicants=[{"name": "Meera Joshi", "profile": "senp"}, {}])
     assert _refusal(body).missing == ["applicants[1].name", "applicants[1].role"]
+
+
+def test_a_case_needs_its_tenor_and_end_use():
+    body = _body(loan={"tenor_months": None, "end_use": None})
+    assert _refusal(body).missing == ["loan.tenor_months", "loan.end_use"]
+
+
+def test_every_applicant_gives_a_pan_or_declares_form_60():
+    neither = {"name": "Anil Joshi", "role": "co_applicant", "form60": False}
+    assert _refusal(_body(applicants=[{"name": "Meera Joshi", "profile": "senp"}, neither])).missing == [
+        "applicants[1].pan_or_form60"]
+    assert _ok(_body(applicants=[{"name": "Meera Joshi", "profile": "senp"}, {**neither, "form60": True}]))
+    assert _ok(_body(applicants=[{"name": "Meera Joshi", "profile": "senp"},
+                                 {"name": "Anil Joshi", "role": "co_applicant", "pan": "PQRPT6789K"}]))
+
+
+def test_every_property_needs_its_type_its_owners_and_a_city_or_pin():
+    bare = {"property_type": None, "owners": [], "city": None}
+    body = _body(properties=[{"city": "Pune"}, bare])
+    assert _refusal(body).missing == ["properties[1].property_type", "properties[1].owners",
+                                      "properties[1].city_or_pin"]
+
+
+def test_a_form_with_only_refused_values_is_coded_as_invalid_not_missing():
+    refusal = _refusal(_body(loan={"case_type": "takeover"}))
+    assert (refusal.missing, refusal.code) == ([], "case_invalid")
 
 
 def test_text_is_trimmed():
@@ -220,6 +256,16 @@ def test_several_choices_are_each_checked_and_kept_once():
 @pytest.mark.parametrize("amount", [0, -5, True, "8500000"])
 def test_an_amount_is_whole_rupees_above_zero(amount):
     assert "loan.loan_amount_inr" in _invalid(_body(loan={"loan_amount_inr": amount}))
+
+
+@pytest.mark.parametrize("emi, accepted", [(0, True), (14_200, True), (-1, False), ("0", False)])
+def test_monthly_instalments_may_be_zero(emi, accepted):
+    """An applicant who pays no loan instalments declares 0 (config `zero_allowed`); a loan amount may not be 0."""
+    body = _body(applicants=[{"name": "M", "profile": "salaried", "monthly_obligations_inr": emi}])
+    if accepted:
+        assert _ok(body).applicants[0].values["monthly_obligations_inr"] == emi
+    else:
+        assert "applicants[0].monthly_obligations_inr" in _invalid(body)
 
 
 @pytest.mark.parametrize("months, accepted", [(1, True), (480, True), (0, False), (481, False), ("12", False)])
@@ -346,7 +392,7 @@ def test_pan_and_form_60_are_not_both_given():
 
 
 def test_an_unticked_form_60_is_not_kept_and_a_non_tick_is_refused():
-    unticked = _ok(_body(applicants=[{"name": "M", "profile": "senp", "form60": False}]))
+    unticked = _ok(_body(applicants=[{"name": "M", "profile": "senp", "form60": False, "pan": "ABCPM1234Q"}]))
     assert "form60" not in unticked.applicants[0].values
     assert "applicants[0].form60" in _invalid(_body(applicants=[{"name": "M", "profile": "senp", "form60": "yes"}]))
 

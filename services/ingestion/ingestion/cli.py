@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("config-validate"); v.add_argument("dir")
     i = sub.add_parser("ingest"); i.add_argument("files", nargs="+"); i.add_argument("--case", default="CASE"); i.add_argument("--config-dir", required=True)
     i.add_argument("--overlay"); i.add_argument("--db", default=":memory:"); i.add_argument("--mode", default="replay"); i.add_argument("--no-ocr", action="store_true"); i.add_argument("--no-model", action="store_true")
+    i.add_argument("--product", help="the case's product (bbg, lap): classify among its types only; default every type")
     sub.add_parser("serve")
     a = ap.parse_args(argv)
     try:
@@ -41,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
                 b = Path(f).read_bytes()
                 specs.append(FileSpec(file_id=f"f{n}", sha256=sha256_hex(b), original_name=Path(f).name))
                 payloads[f"f{n}"] = b
-            res = ing.process_request(IngestRequest(case_ref=a.case, config_version="dev", files=specs), payloads)
+            res = ing.process_request(IngestRequest(case_ref=a.case, config_version="dev", files=specs, product=a.product), payloads)
             print(json.dumps(res.model_dump(mode="json"), indent=2, ensure_ascii=False))
         elif a.cmd == "serve":
             import uvicorn

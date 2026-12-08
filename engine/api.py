@@ -23,6 +23,7 @@ import anyio
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from python_multipart.exceptions import MultipartParseError
 
@@ -202,9 +203,18 @@ from .lap import (
     drafts as lap_drafts,
     indicative as lap_indicative,
     prefill as lap_prefill,
+    verifications as lap_verifications,
+    verification_packs as lap_verification_packs,
 )
-from .lap.policy import load_policy as load_lap_policy
+from .contracts.lap_verifications import LapVerificationChange, LapVerifications
+from .contracts.lap_income import LapIncomeAssessment, LapIncomeChoice
+from .lap import income as lap_income
+from .lap.income_config import authored_programs as load_lap_income_programs
+from .contracts.lap_verification_packs import LapVerificationPack
+from .lap.policy import authored_policy as load_lap_policy
 from .lap.prefill_config import load_vocabulary as load_lap_vocabulary
+from .lap.verification_config import load_verification_config as load_lap_verification_config
+from .lap.required_fields import load_required_fields as load_lap_required_fields
 from .store import data_root
 from .units import UNITS
 from .util import now_iso
@@ -216,9 +226,17 @@ keys.load()
 # The LAP form's configuration is checked now, so a mistake in config/lap_intake.yaml stops the engine at start.
 load_lap_config()
 # So are the words a pasted message is read with (config/lap_prefill.yaml) and the policy of the indicative
-# eligibility (config/lap_policy.yaml).
+# eligibility (config/lap_grids.yaml, read at run time from the published section `lap_grids`).
 load_lap_vocabulary()
 load_lap_policy()
+# And the income programs (config/lap_income_programs.yaml, read at run time from the published section
+# `lap_income_programs`), against the form and the terminology.
+load_lap_income_programs()
+# And the verifications a case is checked by (config/lap_verifications.yaml), with every label it names.
+load_lap_verification_config()
+# And the bare minimum each applicant and property must show (config/lap_required_fields.yaml), against the
+# document fields, the form and the loan against property cross-checks it names.
+load_lap_required_fields()
 
 
 @asynccontextmanager
@@ -242,6 +260,15 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="CreditIQ engine (RBL Bank instance)", version="0.1.0", lifespan=lifespan)
+
+
+@app.exception_handler(configstore_reader.NoPublishedConfig)
+async def _no_published_config(_request: Request, exc: configstore_reader.NoPublishedConfig) -> Response:
+    """A read of configuration the published version does not hold (none published yet, or a section added
+    since the last publish) is 503 with the engine's words, so the screen says the configuration needs
+    publishing. Uncaught it would be a 500 without the CORS headers, which a browser reports as the service
+    being unreachable."""
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 # The frontend dev server and this API run as separate local processes.
 # Browsers treat localhost and 127.0.0.1 as distinct origins, so both are
@@ -406,7 +433,13 @@ def workbench_readiness(
         raise HTTPException(status_code=503, detail=str(e)) from e
 
 
-@app.post("/api/cases", response_model=CaseDetail, status_code=201)
+@app.post(
+    "/api/cases",
+    response_model=CaseDetail,
+    status_code=201,
+    responses={409: {"model": DuplicateConflictResponse,
+                     "description": "A matching case exists; give duplicate_override_reason to create anyway."}},
+)
 def create_case(
     body: CaseCreate, user: dict = Depends(require("case.create")), conn: sqlite3.Connection = Depends(get_conn)
 ):
@@ -692,7 +725,8 @@ def create_lap_case(
         created = lap_create.create_lap_case(conn, body, created_by=user["id"], config_version=_published_version())
     except lap_intake.LapRefused as e:
         raise HTTPException(
-            status_code=422, detail={"message": e.message, "missing": e.missing, "invalid": e.invalid}
+            status_code=422,
+            detail={"code": e.code, "message": e.message, "missing": e.missing, "invalid": e.invalid},
         ) from e
     except lap_create.DuplicateLapCase as e:
         raise HTTPException(
@@ -728,7 +762,8 @@ def _lap_change(conn: sqlite3.Connection, case_id: str, user: dict, make) -> Lap
         detail = make()
     except lap_intake.LapRefused as e:
         raise HTTPException(
-            status_code=422, detail={"message": e.message, "missing": e.missing, "invalid": e.invalid}
+            status_code=422,
+            detail={"code": e.code, "message": e.message, "missing": e.missing, "invalid": e.invalid},
         ) from e
     except lap_edit.LapEditError as e:
         raise HTTPException(status_code=404 if e.missing else 409, detail=str(e)) from e
@@ -851,6 +886,86 @@ def lap_indicative_eligibility(case_id: str, user: dict = Depends(require("case.
     if result is None:
         raise HTTPException(status_code=404, detail=f"case {case_id!r} has no loan against property form")
     return result
+
+
+# --- Loan against property: verifications (L-15) ---
+
+
+def _verification_call(conn: sqlite3.Connection, case_id: str, user: dict, make) -> LapVerifications:
+    """404 for a case this user may not see, for a case not created from the form and for a task the case
+    does not have; 409 for an outcome before the report is received; 422 for a value refused."""
+    _case_for(conn, case_id, user)
+    try:
+        return make()
+    except lap_verifications.VerificationError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
+
+
+@app.get("/api/lap/cases/{case_id}/verifications", response_model=LapVerifications)
+def lap_verification_list(case_id: str, user: dict = Depends(require("case.read")),
+                          conn: sqlite3.Connection = Depends(get_conn)) -> LapVerifications:
+    """L-15: the case's legal and technical verifications of each property and its RCU, proposed from
+    config/lap_verifications.yaml as the case now stands, each with where it stands."""
+    return _verification_call(conn, case_id, user, lambda: lap_verifications.list_tasks(conn, case_id))
+
+
+@app.patch("/api/lap/cases/{case_id}/verifications/{task_id}", response_model=LapVerifications)
+def change_lap_verification(
+    case_id: str, task_id: str, body: LapVerificationChange, user: dict = Depends(require("case.create")),
+    conn: sqlite3.Connection = Depends(get_conn),
+) -> LapVerifications:
+    """L-15.3, L-15.4: change a verification (its status, vendor, dates, outcome, remarks or linked
+    document), with a reason kept in the decision log. Only the fields sent change."""
+    return _verification_call(conn, case_id, user, lambda: lap_verifications.change(
+        conn, case_id, task_id, body, actor=user["id"]))
+
+
+@app.get("/api/lap/cases/{case_id}/verifications/{task_id}/pack", response_model=LapVerificationPack)
+def lap_verification_pack(case_id: str, task_id: str, user: dict = Depends(require("case.read")),
+                          conn: sqlite3.Connection = Depends(get_conn)) -> LapVerificationPack:
+    """L-15.3: what goes to the agency for one verification: the loan and the property or applicant, the contacts
+    masked, and the documents with why each was chosen. Nothing is sent."""
+    return _verification_call(conn, case_id, user, lambda: lap_verification_packs.build(conn, case_id, task_id))
+
+
+@app.get("/api/lap/cases/{case_id}/verifications/{task_id}/pack.pdf", response_class=Response)
+def lap_verification_pack_pdf(case_id: str, task_id: str, user: dict = Depends(require("case.read")),
+                              conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+    """The same pack as a PDF."""
+    pack = _verification_call(conn, case_id, user, lambda: lap_verification_packs.build(conn, case_id, task_id))
+    return Response(content=lap_verification_packs.render_pdf(pack), media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{case_id}-{pack.kind}-pack.pdf"'})
+
+
+# --- Loan against property: income by program (L-20) ---
+
+
+def _income_call(make) -> LapIncomeAssessment:
+    """404 for a case not created from the form and for an applicant whose income does not count; 422 for a
+    program or line the applicant does not have; 409 for one that cannot be worked out yet. A version published
+    before the income programs existed is 503 (the NoPublishedConfig handler)."""
+    try:
+        return make()
+    except lap_income.IncomeError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
+
+
+@app.get("/api/lap/cases/{case_id}/income", response_model=LapIncomeAssessment)
+def lap_income_assessment(case_id: str, user: dict = Depends(require("finding.read")),
+                          conn: sqlite3.Connection = Depends(get_conn)) -> LapIncomeAssessment:
+    """L-20: each applicant's income under every program their documents support, with its working, the program
+    applied (chosen, or proposed until someone chooses), the other income and the combined eligible income."""
+    case = _assessed_case(conn, case_id, user)
+    return _income_call(lambda: lap_income.assess(conn, data_root(), case))
+
+
+@app.put("/api/lap/cases/{case_id}/income/{key}", response_model=LapIncomeAssessment)
+def choose_lap_income(case_id: str, key: str, body: LapIncomeChoice, user: dict = Depends(require("review.decide")),
+                      conn: sqlite3.Connection = Depends(get_conn)) -> LapIncomeAssessment:
+    """L-20.4, L-20.1a: apply a program to an applicant (or set their income aside), or include or leave out one
+    of their other-income lines, with a reason kept in the decision log."""
+    case = _assessed_case(conn, case_id, user)
+    return _income_call(lambda: lap_income.choose(conn, data_root(), case, key, body, actor=user["id"]))
 
 
 @app.get("/api/lap/document-types", response_model=list[LapDocumentType])
@@ -1495,6 +1610,9 @@ def propose_case(
         raise HTTPException(status_code=422, detail=f"unknown channel {body.channel!r}")
     if body.product is not None and body.product not in option_ids("products"):
         raise HTTPException(status_code=422, detail=f"unknown product {body.product!r}")
+    if case_create.has_own_form(body.product):
+        # Its own form reads a message (POST /api/lap/proposals) and says what it requires.
+        raise HTTPException(status_code=422, detail=f"product {body.product!r} is created from its own form")
     try:
         proposed = case_proposal.propose(conn, data_root(), body.text, product=body.product, typed=body.fields,
                                     groups=body.groups)

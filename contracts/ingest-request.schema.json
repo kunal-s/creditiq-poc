@@ -161,6 +161,18 @@
       },
       "title": "Files",
       "type": "array"
+    },
+    "product": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Product"
     }
   },
   "required": [

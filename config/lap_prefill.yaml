@@ -24,8 +24,10 @@ end_uses:
 # How an applicant earns, read on the line that names the person.
 profiles:
   salaried: [salary, salaried, employed, employee, job]
-  sep: [practice, practising, practicing, doctor, clinic, advocate, architect, consultant, chartered accountant]
+  sep: [practice, practising, practicing, doctor, clinic, advocate, architect, consultant, chartered accountant,
+        self-employed professional, self employed professional]
   senp: [business, businessman, trader, trading, manufacturer, proprietor, self-employed, self employed]
+  non_earning: [non-earning, non earning, not earning, homemaker, housewife, home maker]
 
 # Income other than salary or business, read on the line that names the person.
 other_income:
@@ -91,3 +93,37 @@ income_words: [income, salary, earning, earns, take-home, take home]
 obligation_words: [emi, emis, obligation, obligations, existing loans]
 monthly_words: [per month, p.m., pm, monthly, a month, "/month", pcm]
 annual_words: [per annum, p.a., pa, annual, annually, yearly, a year, lpa]
+
+# A name that is not a person's, whatever the words around it: an organisation or a place (a lender, an employer,
+# a colony). A name holding one of these words is never proposed as an applicant.
+non_person_words: [limited, ltd, private, pvt, bank, finance, financial, financiers, housing, llp, llc, inc, corporation,
+                   corp, company, society, trust, foundation, association, enterprises, industries, traders,
+                   services, solutions, technologies, systems, institute, university, college, school, hospital, clinic,
+                   colony, nagar, road, street, marg, complex, heights, towers, tower, apartments, residency, plaza,
+                   chambers]
+
+# Words that introduce the loan a balance transfer takes over: the lender is read after them (or after "from" / "with"
+# on a line that names a balance transfer or a top-up).
+lender_words: [existing lender, current lender, present lender, existing bank, current bank, existing financier]
+
+# Words that introduce who owns the property: the names after them are the owners.
+owner_words: [owned by, owner, owners, in the name of, in the joint names of, registered in the name of, held by, title holder, title holders]
+
+# Words that label the property line: the kind of property is the first words after one of them. Two or more lines
+# that start with one of them ("Property: ...", "Property 2: ...") are each a property of its own.
+property_labels: [property, collateral, security, mortgage, asset, proposed property, property offered]
+
+# A line under a property's line that starts with a label holding one of these words ("Owners: ...", "Market value:
+# ...") goes on describing that property; a line that starts with any other label ("Requirement: ...") ends it.
+property_detail_labels: [owner, owners, owned by, value, market value, valuation, occupancy, occupied, use, usage,
+                         address, location, pin, pin code, city, area, title]
+
+# A word that names the occupancy only loosely: beside a more specific one ("self-occupied (own business)") it says nothing.
+occupancy_generic: [self occupied, self-occupied]
+
+# The states and union territories: the word before a PIN code that is one of these is not the city; the place named
+# before it is.
+states: [Andhra Pradesh, Arunachal Pradesh, Assam, Bihar, Chhattisgarh, Goa, Gujarat, Haryana, Himachal Pradesh,
+         Jharkhand, Karnataka, Kerala, Madhya Pradesh, Maharashtra, Manipur, Meghalaya, Mizoram, Nagaland, Odisha, Orissa,
+         Punjab, Rajasthan, Sikkim, Tamil Nadu, Telangana, Tripura, Uttar Pradesh, Uttarakhand, West Bengal, Delhi,
+         Jammu and Kashmir, Ladakh, Chandigarh, Puducherry, Pondicherry, Andaman and Nicobar Islands, Lakshadweep]

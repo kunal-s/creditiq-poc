@@ -1,6 +1,7 @@
 // Test ids: prefill-panel, prefill-input, prefill-read, prefill-none, prefill-row (data-id,
 // data-effect), prefill-check, prefill-source, prefill-candidate, prefill-apply, prefill-clear,
 // prefill-error.
+import { ClipboardPaste } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { LapForm, LapPrefill } from "@/api/types";
@@ -83,7 +84,7 @@ export function LapPrefillPanel({
     <Panel title={t("lap.prefill.title")} subtitle={t("lap.prefill.help")} testId="prefill-panel">
       <div className="space-y-3 px-4 py-3">
         <textarea
-          rows={5}
+          rows={8}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={t("lap.prefill.placeholder")}
@@ -97,8 +98,9 @@ export function LapPrefillPanel({
             data-testid="prefill-read"
             disabled={!text.trim() || prefill.isPending}
             onClick={submit}
-            className={cn(BUTTON, "border-primary bg-primary text-primary-foreground")}
+            className="flex h-9 items-center gap-1.5 rounded bg-primary px-3.5 text-[12.5px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
           >
+            <ClipboardPaste className="size-3.5" aria-hidden />
             {prefill.isPending ? t("lap.prefill.reading") : t("lap.prefill.read")}
           </button>
           {read && (
@@ -129,7 +131,7 @@ export function LapPrefillPanel({
                 ? t("lap.prefill.foundOne")
                 : t("lap.prefill.found", { n: reviews.length })}
             </p>
-            <ul className="divide-y divide-border rounded border border-border">
+            <ul className="@container/review divide-y divide-border rounded border border-border">
               {reviews.map((r) => (
                 <ReviewRow
                   key={r.id}
@@ -190,7 +192,7 @@ function ReviewRow({
       data-testid="prefill-row"
       data-id={review.id}
       data-effect={effect}
-      className="grid gap-x-3 gap-y-1 px-3 py-2 text-[12.5px] @min-[40rem]/main:grid-cols-[1.25rem_minmax(0,12rem)_minmax(0,1fr)]"
+      className="grid gap-x-3 gap-y-1 px-3 py-2 text-[12.5px] @min-[28rem]/review:grid-cols-[1.25rem_minmax(0,10rem)_minmax(0,1fr)]"
     >
       <input
         type="checkbox"

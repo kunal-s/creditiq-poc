@@ -41,7 +41,7 @@ test("TC-02: create a case and upload documents at 375 px", async ({ page }) => 
   await page.goto("/appraisals/new");
   await page.getByTestId("message-input").fill(MESSAGE);
   await page.getByRole("button", { name: "Read the message" }).click();
-  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("message-view")).toBeVisible();
   expect(await scrollsSideways(page)).toBe(false);
   await page.getByTestId("confirm-constitution").click();
   await page.getByTestId("confirm-declared_turnover_inr").click();

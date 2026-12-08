@@ -1,37 +1,26 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Check,
-  ClipboardPaste,
-  Files,
-  KeyRound,
-  MessageSquareText,
-  Paperclip,
-  Pencil,
-  ShieldCheck,
-  X,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, ArrowRight, Check, ClipboardPaste, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import type { CaseProposal, CaseSummary, Meta } from "@/api/types";
 import { api, ApiError } from "@/api/client";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Panel, Chip } from "@/components/common/Panel";
-import { ErrorState } from "@/components/common/States";
+import { ErrorState, LoadingBlock } from "@/components/common/States";
 import { ProposedStatusChip } from "@/components/documents/chips";
-import { UploadZone } from "@/components/documents/UploadZone";
 import { IntakeDocuments } from "@/components/cases/IntakeDocuments";
 import { ProductSwitch } from "@/components/lap/ProductSwitch";
 import { t } from "@/config/terminology";
 import { formatInr, useCases, useCreateCase, useMeta, useProposeCase } from "@/domain/cases";
 import { errorKind } from "@/domain/errors";
 import {
+  BLANK_PROPOSAL,
   draftFrom,
   fieldCells,
   fieldKeys,
   groupFields,
   isDefaulted,
+  keepTyped,
   markRuns,
   missingMinimum,
   normalise,
@@ -42,7 +31,6 @@ import {
   type Draft,
   type Mark,
 } from "@/domain/proposal";
-import { formatBytes } from "@/domain/documents";
 import { useSession } from "@/domain/session";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +44,10 @@ export const Route = createFileRoute("/appraisals/new")({
 /** How many matching applications the duplicate warning names; the rest are counted. */
 const SHOWN_DUPLICATES = 3;
 
+/** The two columns of New appraisal, before and after the message is read, as on the loan
+ * against property form: the message and the documents on the left, the application on the right. */
+const COLUMNS = "grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]";
+
 const inputClass =
   "mt-1 h-9 w-full min-w-0 rounded border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-primary/60 focus:ring-1 focus:ring-ring";
 
@@ -68,8 +60,10 @@ function NewApplication() {
   const [channel, setChannel] = useState<string>("");
   const [text, setText] = useState("");
   const [ids, setIds] = useState("");
+  // The message read, if any: the application can be filled in by hand without one.
+  const [message, setMessage] = useState<string | null>(null);
   const [proposal, setProposal] = useState<CaseProposal | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [edited, setDraft] = useState<Draft | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [override, setOverride] = useState(false);
   const [overrideReason, setOverrideReason] = useState("");
@@ -77,6 +71,10 @@ function NewApplication() {
   const [creating, setCreating] = useState(false);
 
   const channelId = channel || meta.data?.channels[0]?.id || "";
+  // Until a message is read, the application starts empty: every field, none of them found.
+  const shown = proposal ?? BLANK_PROPOSAL;
+  const draft =
+    edited ?? (meta.data ? draftFrom(BLANK_PROPOSAL, meta.data, session?.user.branch) : null);
 
   // What is read: the message, with any identifiers typed on their own after it.
   const combined = ids.trim()
@@ -90,8 +88,10 @@ function NewApplication() {
       setText(combined);
       setIds("");
       const result = await propose.mutateAsync({ channel: channelId, text: combined });
+      setMessage(combined);
       setProposal(result);
-      setDraft(draftFrom(result, meta.data, session?.user.branch));
+      // What was typed by hand stays; the message fills the rest.
+      setDraft(keepTyped(draftFrom(result, meta.data, session?.user.branch), draft));
       setSelected(null);
       setOverride(false);
       setOverrideReason("");
@@ -101,10 +101,12 @@ function NewApplication() {
   }
 
   function discard() {
+    setMessage(null);
     setProposal(null);
     setDraft(null);
     setSelected(null);
     setText("");
+    setIds("");
     setAttachments([]);
     setOverride(false);
     setOverrideReason("");
@@ -113,11 +115,11 @@ function NewApplication() {
   }
 
   async function submit() {
-    if (!proposal || !draft) return;
+    if (!draft) return;
     setCreating(true);
     try {
       const created = await create.mutateAsync(
-        toCaseCreate(proposal, draft, channelId, override ? overrideReason.trim() : null, text),
+        toCaseCreate(shown, draft, channelId, override ? overrideReason.trim() : null, message),
       );
       toast.success(t("newApplication.created", { id: created.id }));
       if (attachments.length > 0) {
@@ -138,10 +140,10 @@ function NewApplication() {
       // anything else is shown inline from the mutation's error state.
       const found = duplicatesIn(error);
       if (found) {
-        const known = new Set((proposal.duplicates ?? []).map((d) => d.id));
+        const known = new Set((shown.duplicates ?? []).map((d) => d.id));
         setProposal({
-          ...proposal,
-          duplicates: [...(proposal.duplicates ?? []), ...found.filter((d) => !known.has(d.id))],
+          ...shown,
+          duplicates: [...(shown.duplicates ?? []), ...found.filter((d) => !known.has(d.id))],
         });
         setOverride(false);
       }
@@ -156,87 +158,74 @@ function NewApplication() {
         eyebrow={t("page.newApplication.eyebrow")}
         title={t("page.newApplication.title")}
         purpose={t("page.newApplication.purpose")}
-        actions={
-          !proposal && (
-            <button
-              type="button"
-              disabled={!combined.trim() || propose.isPending || !channelId}
-              onClick={() => void read()}
-              className="flex h-9 items-center gap-1.5 rounded bg-primary px-3.5 text-[12.5px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
-            >
-              <ClipboardPaste className="h-3.5 w-3.5" />
-              {propose.isPending ? t("newApplication.reading") : t("newApplication.read")}
-            </button>
-          )
-        }
       />
 
       <div className="space-y-4 px-4 py-5 sm:px-6">
-        {!proposal && <ProductSwitch form={null} />}
-        {!proposal && (
-          <IntakeStart
-            text={text}
-            onText={setText}
-            ids={ids}
-            onIds={setIds}
-            attachments={attachments}
-            onAttach={(files) => setAttachments((prev) => [...prev, ...files])}
-            onRemove={(i) => setAttachments((prev) => prev.filter((_, j) => j !== i))}
-            channels={meta.data?.channels ?? []}
-            channel={channelId}
-            onChannel={setChannel}
-            error={propose.isError ? propose.error : null}
-          />
-        )}
-
-        {proposal && draft && (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-            <div className="min-w-0 space-y-4">
-              <MessagePanel
+        {message === null && <ProductSwitch form={null} />}
+        <div className={COLUMNS}>
+          <div className="min-w-0 space-y-4">
+            {message === null ? (
+              <MessageInput
                 text={text}
-                proposal={proposal}
-                draft={draft}
-                selected={selected}
-                onEdit={discardProposalKeepText}
-              />
-              {meta.data && (
-                <IntakeDocuments
-                  request={previewRequest(draft)}
-                  attachments={attachments}
-                  onAttach={(files) => setAttachments((prev) => [...prev, ...files])}
-                  onRemove={(i) => setAttachments((prev) => prev.filter((_, j) => j !== i))}
-                />
-              )}
-            </div>
-
-            {meta.data ? (
-              <ProposedCase
-                proposal={proposal}
-                draft={draft}
-                meta={meta.data}
-                selected={selected}
-                onSelect={setSelected}
-                onChange={setDraft}
+                onText={setText}
+                ids={ids}
+                onIds={setIds}
+                channels={meta.data?.channels ?? []}
+                channel={channelId}
+                onChannel={setChannel}
+                error={propose.isError ? propose.error : null}
+                reading={propose.isPending}
+                canRead={Boolean(combined.trim()) && !propose.isPending && Boolean(channelId)}
+                onRead={() => void read()}
               />
             ) : (
-              <Panel title={t("newApplication.proposed")}>
-                {meta.isError ? (
-                  <div className="p-4">
-                    <ErrorState error={meta.error} compact />
-                  </div>
-                ) : (
-                  <p className="px-4 py-8 text-center text-[12.5px] text-muted-foreground">
-                    {t("newApplication.proposedEmpty")}
-                  </p>
-                )}
-              </Panel>
+              draft && (
+                <MessagePanel
+                  text={message}
+                  proposal={shown}
+                  draft={draft}
+                  selected={selected}
+                  onEdit={editMessage}
+                />
+              )
             )}
+            {meta.data && draft && (
+              <IntakeDocuments
+                request={previewRequest(draft)}
+                attachments={attachments}
+                onAttach={(files) => setAttachments((prev) => [...prev, ...files])}
+                onRemove={(i) => setAttachments((prev) => prev.filter((_, j) => j !== i))}
+              />
+            )}
+            <RecentBorrowers />
           </div>
-        )}
 
-        {proposal && draft && meta.data && (
+          {meta.data && draft ? (
+            <ProposedCase
+              proposal={shown}
+              draft={draft}
+              meta={meta.data}
+              read={message !== null}
+              selected={selected}
+              onSelect={setSelected}
+              onChange={setDraft}
+            />
+          ) : (
+            <Panel title={t("newApplication.proposed")}>
+              {meta.isError ? (
+                <div className="p-4">
+                  <ErrorState error={meta.error} compact />
+                </div>
+              ) : (
+                <LoadingBlock rows={6} />
+              )}
+            </Panel>
+          )}
+        </div>
+
+        {draft && meta.data && (
           <>
-            {(proposal.duplicates ?? []).length > 0 && (
+            {(shown.duplicates ?? []).length > 0 && (
               <div
                 className="rounded border border-flag/40 bg-flag-soft px-4 py-3"
                 data-testid="duplicate-warning"
@@ -244,7 +233,7 @@ function NewApplication() {
                 <div className="flex flex-wrap items-start gap-2 text-[12.5px] text-flag-foreground">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    {(proposal.duplicates ?? []).slice(0, SHOWN_DUPLICATES).map((d) => (
+                    {(shown.duplicates ?? []).slice(0, SHOWN_DUPLICATES).map((d) => (
                       <p key={d.id} className="flex flex-wrap items-center gap-2">
                         <span>
                           {t("newApplication.duplicate", { id: d.id, borrower: d.borrower })}
@@ -258,10 +247,10 @@ function NewApplication() {
                         </Link>
                       </p>
                     ))}
-                    {(proposal.duplicates ?? []).length > SHOWN_DUPLICATES && (
+                    {(shown.duplicates ?? []).length > SHOWN_DUPLICATES && (
                       <p data-testid="more-duplicates">
                         {t("newApplication.moreDuplicates", {
-                          n: (proposal.duplicates ?? []).length - SHOWN_DUPLICATES,
+                          n: (shown.duplicates ?? []).length - SHOWN_DUPLICATES,
                         })}
                       </p>
                     )}
@@ -291,11 +280,11 @@ function NewApplication() {
             )}
 
             <CreateBar
-              proposal={proposal}
+              proposal={shown}
               draft={draft}
               meta={meta.data}
               duplicateBlocked={
-                (proposal.duplicates ?? []).length > 0 && (!override || !overrideReason.trim())
+                (shown.duplicates ?? []).length > 0 && (!override || !overrideReason.trim())
               }
               creating={creating}
               error={duplicatesIn(create.error) ? null : create.error}
@@ -308,10 +297,15 @@ function NewApplication() {
     </div>
   );
 
-  function discardProposalKeepText() {
+  /** Back to the message to change it: what it put on the form goes, what was typed stays. */
+  function editMessage() {
+    if (message !== null) setText(message);
+    setMessage(null);
     setProposal(null);
-    setDraft(null);
     setSelected(null);
+    if (meta.data && draft) {
+      setDraft(keepTyped(draftFrom(BLANK_PROPOSAL, meta.data, session?.user.branch), draft));
+    }
     propose.reset();
   }
 }
@@ -410,6 +404,7 @@ function ProposedCase({
   proposal,
   draft,
   meta,
+  read,
   selected,
   onSelect,
   onChange,
@@ -417,6 +412,8 @@ function ProposedCase({
   proposal: CaseProposal;
   draft: Draft;
   meta: Meta;
+  /** Whether a message was read: until then no field is "not found", only empty. */
+  read: boolean;
   selected: string | null;
   onSelect: (key: string) => void;
   onChange: (draft: Draft) => void;
@@ -483,7 +480,7 @@ function ProposedCase({
                             {t(`newApplication.prefilled.${draft.defaults[key]!.source}`)}
                           </span>
                         </Chip>
-                      ) : f ? (
+                      ) : f && read ? (
                         <ProposedStatusChip status={f.status} />
                       ) : null}
                     </span>
@@ -732,189 +729,139 @@ function CreateBar({
   );
 }
 
-/** The start of an application, as the original design: three ways in (paste the message, drop
- * the documents, type an identifier), where it came from, how reading works, and the borrowers
- * already on the desk. */
-function IntakeStart({
+/** The message, optional: pasted as received, with any identifiers typed on their own and where
+ * it came from. Read, it proposes the application's values, each marked where it came from;
+ * nothing typed by hand is replaced. */
+function MessageInput({
   text,
   onText,
   ids,
   onIds,
-  attachments,
-  onAttach,
-  onRemove,
   channels,
   channel,
   onChannel,
   error,
+  reading,
+  canRead,
+  onRead,
 }: {
   text: string;
   onText: (v: string) => void;
   ids: string;
   onIds: (v: string) => void;
-  attachments: File[];
-  onAttach: (files: File[]) => void;
-  onRemove: (i: number) => void;
   channels: Meta["channels"];
   channel: string;
   onChannel: (id: string) => void;
   error: unknown;
+  reading: boolean;
+  canRead: boolean;
+  onRead: () => void;
 }) {
+  return (
+    <Panel title={t("newApplication.message")} subtitle={t("newApplication.messageHelp")}>
+      <div className="space-y-3 px-4 py-3">
+        <textarea
+          rows={8}
+          value={text}
+          onChange={(e) => onText(e.target.value)}
+          placeholder={t("newApplication.messagePlaceholder")}
+          aria-label={t("newApplication.message")}
+          data-testid="message-input"
+          className="w-full resize-y rounded border border-border bg-surface p-2.5 text-[12.5px] leading-relaxed outline-none focus:ring-1 focus:ring-ring"
+        />
+        <label className="block">
+          <span className="text-[12px] font-medium text-muted-foreground">
+            {t("newApplication.start.identifiers")}
+          </span>
+          <input
+            value={ids}
+            onChange={(e) => onIds(e.target.value)}
+            placeholder={t("newApplication.start.identifiersPlaceholder")}
+            data-testid="identifiers-input"
+            className={inputClass}
+          />
+          <span className="mt-0.5 block text-[11px] text-muted-foreground">
+            {t("newApplication.start.identifiersHelp")}
+          </span>
+        </label>
+        <div>
+          <p className="text-[12px] font-medium text-muted-foreground">
+            {t("newApplication.channel")}
+          </p>
+          <div
+            className="mt-1.5 flex flex-wrap gap-1.5"
+            role="radiogroup"
+            aria-label={t("newApplication.channel")}
+          >
+            {channels.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={c.id === channel}
+                onClick={() => onChannel(c.id)}
+                data-testid={`channel-${c.id}`}
+                className={cn(
+                  "rounded border px-2.5 py-1 text-[12px] font-medium transition-colors",
+                  c.id === channel
+                    ? "border-primary bg-accent text-primary"
+                    : "border-border bg-surface text-muted-foreground hover:bg-muted",
+                )}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {t("newApplication.start.provenanceHelp")}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={!canRead}
+          onClick={onRead}
+          className="flex h-9 items-center gap-1.5 rounded bg-primary px-3.5 text-[12.5px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+        >
+          <ClipboardPaste className="h-3.5 w-3.5" />
+          {reading ? t("newApplication.reading") : t("newApplication.read")}
+        </button>
+        {error ? <ErrorState error={error} compact /> : null}
+      </div>
+    </Panel>
+  );
+}
+
+/** The borrowers already on the desk, newest first, as the saved drafts sit on the loan against
+ * property form. */
+function RecentBorrowers() {
   const cases = useCases();
   const recent = [...(cases.data ?? [])]
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .slice(0, 4);
-  const step = (n: number, icon: ReactNode, title: string, help: string, body: ReactNode) => (
-    <div className="flex min-w-0 flex-col rounded border border-border bg-surface p-3">
-      <div className="flex items-start gap-2">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded bg-accent text-primary">
-          {icon}
-        </span>
-        <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-foreground">
-            {n}. {title}
-          </p>
-          <p className="text-[11.5px] text-muted-foreground">{help}</p>
-        </div>
-      </div>
-      <div className="mt-3 flex-1">{body}</div>
-    </div>
-  );
   return (
-    <div className="grid items-start gap-4 @min-[60rem]/main:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
-      <div className="min-w-0 space-y-4">
-        <div className="grid gap-3 @min-[42rem]/main:grid-cols-3">
-          {step(
-            1,
-            <MessageSquareText className="h-3.5 w-3.5" />,
-            t("newApplication.start.message"),
-            t("newApplication.messageHelp"),
-            <textarea
-              rows={8}
-              value={text}
-              onChange={(e) => onText(e.target.value)}
-              placeholder={t("newApplication.messagePlaceholder")}
-              aria-label={t("newApplication.message")}
-              data-testid="message-input"
-              className="h-full w-full resize-y rounded border border-border bg-surface p-2.5 text-[12.5px] leading-relaxed outline-none focus:ring-1 focus:ring-ring"
-            />,
-          )}
-          {step(
-            2,
-            <Files className="h-3.5 w-3.5" />,
-            t("newApplication.start.documents"),
-            t("newApplication.attachmentsHelp"),
-            <div className="space-y-2">
-              <UploadZone compact onFiles={onAttach} />
-              {attachments.length > 0 && (
-                <ul className="space-y-1 text-[12px]" data-testid="attachments">
-                  {attachments.map((f, i) => (
-                    <li key={`${f.name}-${i}`} className="flex items-center gap-2">
-                      <Paperclip className="h-3 w-3 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1 break-all">{f.name}</span>
-                      <button
-                        type="button"
-                        aria-label={t("action.remove")}
-                        onClick={() => onRemove(i)}
-                        className="rounded p-0.5 text-muted-foreground hover:bg-muted"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>,
-          )}
-          {step(
-            3,
-            <KeyRound className="h-3.5 w-3.5" />,
-            t("newApplication.start.identifiers"),
-            t("newApplication.start.identifiersHelp"),
-            <input
-              value={ids}
-              onChange={(e) => onIds(e.target.value)}
-              placeholder={t("newApplication.start.identifiersPlaceholder")}
-              aria-label={t("newApplication.start.identifiers")}
-              data-testid="identifiers-input"
-              className={inputClass}
-            />,
-          )}
-        </div>
-        <Panel
-          title={t("newApplication.start.provenance")}
-          subtitle={t("newApplication.start.provenanceHelp")}
-        >
-          <div className="px-4 py-3">
-            <p className="field-label">{t("newApplication.channel")}</p>
-            <div
-              className="mt-1.5 flex flex-wrap gap-1.5"
-              role="radiogroup"
-              aria-label={t("newApplication.channel")}
-            >
-              {channels.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={c.id === channel}
-                  onClick={() => onChannel(c.id)}
-                  data-testid={`channel-${c.id}`}
-                  className={cn(
-                    "rounded border px-2.5 py-1 text-[12px] font-medium transition-colors",
-                    c.id === channel
-                      ? "border-primary bg-accent text-primary"
-                      : "border-border bg-surface text-muted-foreground hover:bg-muted",
-                  )}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-3 text-[11.5px] text-muted-foreground">
-              {t("newApplication.nothingStored")}
-            </p>
-          </div>
-        </Panel>
-        {error ? <ErrorState error={error} compact /> : null}
-      </div>
-      <div className="min-w-0 space-y-4">
-        <div className="rounded border border-primary/20 bg-accent px-4 py-3">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-accent-foreground">
-            <ShieldCheck className="h-4 w-4" aria-hidden /> {t("newApplication.start.howTitle")}
-          </p>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
-            {t("newApplication.start.how")}
-          </p>
-        </div>
-        <Panel
-          title={t("newApplication.start.recent")}
-          subtitle={t("newApplication.start.recentHelp")}
-        >
-          {recent.length === 0 ? (
-            <p className="px-4 py-3 text-[12px] text-muted-foreground">
-              {t("newApplication.start.recentNone")}
-            </p>
-          ) : (
-            <ul className="divide-y divide-border" data-testid="recent-borrowers">
-              {recent.map((c) => (
-                <li key={c.id} className="px-4 py-2.5">
-                  <Link
-                    to="/appraisals/$caseId"
-                    params={{ caseId: c.id }}
-                    className="text-[13px] font-medium text-foreground hover:text-primary hover:underline"
-                  >
-                    {c.borrower}
-                  </Link>
-                  <p className="tabular text-[11px] text-muted-foreground">
-                    {c.id} · {formatInr(c.amount_inr)} · {c.rm}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-    </div>
+    <Panel title={t("newApplication.start.recent")} subtitle={t("newApplication.start.recentHelp")}>
+      {recent.length === 0 ? (
+        <p className="px-4 py-3 text-[12px] text-muted-foreground">
+          {t("newApplication.start.recentNone")}
+        </p>
+      ) : (
+        <ul className="divide-y divide-border" data-testid="recent-borrowers">
+          {recent.map((c) => (
+            <li key={c.id} className="px-4 py-2.5">
+              <Link
+                to="/appraisals/$caseId"
+                params={{ caseId: c.id }}
+                className="text-[13px] font-medium text-foreground hover:text-primary hover:underline"
+              >
+                {c.borrower}
+              </Link>
+              <p className="tabular text-[11px] text-muted-foreground">
+                {c.id} · {formatInr(c.amount_inr)} · {c.rm}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }

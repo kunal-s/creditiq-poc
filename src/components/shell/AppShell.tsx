@@ -269,7 +269,8 @@ function MobileMenu() {
 /** Outside an appraisal the dock holds the workbench copilot; inside, the appraisal's own. */
 function WorkbenchAssistant() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const inCase = /^\/appraisals\/(?!new$)[^/]+/.test(pathname);
+  // New appraisal and its product screens (/appraisals/new/lap) are not an appraisal.
+  const inCase = /^\/appraisals\/(?!new(?:\/|$))[^/]+/.test(pathname);
   return inCase ? null : <WorkbenchCopilot />;
 }
 

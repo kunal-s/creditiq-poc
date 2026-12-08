@@ -27,7 +27,7 @@ test("paste, read, confirm and create: the engine proposes the fields it found",
   await read.click();
 
   // The engine's proposal, field by field, each with a status.
-  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("message-view")).toBeVisible();
   const status = (key: string) => page.getByTestId(`field-${key}`).getByTestId("proposed-status");
 
   // This message names a second business ("Pvt Ltd or maybe LLP"), so neither
@@ -94,7 +94,7 @@ test("nothing is created while the message is only read", async ({ page }) => {
   await page.getByTestId("channel-email").click();
   await page.getByTestId("message-input").fill(SOURCING_MESSAGE);
   await page.getByRole("button", { name: "Read the message" }).click();
-  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("message-view")).toBeVisible();
 
   // Reading stores nothing (F-04): the workbench holds exactly what it did.
   await page.goto("/");
@@ -108,7 +108,7 @@ test("a message without an amount says what is still needed", async ({ page }) =
   await page.getByTestId("message-input").fill("Client Vireo Castings Pvt Ltd is asking for CC.");
   await page.getByRole("button", { name: "Read the message" }).click();
 
-  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("message-view")).toBeVisible();
   await expect(page.getByTestId("missing-minimum")).toBeVisible();
   await expect(page.getByTestId("missing-minimum")).toContainText("Still needed");
   await expect(page.getByTestId("create-application")).toBeDisabled();
@@ -149,15 +149,16 @@ test("a second application for the same borrower is offered the existing one", a
   }
 });
 
-test("Discard clears the proposal and leaves the screen empty", async ({ page }) => {
+test("Discard clears the proposal and leaves the application empty", async ({ page }) => {
   await signIn(page, "analyst");
   await page.goto("/appraisals/new");
   await page.getByTestId("channel-email").click();
   await page.getByTestId("message-input").fill(SOURCING_MESSAGE);
   await page.getByRole("button", { name: "Read the message" }).click();
-  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("message-view")).toBeVisible();
 
   await page.getByRole("button", { name: "Discard" }).click();
-  await expect(page.getByTestId("proposed-case")).toHaveCount(0);
+  await expect(page.getByTestId("message-view")).toHaveCount(0);
   await expect(page.getByTestId("message-input")).toHaveValue("");
+  await expect(page.getByTestId("field-borrower").getByRole("textbox")).toHaveValue("");
 });

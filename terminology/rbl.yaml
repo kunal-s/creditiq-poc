@@ -1268,7 +1268,7 @@ page:
   newApplication:
     eyebrow: Appraisals
     title: New appraisal
-    purpose: "Paste the sourcing email or notes. CreditIQ proposes the application; nothing is created until you confirm it."
+    purpose: "Business banking: fill in the application, or paste the sourcing email or notes to have it proposed. Nothing is created until you choose Create application."
   overview:
     title: Overview
     purpose: "Where the appraisal stands: the next step, each stage, what is still needed and what waits for a decision."
@@ -1551,20 +1551,15 @@ cases:
 newApplication:
   channel: Channel
   start:
-    message: Paste a message
-    documents: Drop documents
-    identifiers: Enter identifiers
+    identifiers: Identifiers
     identifiersHelp: PAN, GSTIN, CIN or Udyam; optional, read with the message.
     identifiersPlaceholder: e.g. AAACK1234K
-    provenance: Provenance
     provenanceHelp: Where the request came from; it is kept with the application.
-    howTitle: How reading works
-    how: "CreditIQ proposes the borrower, the facilities, the amount and the identifiers it finds, each marked where it came from; a person confirms or corrects every value before anything is created. Documents dropped here are uploaded once the application is created."
     recent: Recent borrowers
     recentHelp: Appraisals already on the desk.
     recentNone: No appraisal yet.
   message: Message
-  messageHelp: The sourcing email, WhatsApp message or call notes, as received.
+  messageHelp: "Optional. The sourcing email, WhatsApp message or call notes, as received. Each value found is put on the application, marked where it came from; nothing you have typed is replaced."
   messagePlaceholder: Paste the email, message or notes here…
   messageClickHelp: Click a proposed field to see where it came from.
   editMessage: Edit message
@@ -1636,7 +1631,7 @@ lap:
       title: Properties
       help: "The property offered as security (up to {max}). The city or the PIN code of the first is needed."
     files:
-      title: Files
+      title: Documents
       help: At least one file. The files are uploaded to the appraisal once it is created.
   # Field labels, by field id (config/lap_intake.yaml).
   field:
@@ -1704,10 +1699,12 @@ lap:
   # A row's field named for a screen reader: "Co-applicant 2, PAN".
   rowField: "{row}, {field}"
   ownersHelp: Choose who owns this property.
-  # The panel beside Create: what is still needed before the appraisal can be created.
+  # The panel of the form's fields, beside the message and the documents.
+  form:
+    title: Application
   create:
-    title: Create
-    needed: Still needed
+    neededLead: "Still needed:"
+    neededSeparator: ", "
     ready: Everything needed is filled in.
     button: Create appraisal
     creating: Creating…
@@ -1741,11 +1738,11 @@ lap:
   formError: The form could not be loaded.
   # Fill the form from a pasted message (L-02.1).
   prefill:
-    title: Fill from a message
+    title: Message
     help: Paste the sourcing message, as received. Each value found is shown with the words it was read from, and you choose which to put on the form. Nothing you have typed is replaced unless you choose to.
     label: Message to read
     placeholder: Paste the email, message or notes here…
-    read: Read message
+    read: Read the message
     reading: Reading…
     none: No values were found in this message.
     found: "{n} values found"

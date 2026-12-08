@@ -1,10 +1,10 @@
-// Test ids: create-panel, still-needed, needed-item (data-path), nothing-needed,
+// Test ids: create-panel, create-blockers, still-needed, needed-item (data-path), nothing-needed,
 // duplicate-warning, more-duplicates, override-reason, duplicate-blocker, lap-refused,
 // refused-item (data-path), create-lap.
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, ArrowRight, Check, CircleDashed } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check } from "lucide-react";
+import type { ReactNode } from "react";
 import type { CaseSummary } from "@/api/types";
-import { Panel } from "@/components/common/Panel";
 import { ErrorState } from "@/components/common/States";
 import { t } from "@/config/terminology";
 import type { Needed, Refusal } from "@/domain/lap";
@@ -13,9 +13,10 @@ import { inputClass } from "./LapFieldInput";
 /** How many matching appraisals the duplicate warning names; the rest are counted. */
 const SHOWN_DUPLICATES = 3;
 
-/** Beside the form: what is still needed before the appraisal can be created, a matching
- * appraisal found on creating (open it, or create anyway with a reason), the engine's refusal
- * with each value named, and Create. Create waits until nothing is still needed. */
+/** Under the form, as the Create bar of the business banking screen: a matching appraisal found
+ * on creating (open it, or create anyway with a reason), the engine's refusal with each value
+ * named, then one line with what is still needed, Save as draft (`draftSave`) and Create. Create
+ * waits until nothing is still needed. */
 export function LapCreatePanel({
   needed,
   duplicates,
@@ -27,6 +28,7 @@ export function LapCreatePanel({
   error,
   creating,
   onCreate,
+  draftSave,
 }: {
   needed: Needed[];
   duplicates: CaseSummary[];
@@ -39,93 +41,95 @@ export function LapCreatePanel({
   error: unknown;
   creating: boolean;
   onCreate: () => void;
+  /** Save as draft, beside Create. */
+  draftSave?: ReactNode;
 }) {
   const duplicateBlocked = duplicates.length > 0 && (!override || !reason.trim());
   const blocked = needed.length > 0 || duplicateBlocked;
   return (
-    <Panel title={t("lap.create.title")} testId="create-panel">
-      <div className="space-y-3 px-4 py-3">
-        {needed.length > 0 ? (
-          <div>
-            <p className="field-label">{t("lap.create.needed")}</p>
-            <ul className="mt-1.5 space-y-1 text-[12.5px]" data-testid="still-needed">
-              {needed.map((n) => (
+    <div className="space-y-2" data-testid="create-panel">
+      {duplicates.length > 0 && (
+        <Duplicates
+          duplicates={duplicates}
+          override={override}
+          reason={reason}
+          onOverride={onOverride}
+          onReason={onReason}
+        />
+      )}
+
+      {refusal && (
+        <div
+          role="alert"
+          className="rounded border border-destructive/30 bg-critical-soft/60 px-4 py-2.5 text-[12.5px]"
+          data-testid="lap-refused"
+        >
+          <p className="font-medium text-critical-text">{t("lap.refused.title")}</p>
+          {refusal.items.length > 0 ? (
+            <ul className="mt-1 space-y-0.5 text-foreground">
+              {refusal.items.map((item) => (
                 <li
-                  key={n.path}
-                  data-testid="needed-item"
-                  data-path={n.path}
-                  className="flex items-start gap-1.5 text-foreground"
+                  key={`${item.path}-${item.text}`}
+                  data-testid="refused-item"
+                  data-path={item.path}
                 >
-                  <CircleDashed className="mt-0.5 size-3.5 shrink-0 text-flag" aria-hidden />
-                  <span className="min-w-0">{n.label}</span>
+                  {item.text}
                 </li>
               ))}
             </ul>
-          </div>
+          ) : (
+            <p className="mt-1 text-foreground">{refusal.message}</p>
+          )}
+        </div>
+      )}
+      {error ? <ErrorState error={error} compact /> : null}
+
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {blocked ? (
+          <ul
+            className="mr-auto min-w-0 basis-full space-y-0.5 text-[12px] text-flag-foreground @min-[48rem]/main:basis-0 @min-[48rem]/main:flex-1"
+            data-testid="create-blockers"
+          >
+            {needed.length > 0 && (
+              <li data-testid="still-needed">
+                {t("lap.create.neededLead")}{" "}
+                {needed.map((n, i) => (
+                  <span key={n.path}>
+                    {i > 0 && t("lap.create.neededSeparator")}
+                    <span data-testid="needed-item" data-path={n.path}>
+                      {n.label}
+                    </span>
+                  </span>
+                ))}
+              </li>
+            )}
+            {duplicateBlocked && (
+              <li data-testid="duplicate-blocker">{t("lap.duplicate.blocker")}</li>
+            )}
+          </ul>
         ) : (
           <p
-            className="flex items-center gap-1.5 text-[12.5px] text-positive"
+            className="mr-auto flex items-center gap-1.5 text-[12px] text-positive"
             data-testid="nothing-needed"
           >
             <Check className="size-3.5 shrink-0" aria-hidden />
             {t("lap.create.ready")}
           </p>
         )}
-
-        {duplicates.length > 0 && (
-          <Duplicates
-            duplicates={duplicates}
-            override={override}
-            reason={reason}
-            onOverride={onOverride}
-            onReason={onReason}
-          />
-        )}
-
-        {refusal && (
-          <div
-            role="alert"
-            className="rounded border border-destructive/30 bg-critical-soft/60 px-3 py-2 text-[12.5px]"
-            data-testid="lap-refused"
-          >
-            <p className="font-medium text-critical-text">{t("lap.refused.title")}</p>
-            {refusal.items.length > 0 ? (
-              <ul className="mt-1 space-y-0.5 text-foreground">
-                {refusal.items.map((item) => (
-                  <li
-                    key={`${item.path}-${item.text}`}
-                    data-testid="refused-item"
-                    data-path={item.path}
-                  >
-                    {item.text}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-1 text-foreground">{refusal.message}</p>
-            )}
-          </div>
-        )}
-        {error ? <ErrorState error={error} compact /> : null}
-
-        {duplicateBlocked && (
-          <p className="text-[12px] text-flag-foreground" data-testid="duplicate-blocker">
-            {t("lap.duplicate.blocker")}
-          </p>
-        )}
+        {draftSave}
         <button
           type="button"
           disabled={blocked || creating}
           title={blocked ? t("lap.create.disabled") : undefined}
           onClick={onCreate}
           data-testid="create-lap"
-          className="flex h-9 w-full items-center justify-center gap-1.5 rounded bg-primary px-3.5 text-[12.5px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+          className="flex h-9 items-center gap-1.5 rounded bg-primary px-3.5 text-[12.5px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
         >
           {creating ? t("lap.create.creating") : t("lap.create.button")}
           <ArrowRight className="size-3.5" aria-hidden />
         </button>
       </div>
-    </Panel>
+    </div>
   );
 }
 
@@ -145,7 +149,7 @@ function Duplicates({
 }) {
   return (
     <div
-      className="rounded border border-flag/40 bg-flag-soft px-3 py-2.5"
+      className="rounded border border-flag/40 bg-flag-soft px-4 py-3"
       data-testid="duplicate-warning"
     >
       <div className="flex items-start gap-2 text-[12.5px] text-flag-foreground">

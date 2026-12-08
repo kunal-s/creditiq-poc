@@ -52,7 +52,7 @@ export async function createCase(page: Page, borrower: string): Promise<string> 
   const read = page.getByRole("button", { name: "Read the message" });
   await expect(read).toBeEnabled();
   await read.click();
-  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("message-view")).toBeVisible();
 
   // The RM confirms the borrower on the proposal. It is typed rather than taken
   // from what the message pass read, because these names carry a unique number

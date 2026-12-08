@@ -92,7 +92,7 @@ test("TC-L01: New appraisal opens on business banking with the product switch; L
   await expect(page).toHaveURL(/\/appraisals\/new$/);
   await page.getByTestId("message-input").fill("Kestrel Polymers Pvt Ltd needs 50L cash credit.");
   await page.getByRole("button", { name: "Read the message" }).click();
-  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("message-view")).toBeVisible();
   const product = page.getByTestId("field-product").getByRole("combobox");
   await expect(product.locator("option")).toHaveText(["Business banking"]);
   await expect(page.getByTestId("product-switch")).toHaveCount(0);
@@ -644,4 +644,12 @@ test.describe("at phone width", () => {
     const create = await page.getByTestId("create-panel").boundingBox();
     expect(create!.y).toBeGreaterThan(files!.y + files!.height - 1);
   });
+});
+
+test("the workbench copilot is offered on the loan against property form, as on business banking", async ({
+  page,
+}) => {
+  await openLap(page);
+  // The form's path (/appraisals/new/lap) is not an open appraisal.
+  await expect(page.getByTestId("assistant-launcher")).toBeVisible();
 });

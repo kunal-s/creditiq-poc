@@ -1,5 +1,5 @@
 // Test ids: field-<id> (data-kind), field-note, role-fixed, choice-<id>, owner-<key>.
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { LapField, LapOption } from "@/api/types";
 import { t } from "@/config/terminology";
 import { formatInr } from "@/domain/cases";
@@ -45,6 +45,10 @@ type Props = {
   fixed?: boolean | undefined;
   /** For an owners field: the applicants to choose from. */
   owners?: { key: string; label: string }[] | undefined;
+  /** "cell": drawn as a cell of the New appraisal form, as on the business banking screen: the
+   * label in sentence case with `aside` (a status chip) at its right. */
+  variant?: "cell" | undefined;
+  aside?: ReactNode;
 };
 
 /** One field of the form, by its kind: a list, text, rupees with the amount in words under them,
@@ -52,19 +56,43 @@ type Props = {
  * digits of an Aadhaar number (whatever is typed or pasted), toggles for several choices, or the
  * applicants who own a property. A code's format is judged once it is complete or left. */
 export function LapFieldInput(props: Props) {
-  const { field, value, label, required } = props;
+  const { field, label, required, variant, aside } = props;
   const id = useId();
+  const mark = required && (
+    <span className="text-critical-text" aria-hidden>
+      {" "}
+      *
+    </span>
+  );
+  if (variant === "cell") {
+    return (
+      <div className="min-w-0" data-testid={`field-${field.id}`} data-kind={field.kind}>
+        {field.kind === "checkbox" ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Editor {...props} id={id} label={label} />
+            {aside}
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor={id} className="text-[12px] font-medium text-muted-foreground">
+                {fieldLabel(field.id)}
+                {mark}
+              </label>
+              {aside}
+            </div>
+            <Editor {...props} id={id} label={label} />
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="min-w-0" data-testid={`field-${field.id}`} data-kind={field.kind}>
       {field.kind !== "checkbox" && (
         <label htmlFor={id} className="field-label block">
           {fieldLabel(field.id)}
-          {required && (
-            <span className="text-critical-text" aria-hidden>
-              {" "}
-              *
-            </span>
-          )}
+          {mark}
         </label>
       )}
       <Editor {...props} id={id} label={label} />
@@ -107,7 +135,12 @@ function Editor(props: Props & { id: string }) {
       );
     case "checkbox":
       return (
-        <label className="mt-1 flex min-h-9 items-center gap-2 text-[13px] text-foreground @min-[30rem]/row:mt-6">
+        <label
+          className={cn(
+            "mt-1 flex min-h-9 items-center gap-2 text-[13px] text-foreground",
+            props.variant !== "cell" && "@min-[30rem]/row:mt-6",
+          )}
+        >
           <input
             id={id}
             type="checkbox"

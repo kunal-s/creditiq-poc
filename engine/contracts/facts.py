@@ -80,7 +80,7 @@ class TaxYear(BaseModel):
     fy: str
     fy_end: str
     lines: dict[str, FactValue] = Field(default_factory=dict)
-    """Computation lines configured in statements.itr_lines."""
+    """The return's lines configured in statements.itr_lines: from its computation, balance sheet and profit and loss."""
     evidence: list[Evidence] = Field(default_factory=list)
 
 

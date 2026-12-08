@@ -215,3 +215,23 @@ def test_a_lap_files_name_suggests_lap_types_only_on_a_lap_case():
     assert "provisional_financial_statements" in hint_types("25 provisional financials h1 fy2026 27", "lap")
     assert hint_types("47 approved plan") == set() and hint_types("47 approved plan", "lap") == {"approved_plan"}
     assert hint_types("47 approved plan", "bbg") == set()
+
+
+def test_a_person_listed_with_title_designation_and_din_is_one_party():
+    """A board resolution may list each authorised person as printed ("Mr. A B C, Managing Director (DIN ...)"). The
+    item keeps its text; its DIN is read by the identifier's name and form; and it is the same party as the director
+    named alone elsewhere, by the words of the name, with no list of titles or designations."""
+    from engine.configstore.schema import PartyList
+    from engine.parties import _contains, party_entries
+
+    fields = {"authorized_persons[0]": ("Mr. Arvind Rao Pendyala, Managing Director (DIN 07714208)", 1),
+              "authorized_persons[1]": ("Pendyala, Lakshmi Prasanna", 1)}
+    got = party_entries(fields, PartyList(field="authorized_persons", role="director"))
+    assert [(e["name"], e["din"]) for e in got] == [
+        ("Mr. Arvind Rao Pendyala, Managing Director (DIN 07714208)", "07714208"),
+        ("Pendyala, Lakshmi Prasanna", None),
+    ]
+    assert _contains(got[0]["name"], "Arvind Rao Pendyala")                 # the same director
+    assert _contains("Lakshmi Prasanna Pendyala, Director", got[1]["name"])  # a name written surname first
+    assert not _contains(got[0]["name"], "Lakshmi Prasanna Pendyala")       # another director
+    assert not _contains(got[0]["name"], "Pendyala")                        # one word is not a name

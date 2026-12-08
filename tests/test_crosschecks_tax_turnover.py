@@ -215,3 +215,46 @@ def test_the_income_tax_rules_run_in_the_turnover_area(client, analyst, publishe
     line = next(i for i in board["items"] if i["finding"]["rule_id"] == "TX-02")["finding"]["highlights"][0]
     assert line["label"] == "Profit: audited against tax return · FY 2024-25"
     assert [x["label"] for x in line["facts"]] == ["Audited", "Tax return"]
+
+
+def _itr_with_statements(root: Path, case_id: str, assessment_year: str, revenue: int, profit: int) -> str:
+    """A return on a form for businesses: its computation prints neither turnover nor book profit; its own balance
+    sheet and profit and loss account (one year, the form's wording and item numbering) print both."""
+    return add_doc(root, case_id, "income_tax_return", {
+        "pan": "AAACK1234F", "assessment_year": assessment_year,
+        "income_computation": [{"particulars": "Total income", "amount": 8_600_000}],
+        "profit_and_loss": [
+            {"particulars": "Sale of goods", "current_period": revenue},
+            {"particulars": "Total Revenue from operations (Aiv + B +Cix)", "current_period": revenue},
+            {"particulars": "Net Profit before taxes (50-51iii-52)", "current_period": profit},
+            {"particulars": "Profit after tax (53 - 54 - 55)", "current_period": round(profit * 0.75)},
+        ],
+        "balance_sheet": [
+            {"particulars": "Total Shareholder’s fund (Aiv + Bix + 1C)", "current_period": 3_000_000},
+            {"particulars": "Total Long term borrowings (ic + iic + iii + iv + v + vi + vii + viii)", "current_period": 1_000_000},
+            {"particulars": "Total Short-term borrowings (ie + ii + iii + iv + v)", "current_period": 500_000},
+            {"particulars": "Total Equity and liabilities (1D+2+3E+4E)", "current_period": 6_000_000},
+            {"particulars": "Total Assets (1F+2G)", "current_period": 6_000_000},
+        ],
+    })
+
+
+def test_a_return_that_prints_its_own_statements_is_compared_from_them(client, analyst, published_data_root):
+    root = published_data_root
+    case_id = _case(client, analyst, root)
+    audited(root, case_id, "2026-03-31")
+    _refresh(root, case_id)
+    revenue = _audited_revenue(client, analyst, case_id, "FY 2025-26")
+    _itr_with_statements(root, case_id, "2026-27", round(revenue * 0.8), 1_000_000)
+    findings = _findings(client, analyst, root, case_id)
+    [f] = findings["TX-03"]
+    assert f["outcome"] == "fail" and [s["value"] for s in f["sides"]] == [round(revenue * 0.8), revenue]
+    [p] = findings["TX-02"]
+    assert p["outcome"] in ("pass", "fail") and p["sides"][1]["value"] == 1_000_000
+
+    facts = client.get(f"/api/cases/{case_id}/facts", headers=analyst).json()
+    [year] = [t for t in facts["tax_years"] if t["fy"] == "FY 2025-26"]
+    lines = {k: v["value"] for k, v in year["lines"].items()}
+    assert lines["revenue_from_operations"] == lines["turnover"] == round(revenue * 0.8)
+    assert lines["profit_after_tax"] == 750_000 and lines["net_worth"] == 3_000_000
+    assert lines["total_borrowings"] == 1_500_000 and lines["total_assets"] == 6_000_000

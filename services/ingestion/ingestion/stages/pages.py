@@ -24,6 +24,7 @@ its own section. Documents are the runs of pages that carry one type."""
 from __future__ import annotations
 
 import dataclasses
+import re
 from dataclasses import dataclass, field
 
 from ..config.models import IngestionConfig
@@ -71,10 +72,14 @@ class PageTyping:
 
 
 def _sub_page(kw, page: Page, lines: list) -> Page:
-    """A section as a page of its own, its zones those its lines have on the whole page."""
+    """A section as a page of its own, its zones those its lines have on the whole page. A section that is the whole
+    page is the page itself, so what is worked out on it (its zones and part scores) is kept for later stages."""
     labels = {id(l): z for l, z in K.line_zones(kw, page)}
+    if len(lines) == len(labels) and all(id(l) in labels for l in lines):
+        return page
     sub = dataclasses.replace(page, words=[w for l in lines for w in l.words], lines=list(lines))
     sub._kw_lines = [(l, labels.get(id(l), "body")) for l in lines]  # type: ignore[attr-defined]
+    sub._furniture = getattr(page, "_furniture", {})  # type: ignore[attr-defined]
     return sub
 
 
@@ -297,6 +302,11 @@ def type_pages(cfg: IngestionConfig, pages: list[Page], model: ModelClient | Non
                             x.types, x.placed_by = list(left), "gap"
                 break
 
+    # 5b. Bound by a running line: within pages that print the same running header or footer and open as a type that
+    # `contains` other types' parts, a section placed as one of them is that type's (furniture.binds).
+    if s.zones.furniture.binds:
+        _bind(cfg, out, [page_of[no] for no in nos if no in page_of and no not in index_pages], trace)
+
     # 6. The model, one page at a time.
     if model is not None:
         by_no = {p.no: p for p in real}
@@ -316,6 +326,58 @@ def type_pages(cfg: IngestionConfig, pages: list[Page], model: ModelClient | Non
                     x.types, x.placed_by = [t], "model"
                     x.note = answer.get("reason")
     return PageTyping(out, chosen, trace, cfg)
+
+
+def _binding_keys(cfg: IngestionConfig, page: Page) -> set[str]:
+    """The page's running lines that can bind pages into one document: those naming something beyond a page number."""
+    from . import furniture
+
+    f = cfg.keywords.settings.zones.furniture  # type: ignore[union-attr]
+    ignore = {w.casefold() for w in f.bind_ignore}
+    return {k for k in furniture.keys(page)
+            if len([w for w in re.findall(r"[^\W\d_]+", k) if w not in ignore]) >= f.bind_min_words}
+
+
+def _bind(cfg: IngestionConfig, out: dict[int, list[Section]], pages: list[Page], trace: list[dict]) -> None:
+    kw = cfg.keywords
+    assert kw is not None
+    spans: list[list[Page]] = []
+    span: list[Page] = []
+    common: set[str] = set()
+    for p in pages:
+        ks = _binding_keys(cfg, p)
+        if span and span[-1].no == p.no - 1 and common & ks:
+            span.append(p)
+            common &= ks
+        else:
+            if len(span) > 1:
+                spans.append(span)
+            span, common = ([p], ks) if ks else ([], set())
+    if len(span) > 1:
+        spans.append(span)
+    for span in spans:
+        secs = [x for p in span for x in out.get(p.no, [])]
+        opener = next((x for x in secs if x.types), None)
+        container = next((t for t in (opener.types if opener else []) if kw.types[t].contains), None)
+        if container is None:
+            continue
+        mine = set(kw.types[container].parts) | set(kw.types[container].contains)
+        # The types made of the parts it contains are what its schedules look like (audited statements, for a return's
+        # balance sheet): placed as one of them, a section of these pages is the container's.
+        lookalike = {t for t, tt in kw.types.items() if set(tt.parts) & set(kw.types[container].contains)}
+        moved, prev_mine = [], True
+        for x in secs:
+            part = (x.signals or {}).get("part")
+            ours = (container in x.types or not x.types or part in mine
+                    or (x.placed_by in ("continued", "gap") and prev_mine)
+                    or all(t in lookalike or K.within(cfg, t, container) for t in x.types))
+            if ours and container not in x.types:
+                x.note = (f"prints the running line of the {container} it sits in"
+                          + (f", whose form holds {', '.join(x.types)} pages" if x.types else ""))
+                x.types, x.placed_by = [container], "continued"
+                moved.append(x.page)
+            prev_mine = ours
+        trace.append({"step": "bound", "type": container, "pages": [span[0].no, span[-1].no], "moved": sorted(set(moved))})
 
 
 def _carry_through_continuations(cfg: IngestionConfig, order: list[Section]) -> None:

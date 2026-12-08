@@ -155,8 +155,20 @@ spread_basis:
 
 gst_outward: {table: outward_supplies, wordings: [outward taxable supplies, other outward supplies], column: taxable_value}
 
-# The lines of an income tax return's computation compared with the books
-# (TX-02 book profit, TX-03 turnover). Rows found by their printed label.
+# The lines of an income tax return compared with the books and the other sources (TX-02 book profit, TX-03 to
+# TX-05 turnover): from its computation, and from the balance sheet and profit and loss account the forms for
+# businesses print (ITR-3, 5, 6; one year, in rupees). A list names the places in order: the first the return prints
+# is used. Rows found by their printed label; derived lines (total borrowings) are summed as for the statements.
 itr_lines:
-  profit_before_tax: {table: income_computation, wordings: [profit as per profit and loss, profit as per statement of profit and loss, profit before tax as per profit and loss, profit before tax as per statement of profit and loss, profit as per p and l], column: amount}
-  turnover:          {table: income_computation, wordings: [revenue from operations, gross receipts, turnover, sales turnover, total sales], column: amount}
+  profit_before_tax:
+    - {table: income_computation, wordings: [profit as per profit and loss, profit as per statement of profit and loss, profit before tax as per profit and loss, profit before tax as per statement of profit and loss, profit as per p and l], column: amount}
+    - {table: profit_and_loss, wordings: [net profit before taxes, profit before taxes, profit before tax], column: current_period}
+  turnover:
+    - {table: income_computation, wordings: [revenue from operations, gross receipts, turnover, sales turnover, total sales], column: amount}
+    - {table: profit_and_loss, wordings: [total revenue from operations, revenue from operations], column: current_period}
+  revenue_from_operations: {table: profit_and_loss, wordings: [total revenue from operations, revenue from operations], column: current_period}
+  profit_after_tax:        {table: profit_and_loss, wordings: [profit after tax], column: current_period}
+  net_worth:               {table: balance_sheet, wordings: [total shareholders fund, total equity], column: current_period}
+  long_term_borrowings:    {table: balance_sheet, wordings: [total long term borrowings], column: current_period}
+  short_term_borrowings:   {table: balance_sheet, wordings: [total short term borrowings], column: current_period}
+  total_assets:            {table: balance_sheet, wordings: [total assets], column: current_period}

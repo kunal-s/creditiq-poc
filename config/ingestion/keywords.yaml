@@ -44,7 +44,14 @@ settings:
     # whose text, its digits read as one mark ("Page 3 of 6"), repeats on `min_share` of the file's pages and on at least
     # `min_pages`. A period it states is the document's, before any other line on the page; pages that share it are one
     # document's, however many of them are too plain to type.
-    furniture: {edge_lines: 3, min_share: 0.5, min_pages: 3}
+    # `content: false`: a running line names the document (its title phrases count on each page), but the labels it
+    # carries (an acknowledgement number, a date of filing) are printed on every page whatever the page holds, so a
+    # page's content phrases are not read from it; a type's own words over a run still are.
+    # `binds: true`: pages printing the same running line, one with at least `bind_min_words` words besides
+    # `bind_ignore` ("Page 3 of 6" binds nothing), that open as a type with `contains` are that type's, where their
+    # sections are placed as one of the parts it contains (a return's balance sheet schedule is the return's).
+    furniture: {edge_lines: 3, min_share: 0.5, min_pages: 3, content: false, binds: true, bind_min_words: 3,
+                bind_ignore: [page, of, continued, contd]}
   zone_weights: {title: 3, footer: 2}   # what a title phrase counts for in each zone; content phrases count their weight anywhere
   full: 6                    # a part with this much evidence scores 1.0 (a part may set its own)
   page_threshold: 0.5
@@ -68,6 +75,7 @@ settings:
     lookalike_base: 0.5        # a type with its own words scores its best part x (base + (1 - base) x own words over the run)
     missing_part_factor: 0.5   # a type lacking a part it needs (a return without its computation) keeps this share
     subsumed_factor: 0.5       # a type all of whose parts another eligible type has keeps this share
+    title_outranks: true       # on a page, a part none of whose titles is printed scores no higher than the best titled part
   matching:
     # Inside a word with letters, a digit a scan confuses with a letter reads as that letter ("B0ARD" is board); a number,
     # or a code starting with a digit (3b, 26as), stays. For matching words; identifiers have fields.yaml identifier_reading.
@@ -1277,6 +1285,9 @@ types:
     identity: {by: period, period: [assessment_year]}
     parts: [itr_acknowledgement_page, itr_computation, itr_form]
     needs_part: [itr_computation, itr_form]
+    # The forms for businesses (ITR-3, 5, 6) print the balance sheet, the manufacturing, trading and profit and loss
+    # accounts, the quantitative details and the tax deducted at source among their schedules.
+    contains: [balance_sheet, profit_and_loss, stock_statement, tax_credit_statement]
   itr_acknowledgement:
     identity: {by: period, period: [assessment_year]}
     parts: [itr_acknowledgement_page]

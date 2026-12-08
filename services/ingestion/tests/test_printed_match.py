@@ -63,3 +63,27 @@ def test_a_value_that_wraps_onto_the_next_line_is_found_from_the_line_it_starts_
     got = ground("Eighteenth day of March Two Thousand Sixteen", [lines[0].id], by_id)
     assert not isinstance(got, str) and got[3]["Eighteenth day of March Two Thousand Sixteen"] == \
         "Eighteenth day of March Two Thousand Sixteen"
+
+
+def test_a_line_holding_only_part_of_the_value_does_not_print_it():
+    assert shown("GIGSTECH SOFTWARE SOLUTIONS PRIVATE LIMITED", "LIMITED") is None
+    assert shown("INFORMATION TECHNOLOGY AND SOFTWARE SERVICES", "SOFTWARE SERVICES") is None
+
+
+def test_a_value_wrapped_over_lines_the_model_named_is_kept_whole():
+    from ingestion.pageindex import Line, Page, Word
+    from ingestion.stages.extract.llm_extract import ground
+
+    texts = ["4 Name of Shop /Establishment  :  KESTREL FABRICATORS PRIVATE", "LIMITED",
+             "5 Shop / Establishment Address  :  KESTREL FABRICATORS PRIVATE", "LIMITED,H-NO 6-7/F4, FLAT F-4, SAI",
+             "RESIDENCY, BAPU NAGAR,", "6 Number of Employees  :  3"]
+    lines = [Line(1, i, t, [Word(t, 0, i * 12, 100, i * 12 + 10)], [(0, len(t))]) for i, t in enumerate(texts)]
+    page = Page(1, "text_layer", 600, 800, [w for l in lines for w in l.words], lines)
+    by_id = {l.id: (page, l) for l in lines}
+    name = "KESTREL FABRICATORS PRIVATE\nLIMITED"
+    got = ground(name, [lines[0].id, lines[1].id], by_id)
+    assert not isinstance(got, str) and got[3][name] == "KESTREL FABRICATORS PRIVATE LIMITED"
+    address = "KESTREL FABRICATORS PRIVATE\nLIMITED,H-NO 6-7/F4, FLAT F-4, SAI\nRESIDENCY, BAPU NAGAR,"
+    got = ground(address, [lines[2].id, lines[3].id, lines[4].id], by_id)
+    assert not isinstance(got, str) and got[3][address] == \
+        "KESTREL FABRICATORS PRIVATE LIMITED,H-NO 6-7/F4, FLAT F-4, SAI RESIDENCY, BAPU NAGAR,"

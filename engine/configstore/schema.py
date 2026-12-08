@@ -1023,8 +1023,11 @@ class StatementsSection(BaseModel):
     not printed; a line not listed here stays missing and blocks whatever is derived from it."""
     gst_outward: GstLine
     """GST turnover: every row of the return's table that matches is summed."""
-    itr_lines: dict[str, StatementLine] = Field(default_factory=dict)
-    """Lines of an income tax return's computation, compared with the books (TX-02, TX-03)."""
+    itr_lines: dict[str, StatementLine | list[StatementLine]] = Field(default_factory=dict)
+    """Lines of an income tax return, compared with the books and the other sources (TX-02 to TX-05): from its
+    computation, and from the balance sheet and profit and loss account the forms for businesses print. A list names
+    the places a line may be printed, in order: the first the return prints is the one used. A line `derived` names
+    whose parts the return prints is derived the same way, when the return does not print it."""
     groups: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
     """Per statement table, its top-level groups (equity and liabilities, assets) and the headings that open each."""
     sections: dict[str, dict[str, StatementSection]] = Field(default_factory=dict)

@@ -32,6 +32,7 @@ from .configstore.schema import PartyList
 from .contracts import Party
 from .lap import PRODUCT as LAP_PRODUCT
 from .names import normalise_name, similarity, tokens
+from .identifiers import validate_din, validate_pan_format
 from .review_items import close_item, raise_item
 from .util import stable_id
 
@@ -60,7 +61,7 @@ def party_entries(fields: dict[str, tuple[object, int | None]], spec: PartyList)
     for key, (value, page) in fields.items():
         m = _ITEM.match(key)
         if m and m[1] == spec.field and value:
-            items.append((int(m[2]), {"name": str(value), "page": page, "din": None, "pan": None, "designation": None}))
+            items.append((int(m[2]), {**_listed(str(value)), "page": page}))
     entries = [e for _, e in sorted(items, key=lambda p: p[0])]
     if spec.din_field:
         found = []
@@ -71,8 +72,28 @@ def party_entries(fields: dict[str, tuple[object, int | None]], spec: PartyList)
         dins = [din for _, din in sorted(found, key=lambda p: p[0])]
         if len(dins) == len(entries):  # one per name, or none are trusted
             for entry, din in zip(entries, dins):
-                entry["din"] = din
+                entry["din"] = din or entry["din"]
     return entries
+
+
+_DIN = re.compile(r"\bDIN\b\W{0,4}(\d{8})\b", re.IGNORECASE)
+_PAN = re.compile(r"\b([A-Z]{5}\d{4}[A-Z])\b")
+
+
+def _listed(text: str) -> dict:
+    """A person in a list of names, with the identifiers the item prints by their own names and forms (a DIN, a PAN).
+    The text stays as printed: what else an item carries ("Mr. A B C, Managing Director") is told apart by matching
+    it against the case's other parties (_contains), not by a list of titles or designations."""
+    din, pan = _DIN.search(text), _PAN.search(text)
+    return {"name": text.strip(), "din": din[1] if din and validate_din(din[1]) else None,
+            "pan": pan[1] if pan and validate_pan_format(pan[1]) else None, "designation": None}
+
+
+def _contains(longer: str, shorter: str) -> bool:
+    """Whether every word of one name (two words or more) is in the other: the same person, named once alone and once
+    with what a list printed around the name."""
+    a, b = tokens(longer), tokens(shorter)
+    return len(b) >= 2 and len(b) < len(a) and set(b) <= set(a)
 
 
 @dataclass
@@ -164,7 +185,12 @@ def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[
             return
         for q in parties:
             same = (p.pan and q.pan and p.pan == q.pan) or (p.din and q.din and p.din == q.din)
-            if same or (q.role != "borrower" and p.role != "borrower" and similarity(p.name, q.name) >= tol):
+            differ = (p.pan and q.pan and p.pan != q.pan) or (p.din and q.din and p.din != q.din)
+            people = q.role != "borrower" and p.role != "borrower"
+            if same or people and not differ and (similarity(p.name, q.name) >= tol or _contains(p.name, q.name)
+                                                  or _contains(q.name, p.name)):
+                if _contains(q.name, p.name):
+                    q.name = p.name               # the name alone, not the list item it was printed in
                 q.pan = q.pan or p.pan
                 q.din = q.din or p.din
                 if q.role == "promoter" and p.role != "promoter":
@@ -411,6 +437,10 @@ def _attribute(
         scored = sorted(((similarity(name, p.name), p.ord, p) for p in people), key=lambda s: (-s[0], s[1]))
         if scored and scored[0][0] >= tol:
             match = scored[0][2]
+        else:
+            # A party known only as a list printed it ("Mr. A B C, Managing Director"): the one whose name holds this.
+            holding = [p for p in people if _contains(p.name, name)]
+            match = holding[0] if len(holding) == 1 else None
     labelled = _hint_party(doc["label_hint"], people)
     if match is not None and name and (pan or din or aadhaar) and similarity(name, match.name) < tol:
         # An identifier names one party and the printed name another: the document is internally

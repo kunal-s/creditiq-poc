@@ -1021,8 +1021,8 @@ def _turnover(b: Build, credits_by_month: dict, coverage: dict[str, set[tuple[in
                                             value=value, evidence=declared.evidence,
                                             relies_on_manual=declared.relies_on_manual))
 
-    # The income tax return: the turnover its computation shows (statements.itr_lines), for the
-    # financial year the return covers (TX-03 to TX-05).
+    # The income tax return: the turnover it shows (statements.itr_lines: its computation, else its own profit and
+    # loss account), for the financial year the return covers (TX-03 to TX-05).
     for t in tax_years:
         line = t.lines.get("turnover")
         end = parse_date(t.fy_end)

@@ -371,12 +371,22 @@ class Evaluator:
     def sections(self, docs: list[Doc], required: list[str]) -> list[Deficiency]:
         """Statements the document must carry: a table of printed rows for each (F-13.2)."""
         out = []
+
+        def carries(doc: Doc, section: str) -> bool:
+            return any(k.startswith(f"{section}[") and v[0] is not None for k, v in doc.fields.items())
+
+        # A file's statements are one submission: a part the reader split off on its own (an accountant's certificate
+        # page) is not missing a statement another part of the same file carries.
+        by_file: dict[str, list[Doc]] = {}
+        for d in docs:
+            by_file.setdefault(d.row["file_id"], []).append(d)
         for d in docs:
             if any(df.get("code") == "pages_absent" for df in d.defects):
                 continue  # reported from the defect itself
             if not required:
                 continue
-            absent = [s for s in required if not any(k.startswith(f"{s}[") and v[0] is not None for k, v in d.fields.items())]
+            absent = [s for s in required if not carries(d, s)
+                      and not any(carries(o, s) for o in by_file[d.row["file_id"]] if o is not d)]
             if absent:
                 what = " and ".join(SECTION_LABEL.get(s, s) for s in absent)
                 out.append(

@@ -896,6 +896,62 @@ class PdNoteConfig(BaseModel):
     key not given keeps the download's own wording."""
 
 
+LapCamKind = Literal[
+    "lap_glance", "lap_applicants", "lap_business", "lap_bureau", "lap_banking", "lap_income", "lap_obligations",
+    "lap_property", "lap_valuation", "lap_eligibility", "lap_cross_verification", "lap_policy", "lap_verification",
+    "lap_documentation", "lap_conditions",
+]
+"""What a loan against property memo's part is drafted from (docs/lap-functional-requirements.md L-29)."""
+
+
+class LapCamPartDef(BaseModel):
+    id: str
+    kind: LapCamKind
+    title: str
+
+
+class LapCamSectionDef(BaseModel):
+    """A loan against property memo section: drafted from its parts in order, or (no parts) left for the analyst."""
+
+    id: str
+    title: str
+    purpose: str | None = None
+    parts: list[LapCamPartDef] = Field(default_factory=list)
+
+    def drafted_from(self) -> list[LapCamPartDef]:
+        return self.parts
+
+
+class LapCamLayout(BaseModel):
+    """config/cam.yaml `lap`: the loan against property memo's own layout (L-29.1). The risks close the memo as
+    business banking's summary does, then the recommendation and the sign-off."""
+
+    title: str
+    product_label: str = "Loan against property"
+    template_note: str | None = None
+    interim_template: bool = True
+    sections: list[LapCamSectionDef] = Field(min_length=1)
+    summary_title: str
+    summary_purpose: str | None = None
+    recommendation_title: str
+    recommendation_purpose: str | None = None
+    recommendation_prompts: list[str] = Field(default_factory=list)
+    sign_off: list[str] = Field(default_factory=list)
+    labels: dict[str, str] = Field(default_factory=dict)
+    """Labels of the memo's header lines and the downloads, by key; a key not given keeps the engine's wording."""
+
+    @model_validator(mode="after")
+    def _unique(self) -> "LapCamLayout":
+        sections = [s.id for s in self.sections]
+        parts = [p.id for s in self.sections for p in s.parts]
+        kinds = [p.kind for s in self.sections for p in s.parts]
+        for what, seen in (("section id", sections), ("part id", parts), ("kind", kinds)):
+            twice = sorted({x for x in seen if seen.count(x) > 1})
+            if twice:
+                raise ValueError(f"cam.yaml lap: each {what} is used once; twice: {', '.join(twice)}")
+        return self
+
+
 class CamSectionConfig(BaseModel):
     """config/cam.yaml (F-23.1, F-24). A version published before the title, the template note, the
     recommendation prompts, the sign-off, the labels and the PD note's wording existed reads them as
@@ -921,6 +977,8 @@ class CamSectionConfig(BaseModel):
     """The headings and labels inside the downloaded memo, by key (case_id, sources, summary_findings,
     …); a key not given keeps the download's own wording."""
     pd_note: PdNoteConfig = Field(default_factory=PdNoteConfig)
+    lap: LapCamLayout | None = None
+    """The loan against property memo (L-29); None in a version published before it."""
 
 
 class StatementLine(BaseModel):

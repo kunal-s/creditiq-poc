@@ -312,7 +312,9 @@ label_keywords_by_product:
     loan_statement: ['loan\s*(account\s*)?statement']
     repayment_schedule: ['repayment', 'amorti[sz]ation', 'emi\s*schedule']
     lender_document_list: ['list\s+of\s+documents']
-    property_title: ['sale\s*deed', 'title', 'agreement\s+for\s+sale', 'conveyance', 'gift\s*deed']
+    # 'title' alone names the title document or its chain, never a title search report (its own type).
+    property_title: ['sale\s*deed', 'title(?!\s*search)', 'agreement\s+for\s+sale', 'conveyance', 'gift\s*deed']
+    title_search_report: ['title\s*search']
     property_tax_receipt: ['property\s*tax', 'tax\s*receipt']
     valuation_report: ['valuation']
     property_completion: ['occupancy', 'completion']

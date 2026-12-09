@@ -25,8 +25,10 @@ import { TemplatePicker } from "./CamTemplates";
 // did.
 //
 // Test ids:
-//   cam-review               the view: cam-review-meta (as of, configuration, run) with the
-//                            downloads; cam-review-banner while a blocking discrepancy is open
+//   cam-review               the view: cam-header (a loan against property memo's header lines,
+//                            cam-header-fact each), cam-review-meta (as of, configuration, run)
+//                            with the downloads; cam-review-banner while a blocking discrepancy is
+//                            open
 //   cam-review-nav           the sections: cam-review-nav-item each (data-section, data-state,
 //                            aria-current on the one shown)
 //   cam-review-state         the draft's state: cam-state-citations, cam-state-edited,
@@ -181,6 +183,25 @@ function ReviewBody({ caseId, m }: { caseId: string; m: Cam }) {
 
   return (
     <div className="space-y-4" data-testid="cam-review">
+      {/* A memo whose product names its header lines (a loan against property memo: product, case
+          type, application, applicants, status); the engine words them from configuration. */}
+      {(m.header ?? []).length > 0 && (
+        <dl
+          className="flex flex-wrap gap-x-5 gap-y-1 text-[12px] leading-snug"
+          data-testid="cam-header"
+        >
+          {(m.header ?? []).map((f) => (
+            <div
+              key={f.label}
+              className="flex min-w-0 items-baseline gap-1.5"
+              data-testid="cam-header-fact"
+            >
+              <dt className="shrink-0 text-muted-foreground">{f.label}</dt>
+              <dd className="min-w-0 font-medium text-foreground">{f.value.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div
         className="flex flex-wrap items-center justify-between gap-3"
         data-testid="cam-review-meta"
@@ -236,9 +257,12 @@ function ReviewBody({ caseId, m }: { caseId: string; m: Cam }) {
               <p className="mt-0.5 text-[12px] text-muted-foreground">
                 {t("outputs.review.sectionCount", { n: total })}
               </p>
-              <div className="mt-2.5">
-                <TemplatePicker caseId={caseId} m={m} />
-              </div>
+              {/* Templates arrange business banking's memo; a loan against property memo has its own layout. */}
+              {m.product !== "lap" && (
+                <div className="mt-2.5">
+                  <TemplatePicker caseId={caseId} m={m} />
+                </div>
+              )}
             </header>
             <ol className="space-y-0.5 p-2">
               {shown.map((s) => (

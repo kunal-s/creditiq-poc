@@ -250,7 +250,7 @@ PAN, then these, then name: engine/lap/parties.py)."""
 #: Identifier kinds a field rule may scan for, and that `format:` validators check (stages/extract/identifiers.py).
 IDENTIFIER_KINDS = set(_IDENTIFIER_PATTERNS)
 #: Normalisers a field rule may name (stages/extract/normalise.py); the default follows the field type.
-NORMALISERS = {"date", "number", "text", "present"}
+NORMALISERS = {"date", "number", "text", "present", "financial_year", "years"}
 
 
 class PageScope(Strict):

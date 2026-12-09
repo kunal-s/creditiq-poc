@@ -350,8 +350,12 @@ def cam_workbook(cam: Cam, logo: bytes | None = None) -> bytes:
     })
     fm = _Formats(wb)
     taken: set[str] = set()
+    # A memo whose product names its header lines leads with them (the applicants are in the title above).
+    lead = [f"{clean(f.label)}: {clean(f.value.text)}" for f in cam.header
+            if clean(f.label) != words("applicants")] if cam.header else []
     facts = " · ".join(p for p in (
-        f"{words('case_id')}: {clean(cam.case_id)}",
+        *lead,
+        "" if lead else f"{words('case_id')}: {clean(cam.case_id)}",
         f"{words('drafted_as_of')} {_date(cam.as_of)}",
         f"{words('configuration')}: {_version(cam.config_label, cam.config_version)}",
         f"{words('run')}: {clean(cam.run_id)}" if clean(cam.run_id) else "",

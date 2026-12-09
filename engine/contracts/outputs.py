@@ -449,6 +449,11 @@ class Cam(BaseModel):
     borrower: str
     as_of: str
     """The date the case's data is read as of: the memo says what was on file then."""
+    product: Literal["bbg", "lap"] = "bbg"
+    """The product whose memo this is: a loan against property memo has its own layout (L-29) and no templates."""
+    header: list[CamFact] = Field(default_factory=list)
+    """The memo's header lines where its product names them (L-29.4: product, case type, application, applicants,
+    status); none for business banking, whose header is the borrower and the case."""
     config_version: str
     config_label: str = ""
     """The configuration version as people know it, e.g. "Version 15 (published 13 Oct 2026)"."""

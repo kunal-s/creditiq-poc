@@ -211,8 +211,57 @@ def to_text(raw: str) -> str | None:
     return s or None
 
 
+_FY_SPAN = re.compile(r"(?:F\.?\s*Y\.?\s*)?(20\d{2})\s*[-–/]\s*(20\d{2}|\d{2})\b", re.IGNORECASE)
+_FY_SHORT = re.compile(r"^\s*FY\s*20\d{2}\s*$", re.IGNORECASE)
+_FY_END = re.compile(r"(?:year|period)\s+(?:ended|ending)\s+(?:on\s+)?(.+)", re.IGNORECASE)
+
+
+def to_financial_year(raw: str) -> str | None:
+    """A financial year as the form checks expect it, 2025-26: a span as printed ("2025-26", "F.Y. 2025-2026"), "FY2026"
+    as it is, or the year a closing date ends ("Year ended 31 March 2026" is 2025-26: an Indian financial year runs
+    April to March)."""
+    s = collapse_ws(raw or "").strip()
+    if _FY_SHORT.match(s):
+        return s
+    span = _FY_SPAN.search(s)
+    if span:
+        start, end = int(span.group(1)), span.group(2)
+        if int(end[-2:]) == (start + 1) % 100:
+            return f"{start}-{end[-2:]}"
+    ended = _FY_END.search(s)
+    when = (to_date(ended.group(1)) or to_date(ended.group(1).replace(".", "/"))) if ended else None
+    if when:
+        year, month = int(when[:4]), int(when[5:7])
+        start = year - 1 if month <= 3 else year
+        return f"{start}-{str(start + 1)[2:]}"
+    return None
+
+
+_YEARS = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*(?:years?|yrs?)\b\.?", re.IGNORECASE)
+_BARE_NUMBER = re.compile(r"\d{1,3}(?:\.\d+)?")
+
+
+def to_years(raw: str) -> int | float | None:
+    """A number of years as a valuer writes it ("46 years, taking a total life of 60 years for an RCC",
+    "14 years (built in 2012)"): the first figure followed by years, or a figure printed alone. A year of
+    construction ("Built in 1980") is not a number of years."""
+    s = collapse_ws(raw or "").strip()
+    m = _YEARS.search(s)
+    figure = m.group(1) if m else (s if _BARE_NUMBER.fullmatch(s) else None)
+    if figure is None:
+        return None
+    d = Decimal(figure)
+    return int(d) if d == d.to_integral_value() else float(d)
+
+
 def normalise(raw: str, kind: str) -> tuple[object | None, str | None]:
     """(value, reason-if-unparseable)."""
+    if kind == "years":
+        v = to_years(raw)
+        return v, None if v is not None else "unparseable_years"
+    if kind == "financial_year":
+        v = to_financial_year(raw)
+        return v, None if v else "unparseable_financial_year"
     if kind == "present":
         # A yes/no fact read from the wording that states it ("Material Uncertainty Related to Going
         # Concern"): verified wording on the page means true. Nothing found stays missing, never false.

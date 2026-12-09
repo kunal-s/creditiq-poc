@@ -172,3 +172,128 @@ pd_note:
     source_document: Document
     source_file: File
     source_pages: Pages
+
+# The loan against property memo (docs/lap-functional-requirements.md L-29), the layout a LAP case's memo
+# follows. Until RBL's LAP CAM format arrives it is the interim layout of L-29 and says so on its face; then
+# its sections follow RBL's format. Each part's `kind` says what it is drafted from. The risks and mitigants
+# close the memo as the business banking memo's risk assessment does (the findings, deviations, norms not
+# assessed and open queries), then the recommendation and the sign-off.
+lap:
+  title: Credit Appraisal Memo
+  product_label: Loan against property
+  template_note: "Interim layout"
+  interim_template: true
+  sections:
+    - id: lap-glance
+      title: Proposal at a Glance
+      purpose: The request, what the documents allow, and where the case stands against policy.
+      parts:
+        - {id: lap-glance, kind: lap_glance, title: Proposal at a glance}
+    - id: lap-applicants
+      title: Applicant Profiles
+      purpose: Each applicant's role, profile, age and identity, and the income they bring.
+      parts:
+        - {id: lap-applicants, kind: lap_applicants, title: Applicant profiles}
+    - id: lap-business
+      title: Business or Employment
+      purpose: What each earning applicant does, for how long, and the registrations on file.
+      parts:
+        - {id: lap-business, kind: lap_business, title: Business or employment}
+    - id: lap-bureau
+      title: Bureau Summary
+      purpose: Each applicant's consumer bureau report against the bureau norms.
+      parts:
+        - {id: lap-bureau, kind: lap_bureau, title: Bureau summary}
+    - id: lap-banking
+      title: Banking
+      purpose: The statements on file, the credits they show and the instalments paid from them.
+      parts:
+        - {id: lap-banking, kind: lap_banking, title: Banking}
+    - id: lap-income
+      title: Income Assessment
+      purpose: Each applicant's income under every program worked out, the program applied and why.
+      parts:
+        - {id: lap-income, kind: lap_income, title: Income assessment}
+    - id: lap-obligations
+      title: Obligations, Exposure and FOIR
+      purpose: The loans that continue after this one, the proposed instalment and the FOIR against its cap.
+      parts:
+        - {id: lap-obligations, kind: lap_obligations, title: Obligations, exposure and FOIR}
+    - id: lap-property
+      title: Property and Legal
+      purpose: Each property offered, its owners, the documents on file and the legal opinion.
+      parts:
+        - {id: lap-property, kind: lap_property, title: Property and legal}
+    - id: lap-valuation
+      title: Valuation and LTV
+      purpose: The valuation reports, the value used and the loan to value against its cap.
+      parts:
+        - {id: lap-valuation, kind: lap_valuation, title: Valuation and LTV}
+    - id: lap-eligibility
+      title: Eligibility Summary
+      purpose: The loan each constraint allows, the one that binds, and the shortfall or headroom.
+      parts:
+        - {id: lap-eligibility, kind: lap_eligibility, title: Eligibility summary}
+    - id: lap-cross-verification
+      title: Cross-Verification Results
+      purpose: Where the documents disagree with each other or with the application, and how each was decided.
+      parts:
+        - {id: lap-cross-verification, kind: lap_cross_verification, title: Cross-verification results}
+    - id: lap-policy
+      title: Policy Compliance and Deviations
+      purpose: Every norm with its actual against the requirement, and the deviations by category.
+      parts:
+        - {id: lap-policy, kind: lap_policy, title: Policy compliance and deviations}
+    - id: lap-verification
+      title: Verification and PD Observations
+      purpose: The field, RCU, legal and technical verifications and their outcomes.
+      parts:
+        - {id: lap-verification, kind: lap_verification, title: Verification and PD observations}
+    - id: lap-documentation
+      title: Documentation Status
+      purpose: The checklist by stage, per applicant and per property.
+      parts:
+        - {id: lap-documentation, kind: lap_documentation, title: Documentation status}
+    - id: lap-conditions
+      title: Proposed Conditions
+      purpose: What would be asked for before disbursal and after it, for the analyst to accept or change.
+      parts:
+        - {id: lap-conditions, kind: lap_conditions, title: Proposed conditions}
+  summary_title: Risks and Mitigants
+  summary_purpose: The findings, deviations, norms not assessed and open queries the risk rests on.
+  recommendation_title: Recommendation
+  recommendation_purpose: The analyst's recommendation to the approving authority.
+  recommendation_prompts:
+    - Recommendation
+    - Terms and conditions
+    - Deviations recommended for approval
+    - Decision of the approving authority
+  sign_off: [Prepared by, Recommended by, Approved by]
+  # The memo's header lines (L-29.4) and the downloads' labels, by key.
+  labels:
+    bank: RBL Bank · Loan Against Property
+    borrower: Applicants
+    case_id: Case ID
+    product: Product
+    case_type: Case type
+    application_id: Application ID
+    applicants: Applicants
+    status: Status
+    drafted_as_of: Drafted from the data on file as of
+    configuration: Configuration version
+    run: Cross-check run
+    summary_findings: Findings
+    summary_no_findings: "No discrepancy in cross-check run {run}."
+    summary_incomplete: Checks not completed
+    summary_deviations: Deviations from policy norms
+    summary_unassessed: Norms not assessed
+    summary_queries: Open queries
+    sign_name: Name
+    sign_designation: Designation
+    sign_signature: Signature
+    sign_date: Date
+    sources: Sources
+    source_no: "No."
+    source_document: Document
+    source_file: File
+    source_pages: Pages

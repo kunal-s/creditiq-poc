@@ -1339,6 +1339,13 @@
             "title": "Copilot",
             "type": "boolean"
           },
+          "header": {
+            "items": {
+              "$ref": "#/components/schemas/CamFact"
+            },
+            "title": "Header",
+            "type": "array"
+          },
           "interim_template": {
             "title": "Interim Template",
             "type": "boolean"
@@ -1349,6 +1356,15 @@
             },
             "title": "Labels",
             "type": "object"
+          },
+          "product": {
+            "default": "bbg",
+            "enum": [
+              "bbg",
+              "lap"
+            ],
+            "title": "Product",
+            "type": "string"
           },
           "rating_note": {
             "anyOf": [

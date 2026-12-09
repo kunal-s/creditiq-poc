@@ -25,7 +25,8 @@ OPTION_LISTS = {
 WORD_LISTS = ("property_context", "value_words", "outstanding_words", "request_words", "tenor_years",
               "tenor_months", "application_id_labels", "total_words", "income_words", "obligation_words",
               "monthly_words", "annual_words", "non_person_words", "lender_words", "owner_words",
-              "property_labels", "property_detail_labels", "occupancy_generic", "states")
+              "property_labels", "property_detail_labels", "occupancy_generic", "states", "form60_words",
+              "organisation_endings", "ignored_phrases")
 
 
 class PrefillConfigError(ValueError):

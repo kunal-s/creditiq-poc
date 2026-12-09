@@ -369,11 +369,27 @@ def _has(words: list[str], where: str) -> bool:
     return any(re.search(rf"(?<![a-z]){re.escape(w.lower())}(?![a-z])", where.lower()) for w in words)
 
 
+LEADING_DATE = re.compile(r"^\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}[ -][A-Za-z]{3,9}[ -,]+\d{4})")
+"""A date at the start of a cell: some bureau layouts set the next column so close that the reader takes the two as
+one cell ("22-11-2026 Quickcred Finance Ltd")."""
+
+
 def _row_date(row: dict, *names: str) -> date | None:
     for name in names:
-        if row.get(name) and (parsed := parse_date(row[name].value)):
+        if not row.get(name):
+            continue
+        value = row[name].value
+        parsed = parse_date(value)
+        if parsed is None and isinstance(value, str) and (lead := LEADING_DATE.match(value)):
+            parsed = parse_date(lead.group(1))
+        if parsed:
             return parsed
     return None
+
+
+def _report_date(report) -> date | None:
+    stored = report.get("report_date") if report else None
+    return parse_date(stored.value) if stored else None
 
 
 def adverse_accounts_36m(env: Env, a: LapApplicant) -> Fact:
@@ -388,7 +404,10 @@ def adverse_accounts_36m(env: Env, a: LapApplicant) -> Fact:
         status = text(r["status"].value).lower() if r.get("status") else ""
         if not _has(words, status):
             continue
-        when = _row_date(r, "date_closed", "date_reported", "date_opened")
+        # An account written off or settled is dated by its closing or reporting date; where the report gives
+        # neither, the status is as reported on the report's own date (never the date it was opened: a loan opened
+        # years ago may have been settled last year).
+        when = _row_date(r, "date_closed", "date_reported") or _report_date(report)
         if when is None or since <= when <= env.as_of:
             hits.append(r)
             cells.append(r["status"])

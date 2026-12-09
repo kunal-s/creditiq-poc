@@ -162,7 +162,7 @@ required_fields:
 
 types:
   certificate_of_incorporation:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: company_name, cin: cin}
     fields:
       company_name: {aliases: ['Name of Company'], llm_hint: 'the full legal name of the company, as printed in the certificate text (for example "X PRIVATE LIMITED")'}
@@ -177,7 +177,7 @@ types:
       former_name: {llm_hint: 'the former name of the company, printed only on a fresh certificate issued after a change of name; null if not stated'}
 
   memorandum_articles_of_association:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: company_name, cin: cin}
     fields:
       company_name: {patterns: ['The name of the company is\s+(.+?)\.\s*$'], llm_hint: 'the name of the company, from the name clause (for example "The name of the company is X PRIVATE LIMITED")'}
@@ -201,7 +201,7 @@ types:
           signature: [signature]
         ignore: [signature]
   company_pan:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: company_name, pan: pan}
     fields:
       company_name: {aliases: ['Name'], llm_hint: 'the name of the company printed on the PAN card or allotment letter'}
@@ -210,7 +210,7 @@ types:
       date_of_incorporation: {aliases: ['Date of Incorporation(?:/Formation)?'], llm_hint: 'the date of incorporation or formation printed on the e-PAN ("Date of Incorporation/Formation"), copied as printed; null if not printed'}
 
   director_kyc:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: person_name, pan: pan, din: din, dob: date_of_birth}
     fields:
       father_or_spouse_name: {llm_hint: "the father's or spouse's name, if stated; null if not"}
@@ -229,7 +229,7 @@ types:
       expiry_date: {aliases: ['Date of Expiry', 'Expiry Date', 'Valid Until'], llm: false}
 
   board_resolution_borrowing:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: company_name}
     fields:
       resolution_number: {llm_hint: 'the resolution number or reference, if stated; null if not'}
@@ -250,8 +250,8 @@ types:
       certified_by: {llm_hint: 'who certified the copy of the resolution, from the certification block ("Certified true copy ... For <Company> ... Director (DIN ...)"): the name, with designation and DIN as printed'}
 
   audited_financial_statements:
-    # The model reads every field (all pages); code checks each value against its page. The aliases and patterns below are the
-    # fallback when no model is configured.
+    # The aliases and patterns below read first; the model reads what they leave empty; code checks each value against
+    # its page.
     extraction: model
     identity: {name: company_name}
     # Tables found by their column headings, for any layout (Epic 5); the XBRL filing layouts below read that format.
@@ -418,7 +418,7 @@ types:
       pan: {identifier: pan, validators: ['format:pan']}
       taxpayer_name: {aliases: ['Name of (?:the )?(?:assessee|taxpayer)', 'Assessee Name', 'Taxpayer Name', 'Name'], llm_hint: 'the name of the company or person filing, printed under "Name" in Part A on the first page (not a question or a label)'}
       assessment_year: {aliases: ['Assessment Year', 'A\.?Y\.?'], llm_hint: 'the assessment year of the return, written like 2024-25, printed beside "Assessment Year" on the first page'}
-      financial_year: {aliases: ['Financial Year', 'Previous Year'], patterns: ['for the (FY\d{4})'], llm_hint: 'the financial year the return covers, written like 2023-24, copied as the year span only (2023-24), without the words before it, from a heading such as "FINANCIAL YEAR 2023-24"'}
+      financial_year: {aliases: ['Financial Year', 'Previous Year'], patterns: ['for the (FY\d{4})'], normaliser: financial_year, llm_hint: 'the financial year the return covers, written like 2023-24, copied as the year span only (2023-24), without the words before it, from a heading such as "FINANCIAL YEAR 2023-24"'}
       filing_date: {aliases: ['Date of (?:e-?)?Filing', 'Filing Date', 'e-?Filed on', 'Filed on', 'Date of Submission'], patterns: [{regex: 'e-?filing Acknowledgement[^\n]*\n(?:[^\n]*\n)?[^\n]*?\bDate(?:\s*\(DD/MM/YYYY\))?\s+(\d{1,2}[-/]\d{1,2}[-/]\d{4})\b', flags: i}], llm_hint: 'the date of filing, printed as "Date of Filing" in the header at the top of the first page'}
       acknowledgement_number: {aliases: ['e-?Filing Acknowledgement(?: Number| No\.?)?', 'Acknowledgement (?:Number|No\.?)', 'Ack(?:nowledgement)?\.? (?:Number|No\.?)', 'Receipt (?:Number|No\.?)'], llm_hint: 'the acknowledgement number, printed as "Acknowledgement Number" in the header at the top of the first page'}
       gross_total_income: {aliases: ['Gross Total Income'], patterns: ['Gross Total Income\s+([\d,]+)'], llm_hint: 'Part B-TI, the row "Gross Total income (7 - 8)", item 9; the amount in the last column'}
@@ -428,7 +428,11 @@ types:
       refund_amount: {aliases: ['Tax Payable / \(Refund\)', 'Refund(?:able)? Amount', 'Refund Due'], llm_hint: 'Part B-TTI, the row "Refund (If 10e is greater than 9)", item 12; the amount in the last column'}
       # Gross receipts of a profession, or turnover of a business, the return states for presumptive income (sections 44AD and 44ADA); read by rule only.
       presumptive_receipts: {patterns: [{regex: '^\s*(?:Gross receipts|Turnover)[^\n]*?u/s\s*44ADA?\b[^\n]*?(\d[\d,]{4,})\s*$', flags: im}], llm_hint: 'the gross receipts or turnover declared under the presumptive scheme (section 44AD or 44ADA), the amount only; null if the return does not declare them'}
-      itr_form: {patterns: ['\b(ITR-\s?[1-7])\b'], llm_hint: 'the ITR form number printed in the heading of the return, for example "ITR-6"'}
+      # The business's turnover as the return states it on a line of its own (Part A-P&L, or a memo line after the
+      # computation); config/statements.yaml itr_lines.turnover reads it where the computation table prints none.
+      turnover: {patterns: [{regex: '^\s*(?:Gross receipts,? turnover[^\n]*?|Sales\s*/\s*Gross receipts of business[^\n]*?|Revenue from operations[^\n]*?|Gross turnover[^\n]*?)\s(\d[\d,]{4,})\s*$', flags: im}], llm_hint: 'the turnover or gross receipts of the business for the year, the amount only; null if the return states none'}
+      # The acknowledgement lists every form ("Form ITR-1 (SAHAJ), ITR-2, ...") before it names the one filed.
+      itr_form: {patterns: ['Form Number\s*:?\s*(ITR-\s?[1-7])\b', '(?<!Form )(?<!, )\b(ITR-\s?[1-7])\b(?! \(SAHAJ\)| \(SUGAM\)|,)'], llm_hint: 'the ITR form number printed in the heading of the return, for example "ITR-6"'}
       filing_section: {aliases: ['Filed u/s', 'Filed under section'], llm_hint: 'the section the return was filed under, as printed, for example "139(1)" for an original return, "139(4)" belated or "139(5)" revised'}
       verification_mode: {aliases: ['Verified (?:by|using|through)', 'Mode of verification'], llm_hint: 'how the return was verified, as printed: digital signature certificate (DSC) or electronic verification code (EVC); null if not stated'}
     table_keywords:
@@ -439,7 +443,7 @@ types:
           particulars: [particulars, description, head of income]
           amount: [amount]
   gstr_3b:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: legal_name, gstin: gstin}
     fields:
       gstin: {identifier: gstin, validators: ['format:gstin']}
@@ -493,7 +497,7 @@ types:
           outward_taxable: [outward taxable supplies other than zero rated]
         must_have: [outward_taxable]
   gstr_1:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: legal_name, gstin: gstin}
     fields:
       gstin: {identifier: gstin, validators: ['format:gstin']}
@@ -518,7 +522,7 @@ types:
         ignore: [doc_type]
         multi_page: true
   bank_statement:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: account_holder_name}
     fields:
       account_holder_name: {aliases: ['Account Name'], patterns: [{regex: '^\s*STATEMENT OF ACCOUNT\s*\n\s*((?:(?:MRS?|MS|DR|SHRI|SMT)\.?\s+)?[A-Z][A-Z.]*(?:\s[A-Z][A-Z.]*){1,5})(?=\s{2,}|\s*$)', flags: m}, {regex: '^\s*(\S.*?)(?=\s{2,}|\s*$)[^\n]*\n\s*Prop(?:rietor)?\.?\s*:', flags: m}, {regex: '^[^\n]*\bBank(?:[ \t]+(?:Limited|Ltd\.?))?[ \t]*\n[ \t]*(?!STATEMENT\b|ACCOUNT\b|PAGE\b)((?:(?:MRS?|MS|DR|SHRI|SMT|M/S)\.?[ \t]+)?[A-Z][A-Z0-9.&()-]*(?:[ \t][A-Z0-9.&()-]+){1,7})(?=[ \t]{2,}|[ \t]*$)', flags: m}], llm_hint: 'the name of the account holder, as printed'}
@@ -559,7 +563,7 @@ types:
   # Declaration of existing facilities: a table of facilities and one of bank accounts. A nil
   # declaration prints neither; its letterhead carries the identifiers.
   existing_facilities_declaration:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: company_name, pan: pan, cin: cin, gstin: gstin}
     fields:
       company_name: {aliases: ['Name of Company', 'Name of the Company'], patterns: [{regex: '^For\s+(.+?(?:Limited|Ltd\.?|LLP))\s*$', flags: im}], llm_hint: 'the name of the company making the declaration'}
@@ -584,7 +588,7 @@ types:
           account_number: [account number, account no, a c no]
           account_type: [type of account, account type, type]
   sanction_letter:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: borrower_name}
     fields:
       lender_name: {aliases: ['Lender', 'Name of Lender'], patterns: [{regex: '^For\s+(.+?(?:Bank|Limited|Ltd\.?|Finance|Finserv))\s*$', flags: im}], llm_hint: 'the bank or lender issuing the sanction'}
@@ -603,7 +607,7 @@ types:
           emi: [monthly instalment, instalment, emi]
   # The company's PAN is printed above the related parties, so the first PAN on the page is the company's.
   commercial_bureau_report:
-    extraction: model   # the model reads each field; code checks the value on its page; the rules below are the fallback without a model
+    extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: company_name, pan: pan, cin: cin, gstin: gstin}
     fields:
       company_name: {aliases: ['Company Name', 'Name of Company'], llm_hint: 'the name of the company the report is about'}
@@ -974,8 +978,8 @@ types:
       land_area: {aliases: ['Land area(?: \(sq\. ?m\.?\))?', 'Plot area(?: \(sq\. ?m\.?\))?'], llm_hint: 'the land area, the number only'}
       built_up_area: {aliases: ['Built-up area(?: \(sq\. ?m\.?\))?', 'Built up area(?: \(sq\. ?m\.?\))?'], llm_hint: 'the built-up area, the number only'}
       carpet_area: {aliases: ['Carpet area(?: \(sq\. ?m\.?\))?'], llm_hint: 'the carpet area, the number only'}
-      age_years: {aliases: ['Age of the building(?: \(years\))?', 'Age of the property(?: \(years\))?'], llm_hint: 'the age of the building in years, the number only'}
-      residual_life_years: {aliases: ['Residual life(?: \(years\))?', 'Remaining life(?: \(years\))?'], llm_hint: 'the residual life of the building in years, the number only'}
+      age_years: {aliases: ['Age of the building(?: \(years\))?', 'Age of the property(?: \(years\))?'], llm_hint: 'the age of the building in years, the number only', normaliser: years}
+      residual_life_years: {aliases: ['Residual life(?: \(years\))?', 'Remaining life(?: \(years\))?'], llm_hint: 'the residual life of the building in years, the number only', normaliser: years}
       land_rate: {aliases: ['Land rate(?: \(Rs\.? per sq\. ?m\.?\))?', 'Rate of land'], llm_hint: 'the land rate, in rupees, the amount only'}
       market_value: {aliases: ['Market value(?: \(Rs\.?\))?', 'Fair market value(?: \(Rs\.?\))?'], llm_hint: 'the market value of the property, in rupees, the amount only'}
       distress_value: {aliases: ['Distress value(?: \(Rs\.?\))?', 'Forced sale value(?: \(Rs\.?\))?'], llm_hint: 'the distress (forced sale) value, in rupees, the amount only'}

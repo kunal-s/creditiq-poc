@@ -75,6 +75,29 @@ export type Sheet = {
   paragraphs: string[];
 };
 
+/** The least share of its own width a column is narrowed to when the grid fits the width it shows. */
+const FIT_FLOOR = 0.4;
+
+const total = (ws: number[]) => ws.reduce((a, b) => a + b, 0);
+
+/** The grid's columns fitted to the room it shows: stretched in proportion when their content leaves room, so the
+ * sheet has no empty band at its side; narrowed in proportion when it does not (each to no less than FIT_FLOOR of
+ * its own width, nor `least`), so the words wrap rather than the grid scroll sideways. Below that it scrolls. */
+export function fitWidths(natural: number[], room: number, least: number): number[] {
+  const have = total(natural);
+  if (room <= 0 || have <= 0 || have === room) return natural;
+  const floors = natural.map((w) => Math.max(least, Math.round(w * FIT_FLOOR)));
+  if (have > room && total(floors) >= room) return floors;
+  const out =
+    have < room
+      ? natural.map((w) => Math.floor((w * room) / have))
+      : natural.map((w, i) =>
+          Math.floor(w - ((w - floors[i]!) * (have - room)) / (have - total(floors))),
+        );
+  out[out.length - 1]! += room - total(out);
+  return out;
+}
+
 const MACHINE: CamReview = { state: "machine", paragraphs: [], overrides: [], requests: [] };
 
 function cell(text: string, citations: Evidence[] = [], extra: Partial<SheetCell> = {}): SheetCell {

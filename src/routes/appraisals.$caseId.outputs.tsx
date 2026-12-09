@@ -3,6 +3,8 @@ import { AssessmentStage } from "@/components/case/gate/AssessmentStage";
 import { CamReviewView } from "@/components/case/cam/CamReview";
 import { PdNoteView } from "@/components/case/Outputs";
 import { TabSection } from "@/components/case/TabSection";
+import { useCase } from "@/domain/cases";
+import { LAP_PRODUCT } from "@/domain/lap";
 import { stepKicker } from "@/domain/steps";
 import { t } from "@/config/terminology";
 import { cn } from "@/lib/utils";
@@ -33,6 +35,7 @@ function OutputsTab() {
   const { caseId } = Route.useParams();
   const search = Route.useSearch().view;
   const view: View = search === "pd" ? "pd" : "cam";
+  const { data: c } = useCase(caseId);
   return (
     <AssessmentStage caseId={caseId}>
       <div className="pb-10">
@@ -40,7 +43,7 @@ function OutputsTab() {
           id={view}
           kicker={stepKicker(caseId, "outputs")}
           title={t("page.draft.title")}
-          purpose={t("page.draft.purpose")}
+          purpose={t(c?.product === LAP_PRODUCT ? "page.draft.purposeLap" : "page.draft.purpose")}
           actions={
             <nav className="flex gap-1" aria-label={t("caseTab.outputs")}>
               {VIEWS.map((v) => (

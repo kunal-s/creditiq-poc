@@ -215,3 +215,6 @@ def test_a_lap_files_name_suggests_lap_types_only_on_a_lap_case():
     assert "provisional_financial_statements" in hint_types("25 provisional financials h1 fy2026 27", "lap")
     assert hint_types("47 approved plan") == set() and hint_types("47 approved plan", "lap") == {"approved_plan"}
     assert hint_types("47 approved plan", "bbg") == set()
+    # A title search report is named for itself, not for the title document; a title chain is the title document's.
+    assert hint_types("53 title search report", "lap") == {"title_search_report"}
+    assert hint_types("45 title chain neelkamal heights 703", "lap") == {"property_title"}

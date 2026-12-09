@@ -2127,6 +2127,12 @@ def _unassessed_sentence(n: NormResult, on_file: set[str] | None = None) -> str:
 
 
 def build(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> Cam:
+    if case.product == "lap":
+        # A loan against property case's memo has its own layout (engine/lap/cam; L-29). Imported here: it reads
+        # this module's wording.
+        from .lap import cam as lap_cam
+
+        return lap_cam.build(conn, root, case)
     d = Draft(conn, root, case)
     config = d.config
     sections = []

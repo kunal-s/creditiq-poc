@@ -2620,12 +2620,20 @@ export interface components {
        * @default false
        */
       copilot: boolean;
+      /** Header */
+      header?: components["schemas"]["CamFact"][];
       /** Interim Template */
       interim_template: boolean;
       /** Labels */
       labels?: {
         [key: string]: string;
       };
+      /**
+       * Product
+       * @default bbg
+       * @enum {string}
+       */
+      product: "bbg" | "lap";
       /** Rating Note */
       rating_note?: string | null;
       /**

@@ -3388,6 +3388,7 @@ export const CAM: Cam = {
   title: "Credit Approval Memo",
   borrower: "Kestrel Polymers Pvt Ltd",
   as_of: "2026-09-20",
+  product: "bbg",
   config_version: OUTPUT_CONFIG_VERSION,
   config_label: OUTPUT_CONFIG_LABEL,
   run_id: XV_RUN.id,

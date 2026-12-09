@@ -421,6 +421,8 @@ outputs:
   # a figure is overridden, with a reason. Every change is kept with your name and the time.
   sheet:
     label: "{title}, as a sheet"
+    # Beside the bank's name at the head of a loan against property memo's sheet.
+    lapUnit: Loan Against Property
     tabs: The memo's sections
     nameBox: Cell
     field: Field
@@ -1403,6 +1405,8 @@ page:
   draft:
     title: Outputs
     purpose: The draft Credit Approval Memo in eight sections, drafted from the evidence on file, and the questions for the personal discussion. Every statement carries the pages it rests on; the engine's words are marked, and anything you change is recorded as yours.
+    # A loan against property case's memo has its own layout (config/cam.yaml `lap`).
+    purposeLap: The draft Credit Appraisal Memo for the loan against property, drafted from the evidence on file, and the questions for the personal discussion. Every statement carries the pages it rests on; the engine's words are marked, and anything you change is recorded as yours.
   comparison:
     title: Comparison with RBL's record
     purpose: This case's output beside the assessment RBL credit made at the time, for adjudication.

@@ -16,6 +16,21 @@ _FIGURE = re.compile(r"(?<![\w,.])\(?(?:[-−–]\s?)?(?:₹|Rs\.?\s?|INR\s?)?\d
 _NUMERIC = re.compile(r"^\s*\(?[-−–]?\s?(?:₹|Rs\.?\s?|INR\s?)?\d[\d,\s]*(?:\.\d+)?\)?\s*(?:Dr|Cr)?\.?\s*$", re.IGNORECASE)
 
 
+def _widen(needle: str, low: str, a: int, b: int) -> tuple[int, int]:
+    """The fuzzy alignment compares windows as long as the value, so where the page prints a word more inside it (a
+    label wrapped into a table cell) the window slides off the value's first or last word ("14 years, ... RCC framed
+    structure" kept as "years, ... RCC life framed structure"). The window is widened, never narrowed, while that
+    brings the text closer to the value."""
+    slack = max(8, len(needle) // 4)
+    best = (fuzz.ratio(needle, low[a:b]), a, b)
+    for start in range(max(0, a - slack), a + 1):
+        for end in range(b, min(len(low), b + slack) + 1):
+            score = fuzz.ratio(needle, low[start:end])
+            if score > best[0]:
+                best = (score, start, end)
+    return best[1], best[2]
+
+
 def find(raw: str, text: str, text_ratio: float) -> tuple[int, int] | None:
     """The span of `text` that prints `raw`, or None."""
     raw = str(raw or "").strip()
@@ -44,7 +59,7 @@ def find(raw: str, text: str, text_ratio: float) -> tuple[int, int] | None:
         return None          # too short to tell a near match from a coincidence
     al = fuzz.partial_ratio_alignment(needle, low)
     if al is not None and al.score >= text_ratio:
-        a, b = al.dest_start, al.dest_end
+        a, b = _widen(needle, low, al.dest_start, al.dest_end)
         while a > 0 and text[a - 1].isalnum():          # widen to whole words: the text as printed
             a -= 1
         while b < len(text) and text[b].isalnum():

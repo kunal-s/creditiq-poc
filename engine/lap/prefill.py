@@ -117,12 +117,16 @@ def _blank(masked: str, hits: list[Hit]) -> str:
     return "".join(chars)
 
 
-def _gap(masked: str, a: Amount, pattern: re.Pattern, before: int = NEAR_BEFORE, after: int = NEAR_AFTER) -> int | None:
+def _gap(masked: str, a: Amount, pattern: re.Pattern, before: int = NEAR_BEFORE, after: int = NEAR_AFTER,
+         bracket_breaks: bool = False) -> int | None:
     """How many characters lie between the amount and the nearest of the words on its line, looking
-    `before` characters ahead of it and `after` behind it; None when none is there."""
+    `before` characters ahead of it and `after` behind it; None when none is there. With `bracket_breaks`, a word
+    before the amount and closed off from it by a bracket ("(EMI Rs 2,63,810), Rs 2,04,00,000") is not near."""
     ls, le = _line_bounds(masked, a.hit.start)
-    gaps = [a.hit.start - (ls + max(0, a.hit.start - before - ls) + m.end())
-            for m in pattern.finditer(masked[max(ls, a.hit.start - before):a.hit.start])]
+    window = max(ls, a.hit.start - before)
+    gaps = [a.hit.start - (window + m.end())
+            for m in pattern.finditer(masked[window:a.hit.start])
+            if not (bracket_breaks and ")" in masked[window + m.end():a.hit.start])]
     gaps += [m.start() for m in pattern.finditer(masked[a.hit.end:min(le, a.hit.end + after)])]
     return min(gaps) if gaps else None
 
@@ -150,8 +154,8 @@ def _tag(masked: str, a: Amount, tags: list[Hit]) -> str | None:
 
 def _earning(masked: str, a: Amount, pat: dict[str, re.Pattern]) -> str:
     """income or obligation, by the nearer of the two kinds of word; loan when neither is near."""
-    income = _gap(masked, a, pat["income_words"], 25, 20)
-    owed = _gap(masked, a, pat["obligation_words"], 25, 20)
+    income = _gap(masked, a, pat["income_words"], 25, 20, bracket_breaks=True)
+    owed = _gap(masked, a, pat["obligation_words"], 25, 20, bracket_breaks=True)
     if income is None and owed is None:
         return "loan"
     return "obligation" if income is None or (owed is not None and owed <= income) else "income"
@@ -290,6 +294,9 @@ def _loan_amount(out: _Out, masked: str, reads: list[Read], voc: Vocabulary) -> 
         out.add("loan", 0, "loan_amount_inr", value=sum(r.amount.values[0] for r in parts),
                 span=Span(start=min(r.amount.hit.start for r in parts), end=max(r.amount.hit.end for r in parts)),
                 note="The balance transfer and the top-up added together.")
+        return
+    if len(parts) == 1:  # a balance transfer or a top-up alone: its amount is the loan asked for
+        out.add("loan", 0, "loan_amount_inr", value=parts[0].amount.values[0], span=parts[0].amount.hit.span())
 
 
 def _tenor(out: _Out, masked: str, voc: Vocabulary) -> None:
@@ -437,6 +444,8 @@ def _owners(out: _Out, row: int, masked: str, people: list[Person], voc: Vocabul
             owner = _owner_row(name, people)
             if owner is not None:
                 keys.append(f"a{owner + 1}")
+            elif _is_organisation(name, voc):
+                continue
             elif name.split()[0][:1].isupper() and len(name.split()) > 1:
                 others.append(name)
             else:
@@ -456,10 +465,12 @@ def _owner_name(piece: str, voc: Vocabulary) -> str:
     words = piece.strip().rstrip(".").split()
     while words and words[0].lower().rstrip(".") in voc.honorifics:
         words = words[1:]
-    name = " ".join(words)
-    if {w.lower().strip(".,") for w in words} & set(voc.lists["non_person_words"]):
-        return ""
-    return name
+    return " ".join(words)
+
+
+def _is_organisation(name: str, voc: Vocabulary) -> bool:
+    """An organisation or a place that is not an applicant (the existing lender, a society) is no owner."""
+    return bool({w.lower().strip(".,") for w in name.split()} & set(voc.lists["non_person_words"]))
 
 
 def _owner_row(name: str, people: list[Person]) -> int | None:
@@ -522,6 +533,8 @@ def _applicant_fields(out: _Out, masked: str, plain: str, reads: list[Read], peo
     read("profile", "profiles", _alias_hits(plain, voc.patterns("profiles"), "profile"))
     read("other_income", "other_income", _alias_hits(plain, voc.patterns("other_income"), "income"),
          lambda v: [v])
+    read("form60", "form60", [Hit("true", m.start(), m.end(), kind="form60")
+                              for m in voc.pattern("form60_words").finditer(masked)], lambda v: True)
     read("aadhaar_last4", "aadhaar", [Hit(m["d"], m.start("d"), m.end("d"), kind="aadhaar")
                                       for m in AADHAAR.finditer(masked)])
     for kind, field in (("income", "monthly_income_inr"), ("obligation", "monthly_obligations_inr")):
@@ -549,7 +562,8 @@ def propose(text: str) -> LapPrefill:
     claimed = (_alias_hits(masked, voc.patterns("end_uses"), "end_use") + _alias_hits(masked, voc.patterns("roles"), "role")
                + _alias_hits(masked, voc.patterns("relationships"), "relationship"))
     occupancy = _alias_hits(masked, voc.patterns("occupancies"), "occupancy")
-    plain = _blank(masked, claimed + occupancy)
+    ignored = [Hit(m[0], m.start(), m.end()) for m in voc.pattern("ignored_phrases").finditer(masked)]
+    plain = _blank(masked, claimed + occupancy + ignored)
     reads = _read_amounts(masked, _amounts(masked), voc, people, case_hits)
     _loan_fields(out, masked, reads, case_hits, voc)
     _tenor(out, masked, voc)

@@ -62,7 +62,7 @@ def find(raw: str, text: str, text_ratio: float) -> tuple[int, int] | None:
     # match that covers the value, within the ratio, prints it. A fragment is left for the lines joined to find.
     covered = 100 * (al.src_end - al.src_start) / len(needle) if al is not None else 0
     if al is not None and al.score >= text_ratio and covered >= text_ratio:
-        a, b = al.dest_start, al.dest_end
+        a, b = _widen(needle, low, al.dest_start, al.dest_end)
         while a > 0 and text[a - 1].isalnum():          # widen to whole words: the text as printed
             a -= 1
         while b < len(text) and text[b].isalnum():

@@ -357,13 +357,18 @@ def gst_outward(doc, cfg: StatementsSection) -> Line | None:
 
 
 def itr_lines(doc, cfg: StatementsSection) -> dict[str, Line]:
-    """The configured lines of an income tax return's computation (TX-02, TX-03)."""
+    """The configured lines of an income tax return (TX-02 to TX-05): each from the first of its places the return
+    prints (its computation; the balance sheet and profit and loss account of a form for businesses), then each
+    derived line whose parts it prints and that it does not print itself."""
     out: dict[str, Line] = {}
-    for key, spec in cfg.itr_lines.items():
-        found = _find(doc, spec.table, spec if spec.wordings else spec.row, spec.column or "amount", spec.label)
-        if found:
-            out[key] = _line(doc, *found)
-    return out
+    for key, places in cfg.itr_lines.items():
+        for spec in places if isinstance(places, list) else [places]:
+            found = _find(doc, spec.table, spec if spec.wordings else spec.row, spec.column or "amount", spec.label)
+            if found:
+                out[key] = _line(doc, *found)
+                break
+    derived = _derive(doc, cfg, cfg.column, dict(out))
+    return {**{k: v for k, v in derived.items() if k not in out}, **out}
 
 
 def printed_row(doc, spec) -> Line | None:

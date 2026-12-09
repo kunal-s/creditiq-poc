@@ -276,7 +276,7 @@ types:
     # the statement must have. A sum is checked only where all its rows are printed, so a statement that prints no
     # "other income" line is not held to it.
     table_contracts: &statement_contracts
-      profit_and_loss:
+      profit_and_loss: &pl_contract
         label: particulars
         columns: [current_period, previous_period]
         rows:
@@ -291,7 +291,7 @@ types:
           - total_income = revenue_from_operations + other_income
           - profit_before_exceptional = total_income - total_expenses
         min_rows: 8
-      balance_sheet:
+      balance_sheet: &bs_contract
         label: particulars
         columns: [current_period, previous_period]
         rows:
@@ -442,6 +442,35 @@ types:
         headings:
           particulars: [particulars, description, head of income]
           amount: [amount]
+      # The forms for businesses (ITR-3, 5, 6) print the balance sheet and the profit and loss account among their
+      # schedules (keywords.yaml: income_tax_return contains them), one year each; an acknowledgement with a statement
+      # of income prints neither.
+      balance_sheet: &itr_statement {<<: *statement_table, part: balance_sheet, optional: true, model: false, form: &itr_form {headings: capitals, sections: '^\W*(?:PART|SCHEDULE)\b'}}
+      profit_and_loss: {<<: *itr_statement, part: profit_and_loss, form: {<<: *itr_form, opens: [trading account]}}
+    # The return's statements: one year each, its own wording ("Net Profit before taxes"), no total of expenses. The
+    # form prints each schedule for both sets of accounting standards; the one filled in is the reading kept.
+    table_contracts:
+      balance_sheet:
+        label: particulars
+        columns: [current_period]
+        rows:
+          total_assets: [total assets]
+          total_equity_and_liabilities: [total equity and liabilities, total liabilities and equity]
+        must_have: [total_assets]
+        identities:
+          - total_assets = total_equity_and_liabilities
+        zero_is_missing: true
+        min_rows: 8
+      profit_and_loss:
+        label: particulars
+        columns: [current_period]
+        rows:
+          revenue_from_operations: [revenue from operations, income from operations, net sales, turnover]
+          profit_before_tax: [profit before tax, profit before taxes, profit loss before tax]
+          profit_after_tax: [profit after tax, profit for the year]
+        must_have: [revenue_from_operations, profit_before_tax]
+        zero_is_missing: true
+        min_rows: 8
   gstr_3b:
     extraction: model   # the rules below read first; the model reads what they leave empty; code checks each value on its page
     identity: {name: legal_name, gstin: gstin}

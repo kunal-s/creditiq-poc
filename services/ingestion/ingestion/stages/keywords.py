@@ -12,6 +12,7 @@ model's guard read either scorer the same way."""
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import statistics
 import unicodedata
@@ -105,9 +106,17 @@ class Zones:
     footer: str
     body: str
     confused: dict[str, str] | None = None
+    # The title and footer lines that are not the file's running header or footer (furniture.py): where a page's
+    # content phrases are read when settings.zones.furniture.content is false. None: the same as title and footer.
+    title_own: str | None = None
+    footer_own: str | None = None
 
     def __post_init__(self) -> None:
-        self.f = {k: fold(getattr(self, k), self.confused) for k in ("title", "footer", "body")}
+        if self.title_own is None:
+            self.title_own = self.title
+        if self.footer_own is None:
+            self.footer_own = self.footer
+        self.f = {k: fold(getattr(self, k), self.confused) for k in ("title", "footer", "body", "title_own", "footer_own")}
         self._words: dict[str, _Indexed] = {}
         self._joined: dict[tuple[str, int], _Indexed] = {}
 
@@ -129,7 +138,8 @@ class Zones:
     @staticmethod
     def join(zs: list[Zones]) -> Zones:
         return Zones(*("\n".join(getattr(z, k) for z in zs) for k in ("title", "footer", "body")),
-                     confused=zs[0].confused if zs else None)
+                     confused=zs[0].confused if zs else None,
+                     **{k: "\n".join(getattr(z, k) for z in zs) for k in ("title_own", "footer_own")})
 
 
 class _Indexed:
@@ -158,8 +168,10 @@ def zones(kw: KeywordsConfig, page: Page) -> Zones:
     if cached is not None:
         return cached
     labels = line_zones(kw, page)
+    marked = getattr(page, "_furniture", None) or {}
     out = Zones(*("\n".join(l.text for l, z in labels if z == k) for k in ("title", "footer", "body")),
-                confused=kw.settings.matching.confused_digits)
+                confused=kw.settings.matching.confused_digits,
+                **{f"{k}_own": "\n".join(l.text for l, z in labels if z == k and l.id not in marked) for k in ("title", "footer")})
     page._kw_zones = out  # type: ignore[attr-defined]
     return out
 
@@ -214,7 +226,7 @@ def _found(kw: KeywordsConfig, e: KwEntry, z: Zones, zone: str, *, exact: bool =
     if e.identifier:
         return re.search(PATTERNS[e.identifier], getattr(z, zone)) is not None
     text = z.f[zone]
-    p = fold(e.phrase or "", kw.settings.matching.confused_digits)
+    p = _fold_phrase(e.phrase or "", tuple(sorted(kw.settings.matching.confused_digits.items())))
     if not p or not text:
         return False
     if f" {p} " in f" {text} ":
@@ -259,6 +271,11 @@ def _near(a: str, a_digits: str, allowed: int, b: str, b_digits: str) -> bool:
     return Levenshtein.distance(a, b, score_cutoff=allowed) <= allowed
 
 
+@lru_cache(maxsize=4096)
+def _fold_phrase(phrase: str, confused: tuple) -> str:
+    return fold(phrase, dict(confused))
+
+
 @dataclass
 class Score:
     score: float
@@ -269,8 +286,12 @@ class Score:
     titled: bool
 
 
-def score_words(kw: KeywordsConfig, words: KwWords, z: Zones, *, needs_title: bool = False) -> Score:
+def score_words(kw: KeywordsConfig, words: KwWords, z: Zones, *, needs_title: bool = False, run: bool = False) -> Score:
+    """A part's score on a page, or (`run`) a type's own words over a run of pages. A page's content phrases are not
+    read from its running header or footer unless settings.zones.furniture.content says so; a run's always are."""
     s = kw.settings
+    content_zones = (("title", "footer", "body") if run or s.zones.furniture.content
+                     else ("title_own", "footer_own", "body"))
     total, titled = 0.0, False
     title_hits, content_hits, warn_hits = [], [], []
     for e in words.title:
@@ -282,7 +303,7 @@ def score_words(kw: KeywordsConfig, words: KwWords, z: Zones, *, needs_title: bo
             total += e.weight * s.zone_weights.get("footer", 2)
             title_hits.append(e.phrase or e.identifier or "")
     for e in words.content:
-        if any(_found(kw, e, z, k) for k in ("title", "footer", "body")):
+        if any(_found(kw, e, z, k) for k in content_zones):
             total += e.weight
             content_hits.append(e.phrase or e.identifier or "")
     ruled_out = None
@@ -309,12 +330,24 @@ def part_scores(kw: KeywordsConfig, page: Page) -> dict[str, Score]:
         return cached
     z = zones(kw, page)
     out = {n: score_words(kw, p, z, needs_title=p.needs_title) for n, p in kw.parts.items()}
+    s = kw.settings
+    if s.scoring.title_outranks:
+        # A part whose title the page prints is what the page is; labels other documents print too do not outweigh it.
+        titled = max((x.score for x in out.values() if x.titled), default=0.0)
+        if titled >= s.page_threshold:
+            out = {n: x if x.titled or x.score <= titled else dataclasses.replace(x, score=titled) for n, x in out.items()}
     page._kw_parts = out  # type: ignore[attr-defined]
     return out
 
 
 def _best_part(ps: dict[str, Score]) -> str:
     return max(ps, key=lambda n: (ps[n].score, n))
+
+
+def _placed(kw: KeywordsConfig, ps: dict[str, Score], part: str) -> bool:
+    """Whether the part would be placed on the page: it reaches page_threshold within `margin` of the page's best part."""
+    top = ps[_best_part(ps)].score
+    return ps[part].score >= kw.settings.page_threshold and ps[part].score >= top - kw.settings.margin
 
 
 def within(cfg: IngestionConfig, part_type: str, doc_type: str) -> bool:
@@ -348,13 +381,12 @@ def score_types(cfg: IngestionConfig, pages: list[Page]) -> list[dict]:
             for pn in t.parts:
                 if ps[pn].score > best:
                     best, best_part = ps[pn].score, pn
-        own = score_words(kw, t, run) if t.has_words() else None
+        own = score_words(kw, t, run, run=True) if t.has_words() else None
         base = s.scoring.lookalike_base
         score = best * (base + (1 - base) * own.score) if own else best
-        # A needed part counts on a page where it is the best part: an acknowledgement that also names the return is
-        # not a page of the return's form.
-        needs = (not t.needs_part) or any(_best_part(ps) in t.needs_part and ps[_best_part(ps)].score >= s.page_threshold
-                                          for ps in per_page)
+        # A needed part counts on a page where it would be placed, within `margin` of the page's best part: an
+        # acknowledgement that also names the return is not a page of the return's form.
+        needs = (not t.needs_part) or any(_placed(kw, ps, pn) for ps in per_page for pn in t.needs_part)
         if not needs:
             score *= s.scoring.missing_part_factor
         ruled = own.ruled_out if own else None

@@ -698,6 +698,42 @@
                 "type": "number"
               }
             ]
+          },
+          {
+            "name": "balance_sheet",
+            "description": "Balance sheet / statement of financial position",
+            "columns": [
+              {
+                "name": "particulars",
+                "type": "string"
+              },
+              {
+                "name": "current_period",
+                "type": "number"
+              },
+              {
+                "name": "previous_period",
+                "type": "number"
+              }
+            ]
+          },
+          {
+            "name": "profit_and_loss",
+            "description": "Statement of profit and loss",
+            "columns": [
+              {
+                "name": "particulars",
+                "type": "string"
+              },
+              {
+                "name": "current_period",
+                "type": "number"
+              },
+              {
+                "name": "previous_period",
+                "type": "number"
+              }
+            ]
           }
         ]
       },

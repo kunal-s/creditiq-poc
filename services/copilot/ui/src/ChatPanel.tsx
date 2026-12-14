@@ -134,7 +134,8 @@ const TONE: Record<Tone, string> = {
   neutral: "bg-muted text-muted-foreground",
 };
 
-/** Rows as stacked cards: the first column is the title and the rest are labelled lines, so nothing is clipped at any width. */
+/** Rows as stacked cards: the first column is the title and the rest are labelled lines, so nothing is clipped at any width.
+ * A line with nothing in it is left out: a year that could not be worked out shows its working, not an empty result. */
 function Rows({ message, labels, tones, decor }: { message: ChatMessage; labels: ChatLabels; tones: Record<string, Tone>; decor: Decor }) {
   const columns = message.columns ?? [];
   const rows = message.rows ?? [];
@@ -146,7 +147,7 @@ function Rows({ message, labels, tones, decor }: { message: ChatMessage; labels:
         <li key={i} data-testid="copilot-row" className="rounded-lg border border-border bg-surface px-3 py-2.5">
           <p className="break-words text-[12.5px] font-medium leading-snug text-foreground">{row[title] ?? ""}</p>
           <dl className="mt-1.5 flex flex-col gap-1 text-[12px] leading-snug">
-            {rest.map((c) => (
+            {rest.filter((c) => (row[c] ?? "").trim() !== "").map((c) => (
               <div key={c} className="flex gap-2.5">
                 <dt className="w-14 shrink-0 pt-px text-[10.5px] uppercase tracking-wide text-muted-foreground">{labels.columns[c] ?? c}</dt>
                 <dd className="min-w-0 flex-1 break-words text-foreground/80">

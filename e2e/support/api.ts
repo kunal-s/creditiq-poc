@@ -1156,9 +1156,14 @@ export class MockApi {
         new RegExp(`^/api/cases/${id}/document-types$`),
         (req, m) => {
           const caseId = decodeURIComponent(m[1]!);
-          const reply = this.makeCaseType(caseId, req.postDataJSON() as NewCaseDocumentType);
-          // engine/api.py: a type made on the Files page is also saved for the product (F-09.11).
-          if (reply.status === 201) this.saveUserType(caseId, reply.json as CaseDocumentType);
+          const body = req.postDataJSON() as NewCaseDocumentType;
+          const file = this.fileNameOf(caseId, body.document_id);
+          if (file === undefined)
+            return refused(404, `no document '${body.document_id}' on this case`);
+          const reply = this.makeCaseType(caseId, body);
+          // engine/api.py: a type made on the Files page is also saved for the product, with the
+          // name of the file it was made on (F-09.11).
+          if (reply.status === 201) this.saveUserType(caseId, reply.json as CaseDocumentType, file);
           return reply;
         },
       ],
@@ -2062,7 +2067,7 @@ export class MockApi {
   /** F-09.11: the type just made, saved for every appraisal of the case's product as
    * engine/admin_config.py saves it: nothing when the product has one of that name already, and no
    * person stored. */
-  private saveUserType(caseId: string, made: CaseDocumentType) {
+  private saveUserType(caseId: string, made: CaseDocumentType, file: string | null) {
     const product = this.details.get(caseId)?.product;
     const folded = made.name.toLowerCase();
     const taken = this.userTypes.some(
@@ -2074,10 +2079,23 @@ export class MockApi {
       product,
       name: made.name,
       description: made.description ?? null,
+      made_from_file: file,
       fields: made.fields ?? [],
       saved_at: "2026-09-29T10:00:00Z",
     };
     this.userTypes = [...this.userTypes, saved];
+  }
+
+  /** F-09.11: the name of the file of the document a type is made on, as engine/case_types.py
+   * finds it (the last part of the path inside an archive); null with no document, undefined
+   * when the case has no such document. */
+  private fileNameOf(caseId: string, documentId: string | null | undefined) {
+    if (!documentId) return null;
+    const doc = (this.documents.get(caseId) ?? []).find((d) => d.id === documentId);
+    if (!doc) return undefined;
+    const file = (this.files.get(caseId) ?? []).find((f) => f.id === doc.file_id);
+    if (!file) return undefined;
+    return (file.archive_path ?? file.original_name).replace(/\\/g, "/").split("/").pop() ?? null;
   }
 
   /** F-09.11: the appraisal's own type made from a saved one, or the one of that name it has. */

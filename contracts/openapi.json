@@ -5652,6 +5652,9 @@
             "title": "Identified",
             "type": "boolean"
           },
+          "months": {
+            "$ref": "#/components/schemas/DocumentMonths"
+          },
           "page_from": {
             "title": "Page From",
             "type": "integer"
@@ -5793,6 +5796,34 @@
           "source"
         ],
         "title": "DocumentFigures",
+        "type": "object"
+      },
+      "DocumentMonths": {
+        "description": "A bank statement's entries month by month, oldest first. Only a bank statement has them.",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MonthFlow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source": {
+            "default": "none",
+            "enum": [
+              "transactions",
+              "none"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "undated": {
+            "default": 0,
+            "title": "Undated",
+            "type": "integer"
+          }
+        },
+        "title": "DocumentMonths",
         "type": "object"
       },
       "DocumentPeriod": {
@@ -13596,6 +13627,120 @@
         "title": "MonthFigure",
         "type": "object"
       },
+      "MonthFlow": {
+        "description": "One calendar month of a bank statement's entries, added up by the engine from the document's own rows.",
+        "properties": {
+          "closing_balance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Balance"
+          },
+          "closing_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Date"
+          },
+          "closing_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Page"
+          },
+          "credit_count": {
+            "title": "Credit Count",
+            "type": "integer"
+          },
+          "credits": {
+            "title": "Credits",
+            "type": "number"
+          },
+          "debit_count": {
+            "title": "Debit Count",
+            "type": "integer"
+          },
+          "debits": {
+            "title": "Debits",
+            "type": "number"
+          },
+          "first_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Page"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Page"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "returned_cheques": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned Cheques"
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "not_confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "label",
+          "credits",
+          "credit_count",
+          "debits",
+          "debit_count",
+          "status"
+        ],
+        "title": "MonthFlow",
+        "type": "object"
+      },
       "NewCaseDocumentType": {
         "properties": {
           "description": {
@@ -13608,6 +13753,17 @@
               }
             ],
             "title": "Description"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id"
           },
           "fields": {
             "items": {
@@ -18754,6 +18910,17 @@
             "title": "Id",
             "type": "string"
           },
+          "made_from_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made From File"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -21903,7 +22070,7 @@
         "summary": "Case Document Types"
       },
       "post": {
-        "description": "F-09.8: make a document type for this case when nothing in the published list fits. It is\nassigned to a document by the review decision `assign`, like a published type. F-09.11: it is also saved for\nevery appraisal of the case's product, with no step of a person's (`_save_for_product`).",
+        "description": "F-09.8: make a document type for this case when nothing in the published list fits. It is\nassigned to a document by the review decision `assign`, like a published type. F-09.11: it is also saved for\nevery appraisal of the case's product, with no step of a person's (`_save_for_product`), with the name of the\nfile of the document it is made on (`document_id`), if any.",
         "operationId": "make_case_document_type_api_cases__case_id__document_types_post",
         "parameters": [
           {
@@ -22103,7 +22270,7 @@
     },
     "/api/cases/{case_id}/documents/{document_id}/content": {
       "get": {
-        "description": "One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra\ndata with their pages and whether each is confirmed, its figures as statement lines, and its page text from the\ndocument service's page store, cut to config/app.yaml `document_content`. Read-only.",
+        "description": "One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra\ndata with their pages and whether each is confirmed, its figures as statement lines, and its page text from the\ndocument service's page store, cut to config/app.yaml `document_content`. A bank statement's months count its\nreturned cheques only for a reader who may see the bank conduct analysis (output.read, assessment open). Read-only.",
         "operationId": "case_document_content_api_cases__case_id__documents__document_id__content_get",
         "parameters": [
           {

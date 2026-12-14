@@ -1,6 +1,6 @@
 import type { AttachGroup } from "@copilot-ui";
 import type { FileRecord, LogicalDocument } from "@/api/types";
-import { t } from "@/config/terminology";
+import { t, tList } from "@/config/terminology";
 
 // The documents the case assistant can be asked about one at a time (the "+" beside its question box): the
 // appraisal's documents grouped by their type, the groups in name order, then those not identified. Each is named by
@@ -36,4 +36,14 @@ export function documentGroups(
     groups.set(label, group);
   }
   return [...[...groups.values()].sort((a, b) => a.label.localeCompare(b.label)), unknown];
+}
+
+// The starting questions while one document is chosen, from the terminology file
+// (assistant.documentSuggestions): the list of the first of its types that has one, the default
+// list for a type with none, and the notIdentified list for a document no type was recognised for.
+export function documentSuggestions(types: readonly string[]): string[] {
+  const lists = "assistant.documentSuggestions";
+  if (types.length === 0) return tList(`${lists}.notIdentified`);
+  const own = types.map((id) => tList(`${lists}.${id}`)).find((list) => list.length > 0);
+  return own ?? tList(`${lists}.default`);
 }

@@ -211,6 +211,71 @@ def test_a_document_nobody_identified_adds_a_missing_section_total_from_its_part
     assert rows["current_assets"]["cells"][1]["value"] == 65100000 and rows["current_assets"]["cells"][1]["note"] is None
 
 
+STATEMENT = [
+    {"date": "2025-04-03", "description": "NEFT CR ORCHID TRADERS", "credit": 700_000, "balance": 1_200_000},
+    {"date": "2025-04-07", "description": "CHQ RET 004412 INSUFFICIENT FUNDS", "debit": 25_000, "balance": 1_175_000},
+    {"date": "2025-04-28", "description": "NEFT DR SALARY", "debit": 120_000, "balance": 1_055_000},
+    {"date": "2025-04-28", "description": "NEFT CR AMBER STORES", "credit": 45_000, "balance": 1_100_000},
+    {"date": None, "description": "BROUGHT FORWARD", "credit": 10},
+    {"date": "2025-05-06", "description": "NEFT CR ORCHID TRADERS", "credit": 820_000, "balance": 1_920_000},
+    {"date": "2025-05-20", "description": "NEFT DR TIDEWATER EMI", "debit": 92_000, "balance": 1_828_000},
+]
+
+
+def _statement(root: Path, case_id: str, rows: list[dict], *, pending: set[str] | None = None) -> str:
+    """A bank statement whose entries are printed two to a page, from page 2."""
+    from tests.triangulation import add_doc as add
+
+    doc = add(root, case_id, "bank_statement", {
+        "account_holder_name": "Kestrel Tools Pvt Ltd", "account_number": "901000001234", "bank_name": "Lotuscrest Bank",
+        "statement_period_start": "2025-04-01", "statement_period_end": "2025-05-31", "transactions": rows}, pending=pending)
+    conn = db.connect(root)
+    try:
+        for i in range(len(rows)):
+            conn.execute("UPDATE field_values SET evidence = ? WHERE document_id = ? AND field LIKE ?",
+                         (json.dumps({"document_id": doc, "page": 2 + i // 2}), doc, f"transactions[{i}].%"))
+        conn.commit()
+    finally:
+        conn.close()
+    return doc
+
+
+def test_a_bank_statement_reads_month_by_month_with_its_closing_balance_returns_and_pages(
+        client: TestClient, published_data_root: Path, service: FakeService):
+    headers = sign_in(client, ANALYST)
+    case_id = make_case(client, headers, published_data_root, borrower="Kestrel Tools Pvt Ltd")
+    doc = _statement(published_data_root, case_id, STATEMENT, pending={"transactions[6].debit"})
+    other = add_doc(published_data_root, case_id, "audited_financial_statements", {"company_name": "Kestrel Tools"})
+
+    body = client.get(f"/api/cases/{case_id}/documents/{doc}/content", headers=headers).json()
+    months = body["months"]
+    assert months["source"] == "transactions" and months["undated"] == 1   # the undated entry is in no month
+    april, may = months["rows"]
+    assert (april["month"], april["label"], may["label"]) == ("2025-04", "Apr 2025", "May 2025")
+    assert (april["credits"], april["credit_count"], april["debits"], april["debit_count"]) == (745_000, 2, 145_000, 2)
+    # The balance on the month's last entry: of two entries on 28 April, the one printed last.
+    assert (april["closing_balance"], april["closing_date"], april["closing_page"]) == (1_100_000, "2025-04-28", 3)
+    assert (april["first_page"], april["last_page"]) == (2, 3)
+    assert april["returned_cheques"] == 1 and may["returned_cheques"] == 0
+    assert april["status"] == "confirmed" and may["status"] == "not_confirmed"   # a cell of May is waiting for review
+    assert (may["credits"], may["debits"], may["closing_balance"], may["closing_page"]) == (820_000, 92_000, 1_828_000, 5)
+    assert client.get(f"/api/cases/{case_id}/documents/{other}/content",
+                      headers=headers).json()["months"] == {"source": "none", "rows": [], "undated": 0}
+
+
+def test_returned_cheques_follow_the_conduct_analysis_gate_and_a_newest_first_statement_closes_on_its_first_line(
+        client: TestClient, published_data_root: Path, service: FakeService):
+    headers = sign_in(client, ANALYST)
+    case_id = make_case(client, headers, published_data_root, borrower="Kestrel Tools Pvt Ltd", assessment_open=False)
+    doc = _statement(published_data_root, case_id, [r for r in reversed(STATEMENT) if r["date"]])
+
+    months = client.get(f"/api/cases/{case_id}/documents/{doc}/content", headers=headers).json()["months"]
+    assert [m["returned_cheques"] for m in months["rows"]] == [None, None]   # the analysis is behind the gate
+    april = months["rows"][0]
+    # Printed newest first: of the two entries on 28 April, the one printed first is the day's last.
+    assert (april["credits"], april["closing_balance"], april["closing_page"]) == (745_000, 1_100_000, 3)
+
+
 def test_reading_a_documents_content_needs_the_field_list_permission(client: TestClient, published_data_root: Path,
                                                                     service: FakeService):
     headers = sign_in(client, RM)

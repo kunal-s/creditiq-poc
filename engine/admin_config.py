@@ -368,12 +368,14 @@ class UserTypeRefused(Exception):
 
 
 def save_user_document_type(conn: sqlite3.Connection, root: Path, user: dict, case_id: str, product: str,
-                            made: CaseDocumentType) -> UserDocumentType | None:
+                            made: CaseDocumentType, made_from_file: str | None = None) -> UserDocumentType | None:
     """F-09.11: a document type made on an appraisal's Files page, saved for every appraisal of its product with no
-    step of a person's. Published as a new version with only the user-defined types changed, by the Files page (the
-    section names no person; the decision log keeps who made it), then the whole section written to the types file
-    (`writer.write_user_types_file`). None when a type of that name is saved already for the product: it is offered
-    as it is, never saved twice. Nothing a case computes changes, so no case is re-run."""
+    step of a person's, with the name of the file it was made from (`made_from_file`, None when made without a
+    document). Published as a new version with only the user-defined types changed, by the Files page (the
+    section names no person; the decision log keeps who made it), then the section written to the types file
+    (`writer.write_user_types_file`), all but the file names, which only the published version keeps. None when a
+    type of that name is saved already for the product: it is offered as it is, never saved twice. Nothing a case
+    computes changes, so no case is re-run."""
     name = " ".join(made.name.split())
     folded = name.casefold()
     with _USER_TYPES_LOCK:
@@ -383,6 +385,7 @@ def save_user_document_type(conn: sqlite3.Connection, root: Path, user: dict, ca
         at = now_iso()
         saved = UserDocumentTypeDef(
             id=stable_id("UDT", product, folded), product=product, name=name, description=made.description,
+            made_from_file=made_from_file,
             fields=[UserDocumentTypeField(name=f.name, hint=f.hint) for f in made.fields], saved_at=at)
         types = UserDocumentTypesSection(types=[*section.types, saved])
         try:

@@ -123,6 +123,7 @@ class ComputeLines(_M):
     values: str
     value: str  # the number inside each value; a value that is a bare number is read as it is
     status: str | None = None  # the key inside each value holding its status (for example confirmed or not confirmed)
+    page: str | None = None  # the key inside each value holding the page it was read from (a trend shows it)
 
 
 class ComputePeriods(_M):
@@ -156,6 +157,68 @@ class ComputeSpec(_M):
         return self
 
 
+class TrendSeries(_M):
+    """Periods as rows (a bank statement's months): each row's amounts and counts as the host gives them, and over the
+    rows each amount's total and average (when it adds up), its highest and lowest row and, for one that does not add
+    up (a closing balance), how it moved from the first row to the last."""
+
+    list: str  # a key or dotted path to the rows (months.rows)
+    period: str  # the key holding each row's period, as it is shown ("Apr 2025")
+    title: str  # the column the period is shown under
+    amounts: list[str] = Field(min_length=1)  # keys of amounts, shown in `amount` units under the same key
+    totals: list[str] = []  # the amounts that add up over the rows (credits do; a closing balance does not)
+    counts: list[str] = []  # keys of whole numbers (cheques returned), added up over the rows when the host gives them
+    page: str | None = None  # the key holding the row's page
+    status: str | None = None  # the key holding the row's status
+    working: str | None = None  # a format string over the row's own keys: how its figures were reached
+    span: str = "{first} to {last}"  # the periods covered, with {count}, {first} and {last}
+    amount: AmountFormat = AmountFormat()
+    settled: str | None = None  # with status: the status that needs nothing more; the rows of another are listed
+
+    @model_validator(mode="after")
+    def _keys(self):
+        if set(self.totals) - set(self.amounts):
+            raise ValueError("trend.series: totals must be listed under amounts")
+        if self.settled is not None and self.status is None:
+            raise ValueError("trend.series: settled needs status")
+        return self
+
+
+class TrendLines(_M):
+    """Lines across periods (statements year on year): for each listed line, its earliest and its latest year with an
+    amount, the change and the change as a percentage, with the working."""
+
+    lines: ComputeLines
+    periods: ComputePeriods
+    keys: list[str] = Field(min_length=1)  # the lines compared, in the order shown
+    span: str = "{first} to {last}"
+    amount: AmountFormat = AmountFormat()
+    settled: str | None = None  # as in compute: a line resting on a value of another status carries that status
+
+    @model_validator(mode="after")
+    def _status(self):
+        if (self.settled is None) != (self.lines.status is None):
+            raise ValueError("trend.lines: lines.status and settled are set together")
+        return self
+
+
+class TrendSpec(_M):
+    """The tool lays out how the host's figures moved instead of passing them on (copilot/trend.py): by `series` when
+    the answer has rows of periods, else by `lines`. The arithmetic is done there, never by the model."""
+
+    series: TrendSeries | None = None
+    lines: TrendLines | None = None
+    # The reply when the document has no figures to lay out: shown to the user as it is, in place of the general
+    # "could not complete the request", so a one-year document says why there is no trend.
+    none_found: str = "The document gives no figures by month or by year to compare."
+
+    @model_validator(mode="after")
+    def _one(self):
+        if self.series is None and self.lines is None:
+            raise ValueError("trend needs series, lines or both")
+        return self
+
+
 class ToolSpec(_M):
     name: str
     kind: Kind
@@ -167,6 +230,7 @@ class ToolSpec(_M):
     row_limit: int = Field(200, gt=0)
     result_fields: list[str] = []  # keep only these keys of each result row (none listed: keep all); drops ids and noise
     compute: ComputeSpec | None = None  # work out a formula over the answer instead of passing it on
+    trend: TrendSpec | None = None  # lay out how the answer's figures moved instead of passing it on
     # Add the total and counts of the rows by these fields beside the rows: the metrics the model reports. Each field maps
     # the host's values to the words to count them under (several values may share one); a value not listed is counted as it is.
     count_by: dict[str, dict[str, str]] = {}
@@ -179,6 +243,8 @@ class ToolSpec(_M):
         missing = set(PLACEHOLDER.findall(self.path)) - set(self.params)
         if missing:
             raise ValueError(f"tool {self.name}: path placeholders without params: {sorted(missing)}")
+        if self.trend and (self.kind != "read" or self.compute):
+            raise ValueError(f"tool {self.name}: only a read tool without compute can lay out a trend")
         if self.compute:
             if self.kind != "read":
                 raise ValueError(f"tool {self.name}: only a read tool can compute")
@@ -195,11 +261,16 @@ class ToolsConfig(_M):
 class OutputSpec(_M):
     format: Literal["text", "table", "draft"] = "text"  # a draft is text the panel shows as a message preview, with a copy button
     columns: list[str] = []
+    # The key of the tool's answer that holds the table's rows (a trend's `results`): they are shown exactly as the tool
+    # laid them out, under the listed columns that some row fills; the model writes only the text and copies no cell.
+    rows_from: str | None = None
 
     @model_validator(mode="after")
     def _cols(self):
         if self.format == "table" and not self.columns:
             raise ValueError("a table output needs columns")
+        if self.rows_from and self.format != "table":
+            raise ValueError("rows_from needs a table output")
         return self
 
 
@@ -284,6 +355,10 @@ class RouterConfig(_M):
     # A line added to the router's instructions when the context holds the key (for example that a document is chosen);
     # the value itself is never sent, so a recorded answer replays for any case or document.
     context_notes: dict[str, str] = {}
+    # The use case that answers, while the context holds the key, a message the router cannot place with confidence
+    # (for example a misspelt question with a document chosen): it replaces the clarifying question. It acts after the
+    # router's answer and is never sent to the model. The first listed key the context holds applies.
+    context_fallbacks: dict[str, str] = {}
 
 
 class SessionConfig(_M):
@@ -355,6 +430,25 @@ class CopilotConfig(_M):
 SECTIONS = {"host": HostConfig, "llm": LlmConfig, "tools": ToolsConfig, "registry": RegistryConfig, "runtime": RuntimeConfig}
 
 
+def _fallback_errors(host: HostConfig, reg: RegistryConfig, rt: RuntimeConfig) -> list[str]:
+    """A context fallback answers from what the context names, so it must be a read use case offered only with that key."""
+    errs: list[str] = []
+    by_id = {u.id: u for u in reg.use_cases}
+    for key, uid in rt.router.context_fallbacks.items():
+        where = f"router.context_fallbacks {key}"
+        if key not in host.context_keys:
+            errs.append(f"router.context_fallbacks key {key!r} is not listed in host.context_keys")
+        u = by_id.get(uid)
+        if u is None:
+            errs.append(f"{where}: {uid!r} is not a use case")
+            continue
+        if key not in u.requires_context:
+            errs.append(f"{where}: {uid} does not require context key {key!r}")
+        if u.kind != "read":
+            errs.append(f"{where}: {uid} must be a read use case")
+    return errs
+
+
 def _cross_check(host: HostConfig, tools: ToolsConfig, reg: RegistryConfig, rt: RuntimeConfig, prompts: dict[str, str]) -> None:
     errs: list[str] = []
     names = [t.name for t in tools.tools]
@@ -371,6 +465,7 @@ def _cross_check(host: HostConfig, tools: ToolsConfig, reg: RegistryConfig, rt: 
     for key in rt.router.context_notes:
         if key not in host.context_keys:
             errs.append(f"router.context_notes key {key!r} is not listed in host.context_keys")
+    errs += _fallback_errors(host, reg, rt)
     for u in reg.use_cases:
         slots = set(u.required_slots) | set(u.optional_slots)
         if u.kind != "act" and u.prompt not in prompts:
@@ -404,6 +499,8 @@ def _cross_check(host: HostConfig, tools: ToolsConfig, reg: RegistryConfig, rt: 
             for pn, p in t.params.items():
                 if p.from_slot and p.from_slot not in slots and p.from_slot not in RESERVED_SLOTS:
                     errs.append(f"{u.id}: tool {tn} param {pn} needs slot {p.from_slot!r} the use case does not declare")
+        if u.output.rows_from and not any(by_name[tn].trend or by_name[tn].compute for tn in u.tools if tn in by_name):
+            errs.append(f"{u.id}: output.rows_from needs a tool that lays out rows (trend or compute)")
         used = {p.from_slot for tn in u.tools if tn in by_name for p in by_name[tn].params.values() if p.from_slot}
         if u.from_answer:  # it calls no tool: its slots tie the draft to the open case, for the act that sends it
             used = slots

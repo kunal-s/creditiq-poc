@@ -177,6 +177,12 @@ def test_a_ratio_from_one_documents_figures_reads_them_by_their_dotted_path_and_
     assert out["results"][1]["status"] == "not confirmed" and out["results"][1]["value"] == "1.99x"
 
 
+def test_a_year_not_worked_out_has_no_status_beside_it():
+    out = compute.run(DOC.compute, "current_ratio", figures(current_assets=[65_100_000, None], current_liabilities=[None, None]))
+    assert [(r["value"], r["status"]) for r in out["results"]] == [("", ""), ("", "")]
+    assert out["results"][0]["working"] == "Not worked out: Current liabilities not on file"
+
+
 def test_debt_to_equity_is_total_borrowings_over_net_worth():
     out = compute.run(DOC.compute, "debt_to_equity", figures(total_borrowings=[28_250_000, 31_800_000], net_worth=[68_200_000, 52_000_000]))
     assert [r["value"] for r in out["results"]] == ["0.41x", "0.61x"] and out["summary"]["names"][0] == "debt to equity"

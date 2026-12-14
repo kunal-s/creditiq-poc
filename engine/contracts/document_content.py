@@ -95,6 +95,44 @@ class DocumentFigures(BaseModel):
     rows: list[FigureRow] = Field(default_factory=list)
 
 
+class MonthFlow(BaseModel):
+    """One calendar month of a bank statement's entries, added up by the engine from the document's own rows."""
+
+    month: str
+    """YYYY-MM."""
+    label: str
+    """The month as the screens name it, for example "Apr 2025"."""
+    credits: float
+    """The sum of the month's credit entries, in rupees."""
+    credit_count: int
+    debits: float
+    """The sum of the month's debit entries, in rupees."""
+    debit_count: int
+    closing_balance: float | None = None
+    """The balance printed on the month's last entry (in the statement's own order); None when no entry prints one."""
+    closing_date: str | None = None
+    """The date of that entry (ISO)."""
+    closing_page: int | None = None
+    first_page: int | None = None
+    last_page: int | None = None
+    """The pages the month's entries are printed on, first to last."""
+    returned_cheques: int | None = None
+    """The month's entries the transaction labels file as a cheque returned unpaid, counted as the bank conduct
+    analysis counts them; None when the reader may not see that analysis (output.read, with the assessment open)."""
+    status: ContentStatus
+    """confirmed: every cell of the month's entries was accepted or corrected on an identified statement."""
+
+
+class DocumentMonths(BaseModel):
+    """A bank statement's entries month by month, oldest first. Only a bank statement has them."""
+
+    source: Literal["transactions", "none"] = "none"
+    """transactions: added up from the statement's transaction rows; none: not a bank statement, or no dated entry."""
+    rows: list[MonthFlow] = Field(default_factory=list)
+    undated: int = 0
+    """Entries left out of every month because they print no date."""
+
+
 class DocumentContent(BaseModel):
     case_id: str
     document_id: str
@@ -113,6 +151,8 @@ class DocumentContent(BaseModel):
     pairs: list[ContentPair]
     tables: list[ContentTable]
     figures: DocumentFigures
+    months: DocumentMonths = Field(default_factory=DocumentMonths)
+    """A bank statement's credits, debits and closing balance month by month (source none for any other document)."""
     pages: list[ContentPage]
     page_text: Literal["complete", "cut", "none", "unavailable"]
     """complete: the text of every page; cut: pages or characters beyond the configured limits (config/app.yaml

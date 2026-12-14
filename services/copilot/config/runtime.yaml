@@ -5,8 +5,13 @@ router:
   # Added to the router's instructions while the user has a document chosen (its id is never sent).
   context_notes:
     document_id: >-
-      The user has chosen one document of the case. A question about what that document says, its figures or a ratio
-      from them is for ask_document, document_figures or document_ratio; the other use cases are for the case as a whole.
+      The user has chosen one document of the case. A question about what that document says, its figures, how they
+      moved or a ratio from them is for ask_document, document_figures, document_trend or document_ratio; the other use
+      cases are for the case as a whole.
+  # While the user has a document chosen, a message the router cannot place (confidence under the threshold, such as a
+  # misspelt question) is answered from that document instead of asking them to say more. Never sent to the model.
+  context_fallbacks:
+    document_id: ask_document
 session:
   history_token_limit: 6000
   summary_threshold: 4500

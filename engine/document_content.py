@@ -8,8 +8,9 @@ statement are its statement lines (engine/statements.py, as the spread reads the
 or whose tables gave none, has its lines matched in that page text by the same configured wordings, and every figure
 found that way is not confirmed. A line with no amount in any year is left out. A section total the ratios use
 (current assets, current liabilities) is the one the document prints; else the sum of all its parts, as the spread has
-it; else the sum of the parts read, not confirmed and labelled as added from its parts. Read-only: nothing here is
-stored and no check uses it.
+it; else the sum of the parts read, not confirmed and labelled as added from its parts. A bank statement also has its
+entries added up month by month (credits, debits, the balance on each month's last entry and, for a reader who may see
+the bank conduct analysis, the cheques returned). Read-only: nothing here is stored and no check uses it.
 """
 
 from __future__ import annotations
@@ -31,11 +32,14 @@ from .contracts.document_content import (
     ContentTable,
     DocumentContent,
     DocumentFigures,
+    DocumentMonths,
     FigureCell,
     FigureColumn,
     FigureRow,
+    MonthFlow,
 )
 from .ingest_client import IngestError, get_client
+from .util import month_label
 
 #: The statement's comparative column (config/statements.yaml `column` is its own year).
 COMPARATIVE = "previous_period"
@@ -58,8 +62,10 @@ def limits() -> tuple[int, int]:
     return int(cfg.get("max_pages", DEFAULT_MAX_PAGES)), int(cfg.get("max_chars", DEFAULT_MAX_CHARS))
 
 
-def build(conn: sqlite3.Connection, root: Path, case_id: str, document_id: str, client=None) -> DocumentContent | None:
-    """The document's content, or None when the case has no such document (or its file was taken off the case)."""
+def build(conn: sqlite3.Connection, root: Path, case_id: str, document_id: str, client=None, *,
+          returns: bool = False) -> DocumentContent | None:
+    """The document's content, or None when the case has no such document (or its file was taken off the case).
+    `returns`: the reader may see the bank conduct analysis, so a bank statement's months count its returned cheques."""
     from . import case_types
     from .pipeline import effective_types
 
@@ -89,6 +95,7 @@ def build(conn: sqlite3.Connection, root: Path, case_id: str, document_id: str, 
                              rows=[list(r) for r in t["rows"]])
                 for t in sorted(extra.get("tables") or [], key=lambda t: t["page"])],
         figures=_figures(conn, root, case_id, document_id, identified, pages),
+        months=_months(conn, root, case_id, document_id, returns) if "bank_statement" in types else DocumentMonths(),
         pages=pages, page_text=page_text,
     )
 
@@ -170,6 +177,66 @@ def _fields(conn: sqlite3.Connection, case_id: str, document_id: str, identified
             page=first.evidence.page if first.evidence else None, line=first.evidence.line if first.evidence else None,
             status=_status([v.status for v in cells.values()], identified)))
     return out
+
+
+# --- A bank statement's months ---
+
+
+def _statement_rows(conn: sqlite3.Connection, root: Path, case_id: str, document_id: str,
+                    returns: bool) -> list[tuple[facts.Txn, str | None]]:
+    """The document's statement entries as the case's bank figures read them, each with its label's category when
+    `returns` (the reader may see the conduct analysis), else None."""
+    from . import cases
+
+    case = cases.get_case(conn, case_id)
+    if case is None:
+        return []
+    if returns:
+        inputs, finals, _, _ = facts.labelled_statement(conn, root, case)
+        categories: list[str | None] = [f.category for f in finals]
+    else:
+        inputs = facts.statement_inputs(conn, root, case)
+        categories = [None] * len(inputs.txns)
+    return [(t, c) for t, c in zip(inputs.txns, categories) if t.doc.id == document_id]
+
+
+def _month(key: tuple[int, int], entries: list[tuple[facts.Txn, str | None]], pending: set[int], descending: bool,
+           returns: bool) -> MonthFlow:
+    from .bank_conduct import RETURN_DEBIT
+
+    pages = [e.page for t, _ in entries for e in t.evidence[:1] if e.page]
+    # The month's last entry in the statement's own order: a statement printed newest first lists a day's last entry first.
+    printed = [t for t, _ in entries if t.balance is not None]
+    last = max(printed, key=lambda t: (t.date, -t.seq if descending else t.seq), default=None)
+    return MonthFlow(
+        month=f"{key[0]}-{key[1]:02d}", label=month_label(key),
+        credits=round(sum(t.credit for t, _ in entries), 2), credit_count=sum(1 for t, _ in entries if t.credit),
+        debits=round(sum(t.debit for t, _ in entries), 2), debit_count=sum(1 for t, _ in entries if t.debit),
+        closing_balance=last.balance if last else None, closing_date=last.date.isoformat() if last else None,
+        closing_page=last.evidence[0].page if last and last.evidence else None,
+        first_page=min(pages, default=None), last_page=max(pages, default=None),
+        returned_cheques=sum(1 for _, c in entries if c == RETURN_DEBIT) if returns else None,
+        status="not_confirmed" if any(t.seq in pending for t, _ in entries) else "confirmed",
+    )
+
+
+def _months(conn: sqlite3.Connection, root: Path, case_id: str, document_id: str, returns: bool) -> DocumentMonths:
+    """A bank statement's entries month by month, oldest first: the sum and the count of its credits and of its debits,
+    the balance printed on each month's last entry with its page, and (when `returns`) the cheques returned unpaid. A
+    month is confirmed only when no cell of its entries is still waiting for review."""
+    rows = _statement_rows(conn, root, case_id, document_id, returns)
+    dated = [(t, c) for t, c in rows if t.date]
+    if not dated:
+        return DocumentMonths(undated=len(rows))
+    table = rows[0][0].doc.rows("transactions")
+    pending = {i for i, cells in enumerate(table) if any(v.pending for v in cells.values())}
+    by_month: dict[tuple[int, int], list[tuple[facts.Txn, str | None]]] = {}
+    for t, c in dated:
+        by_month.setdefault((t.date.year, t.date.month), []).append((t, c))
+    in_order = [t.date for t, _ in sorted(dated, key=lambda e: e[0].seq)]
+    descending = in_order[0] > in_order[-1]
+    return DocumentMonths(source="transactions", undated=len(rows) - len(dated),
+                          rows=[_month(k, by_month[k], pending, descending, returns) for k in sorted(by_month)])
 
 
 # --- Figures ---

@@ -114,8 +114,9 @@ def run(spec, selected: str, data: Any) -> dict:
         inputs = "; ".join(f"{label[k]} {_amount(values[k], spec.amount)}{spec.amount.suffix}" for k in keys if k in values)
         row = {"period": name, "inputs": inputs}
         if L.status:
-            # A year rests on every input it uses: one that is not settled leaves the result not settled either.
-            row["status"] = next((st for st in statuses if st != spec.settled), spec.settled)
+            # A year rests on every input it uses: one that is not settled leaves the result not settled either. A year
+            # not worked out has no result, so it has no status: "confirmed" beside nothing would read as a figure.
+            row["status"] = "" if missing else next((st for st in statuses if st != spec.settled), spec.settled)
         if missing:
             row |= {"working": f"Not worked out: {', '.join(missing)} not on file", "value": ""}
         else:

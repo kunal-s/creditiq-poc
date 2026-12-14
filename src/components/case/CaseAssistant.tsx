@@ -6,7 +6,7 @@ import { useAssistantDock } from "@/components/shell/AssistantDock";
 import { t } from "@/config/terminology";
 import { useCaseDocuments, useCaseFiles, useDocumentTypes } from "@/domain/documents";
 import { sessionToken, useCan } from "@/domain/session";
-import { documentGroups } from "./assistantDocuments";
+import { documentGroups, documentSuggestions } from "./assistantDocuments";
 
 // The assistant for the open appraisal: a launcher, and a panel docked beside the page (shell/AssistantDock) so the
 // appraisal stays visible and usable while it is open. The panel itself is the reusable one in
@@ -70,6 +70,15 @@ function assistantLabels(): ChatLabels {
       label: t("assistant.column.label"),
       amount: t("assistant.column.amount"),
       page: t("assistant.column.page"),
+      month: t("assistant.column.month"),
+      credits: t("assistant.column.credits"),
+      debits: t("assistant.column.debits"),
+      closing_balance: t("assistant.column.closing_balance"),
+      returned_cheques: t("assistant.column.returned_cheques"),
+      earlier: t("assistant.column.earlier"),
+      later: t("assistant.column.later"),
+      change: t("assistant.column.change"),
+      change_percent: t("assistant.column.change_percent"),
     },
     action: {
       fields: {
@@ -101,19 +110,9 @@ const RATIO_SUGGESTIONS = [
   "suggestionReceivableDays",
 ];
 
-// With one document chosen, the questions about it, whatever the tab.
-const CHOSEN_SUGGESTIONS = [
-  "suggestionDocumentAbout",
-  "suggestionDocumentFigures",
-  "suggestionDocumentRatio",
-];
-
-function suggestionKeys(
-  page: string | undefined,
-  readsFinancials: boolean,
-  chosen: boolean,
-): string[] {
-  if (chosen) return CHOSEN_SUGGESTIONS;
+// With one document chosen, whatever the tab, the questions for its kind of document
+// (assistantDocuments.documentSuggestions).
+function suggestionKeys(page: string | undefined, readsFinancials: boolean): string[] {
   if (page === "documents") return DOCUMENT_SUGGESTIONS;
   if (page === "policy" && readsFinancials) return RATIO_SUGGESTIONS;
   return [];
@@ -162,12 +161,16 @@ export function CaseAssistant({
     [readsDocuments, groups, chosen],
   );
 
+  const chosenTypes = useMemo(
+    () => documents.data?.find((d) => d.id === documentId)?.classification?.types ?? [],
+    [documents.data, documentId],
+  );
   const suggestions = useMemo(
     () =>
-      suggestionKeys(page, readsFinancials, Boolean(documentId)).map((key) =>
-        t(`assistant.${key}`),
-      ),
-    [page, readsFinancials, documentId],
+      documentId
+        ? documentSuggestions(chosenTypes)
+        : suggestionKeys(page, readsFinancials).map((key) => t(`assistant.${key}`)),
+    [page, readsFinancials, documentId, chosenTypes],
   );
   const enabled = Boolean(ASSISTANT_URL) && allowed && dock !== null;
   const setAvailable = dock?.setAvailable;

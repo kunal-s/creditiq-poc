@@ -71,7 +71,7 @@ def test_path_placeholder_needs_param(cfgdir):
 
 def test_cli(capsys, cfgdir):
     assert main(["config-validate", str(cfgdir)]) == 0
-    assert "9 use cases, 6 tools" in capsys.readouterr().out
+    assert "10 use cases, 7 tools" in capsys.readouterr().out
     (cfgdir / "llm.yaml").unlink()
     assert main(["config-validate", str(cfgdir)]) == 1
 
@@ -99,6 +99,31 @@ def test_every_other_use_case_still_needs_a_tool(cfgdir):
 def test_a_use_case_about_a_document_needs_its_context_key_allowed(cfgdir):
     edit(cfgdir, "host.yaml", lambda d: d.update(context_keys=["case_id"]))
     with pytest.raises(ConfigError, match="document_id"):
+        load_dir(cfgdir)
+
+
+def _fallback(use_case):
+    return lambda d: d["router"].update(context_fallbacks={"document_id": use_case})
+
+
+@pytest.mark.parametrize("use_case,error", [
+    ("made_up", "is not a use case"),
+    ("explain_rejections", "does not require context key 'document_id'"),
+])
+def test_a_context_fallback_names_a_use_case_that_requires_that_key(cfgdir, use_case, error):
+    assert load_dir(cfgdir).runtime.router.context_fallbacks == {"document_id": "ask_document"}
+    edit(cfgdir, "runtime.yaml", _fallback(use_case))
+    with pytest.raises(ConfigError, match=f"router.context_fallbacks.*{error}"):
+        load_dir(cfgdir)
+
+
+def test_a_context_fallback_is_a_read_use_case_on_an_allowed_key(cfgdir):
+    edit(cfgdir, "registry.yaml", lambda d: _use_case(d, "draft_email_from_answer").update(requires_context=["document_id"]))
+    edit(cfgdir, "runtime.yaml", _fallback("draft_email_from_answer"))
+    with pytest.raises(ConfigError, match="must be a read use case"):
+        load_dir(cfgdir)
+    edit(cfgdir, "runtime.yaml", lambda d: d["router"].update(context_fallbacks={"page": "ask_document"}))
+    with pytest.raises(ConfigError, match="router.context_fallbacks key 'page' is not listed in host.context_keys"):
         load_dir(cfgdir)
 
 

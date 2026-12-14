@@ -3,13 +3,17 @@ every appraisal of its product. The save publishes a new configuration version w
 changed, by the Files page, names no person (the decision log keeps who made it), and writes the whole section to the
 types file; a name saved already for the product is not saved again; the classifier never sees the types; another
 appraisal of the product uses one by making its own type from it, read as any case document type; a publish from the
-files keeps them, and a save puts no screen edit at risk."""
+files keeps them, and a save puts no screen edit at risk. A type made on a document keeps the name of its file (the last
+part of the path inside an archive) in the published version only, never in the types file, and a publish from the
+files keeps it; one made without a document keeps none, and an entry saved before the name was kept still loads."""
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import sqlite3
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -19,13 +23,15 @@ from fastapi.testclient import TestClient
 from engine import db
 from engine.configstore import reader, writer
 from engine.configstore.schema import UserDocumentTypeDef, UserDocumentTypesSection, cross_check
-from tests.conftest import ANALYST, RM, make_case, sign_in
-from tests.test_case_types import _assign, _case, _fields, _unknown
+from tests.conftest import ANALYST, RM, fixture_file, make_case, run_jobs, sign_in, upload
+from tests.test_case_types import PARTIAL, _assign, _case, _fields, _unknown
 from tests.test_lap_checklist import PAN_A, PAN_B, applicant, body, create
 
 MADE = {"name": "Society share certificate", "description": "Share certificate the housing society issues",
         "fields": [{"name": "Certificate number"}, {"name": "Member name", "hint": "the member the shares are in"}]}
-SAVED_KEYS = {"id", "product", "name", "description", "fields", "saved_at"}
+SAVED_KEYS = {"id", "product", "name", "description", "made_from_file", "fields", "saved_at"}
+# The types file is in the repository: it never holds the name of the file a type was made from.
+FILE_ORDER = ["id", "product", "name", "description", "fields", "saved_at"]
 
 
 def _lap_case(client: TestClient, root: Path, second: bool = False) -> str:
@@ -82,7 +88,7 @@ def test_making_a_type_saves_it_for_the_product_as_a_new_version_and_writes_the_
     # Assert: the whole section written to the types file, in the shape a publish from the files reads
     text = user_types_file.read_text(encoding="utf-8")
     assert text.startswith("# User-defined document types") and "automatically" in text
-    assert yaml.safe_load(text) == {"types": [published]}
+    assert yaml.safe_load(text) == {"types": [{k: v for k, v in published.items() if k != "made_from_file"}]}
     assert [t.id for t in writer.load_authored_sections()["user_document_types"].types] == [published["id"]]
     assert writer.USER_TYPES_FILE.read_bytes() == repository_file
 
@@ -217,6 +223,113 @@ def test_a_version_published_with_the_saver_named_still_reads():
     # Assert
     assert [t.name for t in section.types] == ["test 1"]
     assert set(section.model_dump()["types"][0]) == SAVED_KEYS
+
+
+def _zipped_case(client: TestClient, root: Path) -> tuple[dict, str]:
+    """A business banking appraisal whose unidentified document is a file inside an archive."""
+    rm = sign_in(client, RM)
+    case_id = make_case(client, rm, root, borrower="Heronbay Polymers Pvt Ltd", facilities=["cash_credit"],
+                        amount_inr=30000000, collateral_present=False)
+    pack = io.BytesIO()
+    with zipfile.ZipFile(pack, "w") as zf:
+        zf.writestr("unsorted/scan_0412.pdf", fixture_file("scan_0412.pdf"))
+    upload(client, rm, case_id, [*((n, fixture_file(n)) for n in PARTIAL), ("case-pack.zip", pack.getvalue())])
+    run_jobs(root)
+    return sign_in(client, ANALYST), case_id
+
+
+def _published_types(root: Path) -> list[dict]:
+    version_dir = root / "config_store" / "versions" / reader.published_version(root)["version"]
+    return json.loads((version_dir / "user_document_types.json").read_text(encoding="utf-8"))["types"]
+
+
+def test_a_type_made_on_a_document_keeps_its_file_name_in_the_published_section_not_the_file(
+        client, published_data_root, user_types_file):
+    # Arrange
+    root = published_data_root
+    analyst, case_id = _zipped_case(client, root)
+    doc = _unknown(client, analyst, case_id)
+    # Act
+    _make(client, analyst, case_id, {**MADE, "document_id": doc["id"]})
+    # Assert: the published section (data root) keeps the file's own name, not the archive's or the path inside it
+    [published] = _published_types(root)
+    assert published["made_from_file"] == "scan_0412.pdf"
+    # Assert: the types file (in the repository) has no file name, under any key
+    text = user_types_file.read_text(encoding="utf-8")
+    [entry] = yaml.safe_load(text)["types"]
+    assert list(entry) == FILE_ORDER and "made_from_file" not in entry
+    assert "scan_0412" not in text
+    # Assert: Administration is answered with the file name, and still no person stored
+    [listed] = client.get("/api/user-document-types", headers=analyst).json()
+    assert listed["made_from_file"] == "scan_0412.pdf" and set(listed) == SAVED_KEYS
+
+
+def test_a_publish_from_the_files_keeps_the_published_file_name(client, published_data_root, user_types_file):
+    # Arrange: a type saved on a document, then a type the file adds, so the publish makes a new version
+    root = published_data_root
+    analyst, case_id = _zipped_case(client, root)
+    _make(client, analyst, case_id, {**MADE, "document_id": _unknown(client, analyst, case_id)["id"]})
+    written = yaml.safe_load(user_types_file.read_text(encoding="utf-8"))["types"]
+    user_types_file.write_text(writer.USER_TYPES_HEADER + yaml.safe_dump({"types": [*written, {
+        "id": "UDT-FROMFILE0001", "product": "lap", "name": "Gift deed", "description": None, "fields": [],
+        "saved_at": "2026-12-14T10:00:00+00:00"}]}, sort_keys=False), encoding="utf-8")
+    before = reader.published_version(root)["version"]
+    # Act
+    record = writer.publish(data_root=root, author="test", note="from the files")
+    listed = client.get("/api/user-document-types", headers=analyst).json()
+    # Assert: a new version, the saved type with its file name from the published version, the file's type with none
+    assert record["version"] != before and record["origin"] == "cli"
+    assert [(t["name"], t["made_from_file"]) for t in _published_types(root)] == [
+        ("Society share certificate", "scan_0412.pdf"), ("Gift deed", None)]
+    assert [(t["name"], t["made_from_file"]) for t in listed] == [
+        ("Society share certificate", "scan_0412.pdf"), ("Gift deed", None)]
+
+
+def test_a_type_made_without_a_document_keeps_no_file_name(client, published_data_root, user_types_file):
+    # Arrange
+    root = published_data_root
+    analyst = sign_in(client, ANALYST)
+    case_id = _lap_case(client, root)
+    # Act
+    _make(client, analyst, case_id)
+    # Assert
+    [saved] = reader.load_user_document_types(root).types
+    assert saved.made_from_file is None
+    [entry] = yaml.safe_load(user_types_file.read_text(encoding="utf-8"))["types"]
+    assert list(entry) == FILE_ORDER and "made_from_file" not in entry
+    assert [t["made_from_file"] for t in _offered(client, analyst, case_id)] == [None]
+
+
+def test_a_document_of_another_appraisal_is_refused_and_nothing_is_made(client, published_data_root):
+    # Arrange
+    root = published_data_root
+    analyst, elsewhere = _zipped_case(client, root)
+    other_doc = _unknown(client, analyst, elsewhere)
+    case_id = _lap_case(client, root)
+    version = reader.published_version(root)["version"]
+    # Act
+    response = client.post(f"/api/cases/{case_id}/document-types", json={**MADE, "document_id": other_doc["id"]},
+                           headers=analyst)
+    # Assert
+    assert response.status_code == 404
+    assert client.get(f"/api/cases/{case_id}/document-types", headers=analyst).json() == []
+    assert reader.published_version(root)["version"] == version
+
+
+def test_an_entry_saved_before_the_file_name_was_kept_still_loads(client, published_data_root, user_types_file):
+    # Arrange: the types file as it was written before the file name was kept
+    root = published_data_root
+    user_types_file.write_text(writer.USER_TYPES_HEADER + yaml.safe_dump({"types": [
+        {"id": "UDT-4B89BE7543CF", "product": "lap", "name": "test 1", "description": None,
+         "fields": [{"name": "field_1", "hint": None}], "saved_at": "2026-12-14T07:00:48.271+00:00"}]},
+        sort_keys=False), encoding="utf-8")
+    # Act
+    from_file = writer.load_authored_sections()["user_document_types"]
+    writer.publish(data_root=root, author="test", note="from the files")
+    listed = client.get("/api/user-document-types", headers=sign_in(client, ANALYST)).json()
+    # Assert
+    assert [(t.name, t.made_from_file) for t in from_file.types] == [("test 1", None)]
+    assert [(t["name"], t["made_from_file"]) for t in listed] == [("test 1", None)]
 
 
 def test_the_section_refuses_an_unknown_product_a_configured_name_and_a_name_saved_twice(published_data_root):

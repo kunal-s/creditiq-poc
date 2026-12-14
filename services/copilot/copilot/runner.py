@@ -63,7 +63,7 @@ def _instructions(cfg: CopilotConfig, uc: UseCase, slots: dict, source: dict | N
     if source is not None:  # a use case that writes from the previous answer: that answer, as data
         rows = ["; ".join(f"{k}: {v}" for k, v in r.items() if v not in (None, "")) for r in source["rows"] if isinstance(r, dict)]
         text += "\n\nThe answer to write from:\n" + "\n".join([source["text"], *rows])
-    if uc.output.format == "table":
+    if uc.output.format == "table" and not uc.output.rows_from:  # a table the tool lays out is not copied by the model
         text += f"\n\nPut the findings in rows with exactly these columns: {', '.join(uc.output.columns)}."
     # Slots the open screen supplies (the case) are filled into the tool calls; the model does not need them, and a
     # prompt that names them could never be replayed on another case.
@@ -194,8 +194,10 @@ async def _run(cfg, uc, model, caller, principal, session, message, res, trace, 
     elif stop and ok:
         res.text = _cannot(cfg, found, stop)
     elif not ok:  # a retry after a failed lookup is blocked too, but the true reason is that nothing came back
-        res.text = _cannot(cfg, found, "no_data")
-    elif g.ground_table_cells and uc.output.format == "table" and _ungrounded_cells(out.rows, uc.output.columns, _evidence(deps)):
+        # A tool that says in configured words why it found nothing (a document with one year has no trend) is heard.
+        res.text = next((c["reply"] for c in deps.calls if c.get("reply")), None) or _cannot(cfg, found, "no_data")
+    elif (g.ground_table_cells and uc.output.format == "table" and not uc.output.rows_from
+          and _ungrounded_cells(out.rows, uc.output.columns, _evidence(deps))):
         res.text = _cannot(cfg, found, "ungrounded")
     elif g.ground_text_numbers and (uc.kind == "read" or uc.from_answer) and _ungrounded_numbers(out.text, _evidence(deps)):
         res.text = _cannot(cfg, found, "ungrounded")
@@ -213,8 +215,19 @@ async def _run(cfg, uc, model, caller, principal, session, message, res, trace, 
         res.follow_ups = list(uc.follow_ups) if any(deps.results) else []
         res.columns = uc.output.columns if uc.output.format == "table" else []
         res.rows = out.rows if uc.output.format == "table" else []
+        if uc.output.rows_from:
+            res.columns, res.rows = _tool_table(uc, deps.results)
         res.sources = [{"tool": c["tool"], "fetched_at": c["at"]} for c in ok]
         session.last_results = [{"tool": c["tool"], "ref": f"r_{i}", "fetched_at": c["at"]} for i, c in enumerate(ok, 1)]
+
+
+def _tool_table(uc: UseCase, results: list) -> tuple[list[str], list[dict]]:
+    """The table the tool laid out (`output.rows_from` of its last result that has one), exactly as given, under the
+    use case's columns that some row fills: a bank statement's months and a statement's years share one column list."""
+    key = uc.output.rows_from
+    found = next((r[key] for r in reversed(results) if isinstance(r, dict) and isinstance(r.get(key), list)), [])
+    rows = [{c: str(r[c]) for c in uc.output.columns if r.get(c) not in (None, "")} for r in found if isinstance(r, dict)]
+    return [c for c in uc.output.columns if any(c in r for r in rows)], rows
 
 
 def _figure(v) -> str | None:

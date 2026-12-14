@@ -316,6 +316,9 @@ class NewCaseDocumentType(BaseModel):
     description: str | None = None
     fields: list[CaseDocumentTypeField] = Field(default_factory=list)
     replaces: str | None = None
+    document_id: str | None = None
+    """The document of this case the type is made on, when it is made from a Files row: its file's name is kept with
+    the type saved for the product (F-09.11)."""
 
 
 class UserDocumentType(BaseModel):
@@ -327,6 +330,8 @@ class UserDocumentType(BaseModel):
     product: str
     name: str
     description: str | None = None
+    made_from_file: str | None = None
+    """The name of the file the type was first made from; empty when it was made without a document."""
     fields: list[CaseDocumentTypeField] = Field(default_factory=list)
     """Empty: the model proposes the fields (F-15.8)."""
     saved_at: str

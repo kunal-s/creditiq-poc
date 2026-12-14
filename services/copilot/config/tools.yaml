@@ -83,14 +83,15 @@ tools:
     description: >-
       Reads the one document the user chose on the open case: what it is (identified false means no type was
       recognised for it), its fields and table rows, the lines and small tables it prints that no field holds, its
-      financial figures as statement lines by year, and the text of its pages. Every item carries its page and a
-      status, confirmed or not confirmed. Use it for any question about the chosen document.
+      financial figures as statement lines by year, a bank statement's entries added up month by month, and the text
+      of its pages. Every item carries its page and a status, confirmed or not confirmed. Use it for any question about
+      the chosen document.
     path: /api/cases/{case_id}/documents/{document_id}/content
     params:
       case_id: { type: string, description: The open case, from_slot: case_id }
       document_id: { type: string, description: The chosen document, from_slot: document_id }
     row_limit: 300
-    result_fields: [document, identified, type_names, file_name, page_from, page_to, fields, pairs, tables, figures, pages, page_text]
+    result_fields: [document, identified, type_names, file_name, page_from, page_to, fields, pairs, tables, figures, months, pages, page_text]
     value_words:
       status: { confirmed: confirmed, not_confirmed: not confirmed }
       page_text:
@@ -167,6 +168,48 @@ tools:
           formula: Trade receivables ÷ Revenue from operations × 365
           decimals: 0
           suffix: " days"
+
+  - name: get_document_trend
+    kind: read
+    description: >-
+      Lays out how the chosen document's figures moved, doing all the arithmetic itself: for a bank statement, its
+      credits, debits and closing balance month by month, with the cheques returned where they are given; for financial
+      statements or a tax return, each key line in its earlier and its later year with the change and the percentage
+      change. Returns the table with its working, and a summary. Use it when the user asks how the chosen document's
+      figures moved, changed or trended, month by month or year on year; report what it returns exactly as given.
+    path: /api/cases/{case_id}/documents/{document_id}/content
+    params:
+      case_id: { type: string, description: The open case, from_slot: case_id }
+      document_id: { type: string, description: The chosen document, from_slot: document_id }
+    value_words:
+      status: { confirmed: confirmed, not_confirmed: not confirmed }
+    trend:
+      # A bank statement's months (the host's `months`), amounts in rupees shown in lakh.
+      series:
+        list: months.rows
+        period: label
+        title: month
+        amounts: [credits, debits, closing_balance]
+        totals: [credits, debits]
+        counts: [returned_cheques]
+        page: closing_page
+        status: status
+        span: "{count} months, {first} to {last}"
+        working: "{credit_count} credits and {debit_count} debits added up; closing balance as printed on {closing_date}"
+        amount: { divisor: 100000, decimals: 2, suffix: " lakh" }
+        settled: confirmed
+      # Statements year on year (the host's `figures`, shaped like the spread), amounts in rupees shown in crore.
+      lines:
+        lines: { list: figures.rows, key: key, label: label, values: cells, value: value, status: status, page: page }
+        periods: { list: figures.columns, label: "{label}" }
+        keys: [revenue_from_operations, ebitda, profit_after_tax, net_worth, total_borrowings, current_assets,
+               current_liabilities, trade_receivables, inventories]
+        span: "{first} to {last}"
+        amount: { divisor: 10000000, decimals: 2, suffix: " cr" }
+        settled: confirmed
+      none_found: >-
+        This document does not give the same figures for two or more months or years, so there is no trend to show
+        from it. A bank statement, or financial statements with the year before, can be compared.
 
   - name: send_customer_email
     kind: act

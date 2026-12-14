@@ -133,8 +133,9 @@ EDITABLE_SECTIONS = ("tolerances", "policy", "crosschecks", "approval_matrix", "
 # The sections a person adds to from a case's screens, each save a new version (F-09.11). They hold only what was saved
 # on the screen, so a publish from the files keeps them (`_keep_saved_types`).
 SCREEN_SAVED_SECTIONS = ("user_document_types",)
-# F-09.11: every save of a user-defined document type also rewrites this file with the whole section, and a publish
-# from the files reads it. CREDITIQ_USER_TYPES_FILE moves it: the tests and a test copy write their own.
+# F-09.11: every save of a user-defined document type also rewrites this file with the section (all but the names of
+# the files the types were made from), and a publish from the files reads it. CREDITIQ_USER_TYPES_FILE moves it: the
+# tests and a test copy write their own.
 USER_TYPES_FILE = CONFIG_DIR / "user_document_types.yaml"
 USER_TYPES_HEADER = """\
 # User-defined document types (docs/functional-requirements.md F-09.11), each for the appraisals of one product.
@@ -154,10 +155,14 @@ def user_types_file() -> Path:
 
 
 def write_user_types_file(section: UserDocumentTypesSection) -> Path:
-    """F-09.11: the whole section as saved, written over the file (`user_types_file`) after each save, in the shape
-    a publish from the files reads. Replaced in one step, so a publish never reads half a file. Returns the path."""
+    """F-09.11: the section as saved, written over the file (`user_types_file`) after each save, in the shape a
+    publish from the files reads. Replaced in one step, so a publish never reads half a file. Returns the path."""
     path = user_types_file()
-    body = yaml.safe_dump({"types": section.model_dump(mode="json")["types"]}, sort_keys=False, allow_unicode=True)
+    # The file is kept in the repository, and the name of the file a type was made from can name a borrower: it
+    # stays in the published version in the data root only, and a publish from the files keeps it there
+    # (`_keep_saved_types`).
+    types = section.model_dump(mode="json", exclude={"types": {"__all__": {"made_from_file"}}})["types"]
+    body = yaml.safe_dump({"types": types}, sort_keys=False, allow_unicode=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(f".{path.name}.partial")
     partial.write_text(USER_TYPES_HEADER + body, encoding="utf-8")
@@ -168,7 +173,8 @@ def write_user_types_file(section: UserDocumentTypesSection) -> Path:
 def _keep_saved_types(data_root: Path, sections: dict[str, BaseModel]) -> bool:
     """A publish from the files keeps the user-defined document types saved on the screen (F-09.11), ahead of any the
     file adds: the file is rewritten after each save, and a publish from an older copy of it must not undo a save.
-    True when some were kept."""
+    Each saved type is kept as published, so the name of the file it was made from, which the file never holds, is
+    kept too. True when some were kept."""
     current = _published(data_root)
     if current is None or "user_document_types" not in current["section_hashes"]:
         return False

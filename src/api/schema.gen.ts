@@ -684,7 +684,8 @@ export interface paths {
      * Make Case Document Type
      * @description F-09.8: make a document type for this case when nothing in the published list fits. It is
      *     assigned to a document by the review decision `assign`, like a published type. F-09.11: it is also saved for
-     *     every appraisal of the case's product, with no step of a person's (`_save_for_product`).
+     *     every appraisal of the case's product, with no step of a person's (`_save_for_product`), with the name of the
+     *     file of the document it is made on (`document_id`), if any.
      */
     post: operations["make_case_document_type_api_cases__case_id__document_types_post"];
     delete?: never;
@@ -741,7 +742,8 @@ export interface paths {
      * Case Document Content
      * @description One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra
      *     data with their pages and whether each is confirmed, its figures as statement lines, and its page text from the
-     *     document service's page store, cut to config/app.yaml `document_content`. Read-only.
+     *     document service's page store, cut to config/app.yaml `document_content`. A bank statement's months count its
+     *     returned cheques only for a reader who may see the bank conduct analysis (output.read, assessment open). Read-only.
      */
     get: operations["case_document_content_api_cases__case_id__documents__document_id__content_get"];
     put?: never;
@@ -4235,6 +4237,7 @@ export interface components {
       file_name: string;
       /** Identified */
       identified: boolean;
+      months?: components["schemas"]["DocumentMonths"];
       /** Page From */
       page_from: number;
       /**
@@ -4284,6 +4287,25 @@ export interface components {
        * @enum {string}
        */
       source: "statement" | "page_text" | "none";
+    };
+    /**
+     * DocumentMonths
+     * @description A bank statement's entries month by month, oldest first. Only a bank statement has them.
+     */
+    DocumentMonths: {
+      /** Rows */
+      rows?: components["schemas"]["MonthFlow"][];
+      /**
+       * Source
+       * @default none
+       * @enum {string}
+       */
+      source: "transactions" | "none";
+      /**
+       * Undated
+       * @default 0
+       */
+      undated: number;
     };
     /**
      * DocumentPeriod
@@ -7009,10 +7031,47 @@ export interface components {
       /** Month */
       month: string;
     };
+    /**
+     * MonthFlow
+     * @description One calendar month of a bank statement's entries, added up by the engine from the document's own rows.
+     */
+    MonthFlow: {
+      /** Closing Balance */
+      closing_balance?: number | null;
+      /** Closing Date */
+      closing_date?: string | null;
+      /** Closing Page */
+      closing_page?: number | null;
+      /** Credit Count */
+      credit_count: number;
+      /** Credits */
+      credits: number;
+      /** Debit Count */
+      debit_count: number;
+      /** Debits */
+      debits: number;
+      /** First Page */
+      first_page?: number | null;
+      /** Label */
+      label: string;
+      /** Last Page */
+      last_page?: number | null;
+      /** Month */
+      month: string;
+      /** Returned Cheques */
+      returned_cheques?: number | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "confirmed" | "not_confirmed";
+    };
     /** NewCaseDocumentType */
     NewCaseDocumentType: {
       /** Description */
       description?: string | null;
+      /** Document Id */
+      document_id?: string | null;
       /** Fields */
       fields?: components["schemas"]["CaseDocumentTypeField"][];
       /** Name */
@@ -8936,6 +8995,8 @@ export interface components {
       fields?: components["schemas"]["CaseDocumentTypeField"][];
       /** Id */
       id: string;
+      /** Made From File */
+      made_from_file?: string | null;
       /** Name */
       name: string;
       /** Product */

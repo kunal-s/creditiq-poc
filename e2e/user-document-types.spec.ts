@@ -3,7 +3,8 @@
 // stored with it. A saved type is offered on the Files row of the product's other appraisals under
 // "User-defined types", and taking it makes the appraisal's own type, which is then assigned as any
 // type made for the appraisal; the New document type dialog offers a saved name instead of saving
-// it twice; Administration lists the saved types by product with the date each was saved.
+// it twice; Administration lists the saved types by product with the file each was first made from
+// (when made on a document) and the date each was saved.
 import { expect, test, type Page } from "@playwright/test";
 import type { UserDocumentType } from "../src/api/types";
 import { ADMIN, DOCUMENTS, KESTREL, REVIEW, SAFFRON } from "./fixtures/data";
@@ -81,8 +82,10 @@ test("a type made on the Files page is saved for the product and offered on anot
     `POST /api/cases/${KESTREL}/document-types`,
     "POST /api/review/r-type/decision",
   ]);
+  // Saved with the name of the file it was made on: the file's own, not the archive it came in.
   expect(api.userTypes).toEqual([
     saved("UDT-1", "Shop and establishment certificate", "bbg", {
+      made_from_file: "merged_docs.pdf",
       fields: [{ name: "registration_number", hint: null }],
     }),
   ]);
@@ -217,13 +220,14 @@ test("a saved name made anyway is made for the appraisal and not saved twice", a
   expect(api.userTypes).toEqual([saved("UDT-1", "Trade licence", "bbg")]);
 });
 
-test("Administration lists the saved types under their product, with the date only", async ({
+test("Administration lists the saved types under their product, with the file first made from and the date only", async ({
   page,
 }) => {
   const api = new MockApi();
   api.userTypes = [
     saved("UDT-1", "Rent agreement", "bbg", {
       description: "Lease of the factory premises",
+      made_from_file: "lease_deed_2025.pdf",
       fields: [{ name: "monthly_rent", hint: null }],
     }),
     saved("UDT-2", "Sale agreement", "lap"),
@@ -239,10 +243,15 @@ test("Administration lists the saved types under their product, with the date on
   await expect(bbg).toContainText("Rent agreement");
   await expect(bbg).toContainText("Lease of the factory premises");
   await expect(bbg).toContainText("Fields: monthly rent");
+  await expect(bbg.getByTestId("admin-user-type-file")).toHaveText(
+    "First made from lease_deed_2025.pdf",
+  );
   await expect(bbg).toContainText(/Saved on \S/);
   await expect(lap).toContainText("Loan against property");
   await expect(lap).toContainText("Sale agreement");
   await expect(lap).toContainText("Fields proposed by the model when none are named");
+  // Made without a document (or saved before the file was kept): no file line.
+  await expect(lap.getByTestId("admin-user-type-file")).toHaveCount(0);
   await expect(lap).toContainText(/Saved on \S/);
   await expect(panel).not.toContainText("Saved by");
 });

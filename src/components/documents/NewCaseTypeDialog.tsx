@@ -101,6 +101,8 @@ export function NewCaseTypeDialog({
         name: name.trim(),
         description: about.trim() || null,
         fields: named.map((r) => ({ name: r.name.trim(), hint: r.hint.trim() || null })),
+        // The engine keeps this document's file name with the type it saves for the product.
+        document_id: doc.id,
       });
       await assign(made);
       if (chosen) {

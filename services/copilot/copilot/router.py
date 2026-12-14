@@ -1,7 +1,8 @@
 """Intent router: pick one use case, fill its slots, or ask / decline.
 
 The model sees the catalogue (ids, titles, examples, slot names) and the message, nothing else. Everything after its
-answer is decided here, outside the model: unknown ids decline, low confidence asks one clarifying question, a user
+answer is decided here, outside the model: unknown ids decline, low confidence asks one clarifying question (or, while
+the context holds a key with a configured fallback such as a chosen document, goes to that key's use case), a user
 without the use case's permissions is told so, the open case beats a case named in the text (config `context_wins`),
 and a required slot that is still missing becomes one question.
 """
@@ -80,14 +81,24 @@ async def route(cfg: CopilotConfig, model: Model, principal: Principal, session:
     ids = {u.id for u in offered(cfg, session.context)}
     if ans.use_case not in ids:
         return Route("decline", message=msgs.decline, confidence=ans.confidence)
+    chosen = ans.use_case
     if ans.confidence < cfg.runtime.router.confidence_threshold:
-        return Route("clarify", message=msgs.clarify, confidence=ans.confidence)
-    uc = cfg.use_case(ans.use_case)
+        chosen = _fallback(cfg, session.context)
+        if chosen is None:
+            return Route("clarify", message=msgs.clarify, confidence=ans.confidence)
+    uc = cfg.use_case(chosen)
     declared = set(uc.required_slots) | set(uc.optional_slots)
     stated = {k: v.strip() for k, v in ans.slots.items() if k in declared and v and v.strip()}
     # Slots the open screen supplies are re-read every turn: the open case may have changed since the last one.
     keep = {k: v for k, v in session.resolved_slots.items() if k not in uc.context_slots} if session.active_use_case == uc.id else {}
     return _finish(cfg, uc, principal, session, {**keep, **stated}, ans.confidence)
+
+
+def _fallback(cfg: CopilotConfig, context: dict | None) -> str | None:
+    """The configured use case for a message the router could not place, while the context holds its key (a chosen
+    document): the message is taken as a question about what that key names. None means ask the user to say more."""
+    context = context or {}
+    return next((uid for key, uid in cfg.runtime.router.context_fallbacks.items() if context.get(key) not in (None, "")), None)
 
 
 def _finish(cfg: CopilotConfig, uc: UseCase, principal: Principal, session: Session, slots: dict, conf: float) -> Route:

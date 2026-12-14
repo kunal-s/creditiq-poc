@@ -469,6 +469,10 @@ class UserDocumentTypeDef(BaseModel):
     """An app.yaml product id (bbg, lap): the type is offered on that product's appraisals only."""
     name: str
     description: str | None = None
+    made_from_file: str | None = None
+    """The name of the file the type was first made from (the last part of a path inside an archive). Empty when it
+    was made without a document, and in a version saved before the name was kept. Kept in the published version
+    only, never written to config/user_document_types.yaml (`writer.write_user_types_file`)."""
     fields: list[UserDocumentTypeField] = Field(default_factory=list)
     """Empty: the model proposes the fields, as for a case document type (F-15.8)."""
     saved_at: str

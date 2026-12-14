@@ -106,6 +106,14 @@ function UserTypes() {
                         <p className="text-[12px] text-muted-foreground">
                           {fieldsLine(u.fields, t("userTypes.fieldsNone"))}
                         </p>
+                        {u.made_from_file && (
+                          <p
+                            className="break-words text-[12px] text-muted-foreground"
+                            data-testid="admin-user-type-file"
+                          >
+                            {t("userTypes.madeFrom", { file: u.made_from_file })}
+                          </p>
+                        )}
                         <p className="tabular text-[11.5px] text-muted-foreground">
                           {t("userTypes.savedOn", { date: formatDate(u.saved_at) })}
                         </p>

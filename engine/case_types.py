@@ -104,9 +104,24 @@ def normalise_fields(fields: list[CaseDocumentTypeField]) -> list[dict]:
 def saved_types(root: Path, product: str | None = None) -> list[UserDocumentType]:
     """F-09.11: the user-defined document types published for one product (every product when None)."""
     return [UserDocumentType(id=t.id, product=t.product, name=t.name, description=t.description,
+                             made_from_file=t.made_from_file,
                              fields=[CaseDocumentTypeField(name=f.name, hint=f.hint) for f in t.fields],
                              saved_at=t.saved_at)
             for t in reader.load_user_document_types(root).types if product is None or t.product == product]
+
+
+def file_name_of(conn: sqlite3.Connection, case_id: str, document_id: str | None) -> str | None:
+    """F-09.11: the name of the file a type is made on, kept with the type saved for the product: the file's own name,
+    or the last part of its path for a file inside an archive. None when the type is made without a document."""
+    if not document_id:
+        return None
+    row = conn.execute(
+        """SELECT f.original_name, f.archive_path FROM documents d JOIN files f ON f.id = d.file_id
+           WHERE d.case_id = ? AND d.id = ?""", (case_id, document_id)).fetchone()
+    if row is None:
+        raise CaseTypeError(404, f"no document {document_id!r} on this case")
+    name = (row["archive_path"] or row["original_name"]).replace("\\", "/").rstrip("/").split("/")[-1].strip()
+    return name or None
 
 
 def from_saved(conn: sqlite3.Connection, case_id: str, saved: UserDocumentType, user: dict,

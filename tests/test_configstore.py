@@ -140,3 +140,26 @@ def test_publishing_refuses_an_item_of_an_unknown_product(tmp_path: Path, monkey
     monkeypatch.setattr(writer, "CONFIG_DIR", config)
     with pytest.raises(ValueError, match="unknown product 'car_loan'"):
         writer.publish(data_root=tmp_path / "a", author="t")
+
+
+def test_one_publish_at_a_time_on_a_data_root_and_the_holder_may_publish_inside(tmp_path):
+    # Arrange: this thread holds the store, as a save that reads, changes and publishes does
+    import threading
+    import time
+
+    got = []
+
+    def other():
+        with writer.store_lock(tmp_path):
+            got.append("other")
+
+    # Act
+    with writer.store_lock(tmp_path):
+        with writer.store_lock(tmp_path):  # the publish inside the same step takes it again without waiting on itself
+            thread = threading.Thread(target=other)
+            thread.start()
+            time.sleep(0.2)
+            held_out = list(got)
+    thread.join(5)
+    # Assert: the other publish waited until the holder was done, then went ahead
+    assert held_out == [] and got == ["other"]

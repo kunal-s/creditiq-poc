@@ -131,10 +131,21 @@ class ComputePeriods(_M):
     label: str  # a format string over each period's fields, e.g. "{fy} ({basis})"
 
 
+class SmallAmounts(_M):
+    """The unit an answer's amounts are shown in instead when every one of them is under `below`, in the source's own
+    figures: a small firm's lakhs, which in crore would all read 0.01."""
+
+    below: float = Field(gt=0)
+    divisor: float = Field(1, gt=0)
+    decimals: int = Field(2, ge=0, le=6)
+    suffix: str = ""
+
+
 class AmountFormat(_M):
     divisor: float = Field(1, gt=0)  # the source's figures are divided by this for display (e.g. rupees to crore)
     decimals: int = Field(2, ge=0, le=6)
     suffix: str = ""
+    small: SmallAmounts | None = None  # one unit for the whole answer: this one when all its amounts are small
 
 
 class ComputeSpec(_M):
@@ -157,6 +168,25 @@ class ComputeSpec(_M):
         return self
 
 
+class SeriesChart(_M):
+    """One picture of a series for the screen (copilot/trend.py): the amounts under `keys`, as columns side by side for
+    each period or as lines over the periods. `id` is the name the host titles it by."""
+
+    id: str
+    kind: Literal["columns", "line"]
+    keys: list[str] = Field(min_length=1)
+
+
+class SeriesCompare(_M):
+    """The periods in which one amount is above another (debits above credits), listed in the summary under `key`
+    as "{period}: {of} against {over}"; `none` when there is no such period."""
+
+    key: str
+    of: str
+    over: str
+    none: str = "none"
+
+
 class TrendSeries(_M):
     """Periods as rows (a bank statement's months): each row's amounts and counts as the host gives them, and over the
     rows each amount's total and average (when it adds up), its highest and lowest row and, for one that does not add
@@ -174,11 +204,18 @@ class TrendSeries(_M):
     span: str = "{first} to {last}"  # the periods covered, with {count}, {first} and {last}
     amount: AmountFormat = AmountFormat()
     settled: str | None = None  # with status: the status that needs nothing more; the rows of another are listed
+    charts: list[SeriesChart] = []  # the pictures drawn of the rows, each of some of the amounts
+    counts_missing: str | None = None  # said in the summary ("{count key}_missing") when the host gave a count for no row
+    compare: list[SeriesCompare] = []  # periods where one amount is above another, listed in the summary
 
     @model_validator(mode="after")
     def _keys(self):
         if set(self.totals) - set(self.amounts):
             raise ValueError("trend.series: totals must be listed under amounts")
+        if any(set(c.keys) - set(self.amounts) for c in self.charts):
+            raise ValueError("trend.series: a chart draws only keys listed under amounts")
+        if any({c.of, c.over} - set(self.amounts) for c in self.compare):
+            raise ValueError("trend.series: compare names only keys listed under amounts")
         if self.settled is not None and self.status is None:
             raise ValueError("trend.series: settled needs status")
         return self
@@ -382,6 +419,7 @@ class ReasonsConfig(_M):
     repeat_call: str
     no_data: str
     ungrounded: str
+    unavailable: str | None = None  # the host could not be read just now (a failure, not "nothing there"); no_data when not set
 
 
 class MessagesConfig(_M):
@@ -389,6 +427,7 @@ class MessagesConfig(_M):
     decline: str
     clarify: str
     cannot_do: str  # {found} / {missing} are filled by the runner
+    cannot_do_nothing: str | None = None  # the same when nothing was found ({missing} only): "found: nothing" tells nobody anything
     forbidden: str
     context_case_differs: str  # {open} / {named}
     action_expired: str  # a confirmation that lapsed, or belongs to another case

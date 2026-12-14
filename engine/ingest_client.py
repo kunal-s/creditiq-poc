@@ -132,6 +132,8 @@ class HttpIngestClient:
             raise IngestError(f"ingest service answered {e.code}") from e
         except OSError as e:
             raise IngestError(f"ingest service unavailable at {self.base_url}: {e}") from e
+        except (ValueError, AttributeError) as e:  # not JSON, or not the object expected
+            raise IngestError("ingest service gave an answer that could not be read") from e
 
     def classify_transactions(self, request: dict) -> dict:
         req = urllib.request.Request(f"{self.base_url}/v1/classify-transactions", data=json.dumps(request).encode(),

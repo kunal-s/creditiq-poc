@@ -55,6 +55,7 @@ class TurnResult:
     action: dict | None = None  # {id, use_case, fields, expires_at} for a "confirm" terminal
     format: str = "text"  # how to show the text: text, table or draft
     follow_ups: list[str] = field(default_factory=list)  # offered under an answer that found something
+    charts: list[dict] = field(default_factory=list)  # pictures of a table's figures, as the tool laid them out
 
 
 def _instructions(cfg: CopilotConfig, uc: UseCase, slots: dict, source: dict | None = None) -> str:
@@ -74,7 +75,11 @@ def _instructions(cfg: CopilotConfig, uc: UseCase, slots: dict, source: dict | N
 
 
 def _cannot(cfg: CopilotConfig, found: list[str], reason: str) -> str:
-    return cfg.runtime.messages.cannot_do.format(found=", ".join(found) or "nothing", missing=getattr(cfg.runtime.messages.reasons, reason))
+    words = cfg.runtime.messages
+    missing = getattr(words.reasons, reason) or words.reasons.no_data
+    if not found and words.cannot_do_nothing:
+        return words.cannot_do_nothing.format(missing=missing)
+    return words.cannot_do.format(found=", ".join(found) or "nothing", missing=missing)
 
 
 def _ungrounded_cells(rows: list[dict], columns: list[str], evidence: str) -> bool:
@@ -195,7 +200,8 @@ async def _run(cfg, uc, model, caller, principal, session, message, res, trace, 
         res.text = _cannot(cfg, found, stop)
     elif not ok:  # a retry after a failed lookup is blocked too, but the true reason is that nothing came back
         # A tool that says in configured words why it found nothing (a document with one year has no trend) is heard.
-        res.text = next((c["reply"] for c in deps.calls if c.get("reply")), None) or _cannot(cfg, found, "no_data")
+        down = any(c["error"] == "UNAVAILABLE" for c in deps.calls)  # the host failed: not the same as nothing being there
+        res.text = next((c["reply"] for c in deps.calls if c.get("reply")), None) or _cannot(cfg, found, "unavailable" if down else "no_data")
     elif (g.ground_table_cells and uc.output.format == "table" and not uc.output.rows_from
           and _ungrounded_cells(out.rows, uc.output.columns, _evidence(deps))):
         res.text = _cannot(cfg, found, "ungrounded")
@@ -217,6 +223,7 @@ async def _run(cfg, uc, model, caller, principal, session, message, res, trace, 
         res.rows = out.rows if uc.output.format == "table" else []
         if uc.output.rows_from:
             res.columns, res.rows = _tool_table(uc, deps.results)
+        res.charts = list(deps.charts) if res.rows else []  # a picture goes with the table it is of, never alone
         res.sources = [{"tool": c["tool"], "fetched_at": c["at"]} for c in ok]
         session.last_results = [{"tool": c["tool"], "ref": f"r_{i}", "fetched_at": c["at"]} for i, c in enumerate(ok, 1)]
 
@@ -318,7 +325,7 @@ def _evidence(deps: ToolDeps) -> str:
 def _finish(store, session, res: TurnResult, now, trace) -> None:
     store.add_message(session.session_id, now(), "assistant", res.text, res.terminal,
                       {"columns": res.columns, "rows": res.rows, "sources": res.sources, "format": res.format, "follow_ups": res.follow_ups,
-                       **({"action": res.action} if res.action else {})}
+                       **({"charts": res.charts} if res.charts else {}), **({"action": res.action} if res.action else {})}
                       if res.rows or res.sources or res.action or res.follow_ups else None)
     store.save(session, now())
     trace("terminal", terminal=res.terminal, use_case=res.use_case)

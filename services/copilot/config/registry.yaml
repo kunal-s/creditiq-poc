@@ -152,6 +152,7 @@ use_cases:
       - { label: Change, field: change, detail: change_percent }
       - { label: Years worked out, field: years_worked_out }
       - { label: What moved, field: input_changes }
+      - { label: Not confirmed, field: unconfirmed }
     confirmation: none
 
   # How the chosen document's figures moved: a bank statement month by month, statements year on year. The tool lays
@@ -164,6 +165,9 @@ use_cases:
       - how did the monthly credits, debits and balance move?
       - show the credits and the balance month by month
       - were any cheques returned, and in which months?
+      - in which month did debits exceed credits?
+      - what was the closing balance in June?
+      - what were the credits and debits in March?
       - how did revenue, profit and net worth change from the year before?
       - what changed year on year in these statements?
     required_slots: [case_id, document_id]
@@ -187,6 +191,8 @@ use_cases:
       - { label: Debits in all, field: debits_total }
       - { label: Closing balance, field: closing_balance_change }
       - { label: Cheques returned, field: returned_cheques_total, detail: returned_cheques_periods }
+      - { label: Cheques returned, field: returned_cheques_missing }
+      - { label: Debits above credits, field: debits_over_credits }
       - { label: Largest rise, field: largest_rise }
       - { label: Largest fall, field: largest_fall }
       - { label: Not confirmed, field: unconfirmed }

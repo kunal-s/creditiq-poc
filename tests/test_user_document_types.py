@@ -259,9 +259,14 @@ def test_a_type_made_on_a_document_keeps_its_file_name_in_the_published_section_
     [entry] = yaml.safe_load(text)["types"]
     assert list(entry) == FILE_ORDER and "made_from_file" not in entry
     assert "scan_0412" not in text
-    # Assert: Administration is answered with the file name, and still no person stored
+    # Assert: Administration (a reader of the configuration) is answered with the file name, and still no person stored
     [listed] = client.get("/api/user-document-types", headers=analyst).json()
     assert listed["made_from_file"] == "scan_0412.pdf" and set(listed) == SAVED_KEYS
+    # Assert: nobody else is. The name can be another appraisal's borrower's: an appraisal's own list never carries
+    # it, and a user who does not read the configuration is not given it by the full list either.
+    assert [t["made_from_file"] for t in _offered(client, analyst, case_id)] == [None]
+    [for_rm] = client.get("/api/user-document-types", headers=sign_in(client, RM)).json()
+    assert for_rm["made_from_file"] is None and for_rm["name"] == MADE["name"]
 
 
 def test_a_publish_from_the_files_keeps_the_published_file_name(client, published_data_root, user_types_file):
@@ -350,3 +355,54 @@ def test_the_section_refuses_an_unknown_product_a_configured_name_and_a_name_sav
     assert any("UDT-1: unknown product 'xyz'" in p for p in problems)
     assert any("UDT-2" in p and "configured document type" in p for p in problems)
     assert any("UDT-4" in p and "saved twice" in p for p in problems)
+
+
+@pytest.mark.parametrize("payload,said", [
+    ({**MADE, "description": "x" * 501}, "at most 500 characters"),
+    ({**MADE, "name": "Share\u202ecertificate"}, "plain text"),
+    ({**MADE, "fields": [{"name": "Number", "hint": "the\u0000number"}]}, "plain text"),
+    ({**MADE, "fields": [{"name": f"Field {i}"} for i in range(21)]}, "at most 20 fields"),
+])
+def test_what_a_person_types_for_a_type_is_bounded_and_plain(client, published_data_root, payload, said):
+    # Arrange
+    root = published_data_root
+    case_id = _lap_case(client, root)
+    before = reader.published_version(root)["version"]
+    # Act
+    response = client.post(f"/api/cases/{case_id}/document-types", json=payload, headers=sign_in(client, ANALYST))
+    # Assert: refused whole, nothing made and nothing published
+    assert response.status_code == 422 and said in response.json()["detail"]
+    assert reader.published_version(root)["version"] == before and reader.load_user_document_types(root).types == []
+
+
+def test_no_more_than_the_limit_of_types_is_saved_for_a_product(client, published_data_root, monkeypatch, caplog):
+    # Arrange: the limit set to one, and one type saved
+    from engine import admin_config
+    monkeypatch.setattr(admin_config, "MAX_USER_TYPES", 1)
+    root = published_data_root
+    analyst = sign_in(client, ANALYST)
+    case_id = _lap_case(client, root)
+    _make(client, analyst, case_id)
+    before = reader.published_version(root)["version"]
+    # Act: a second type is still made for the appraisal
+    with caplog.at_level(logging.WARNING):
+        second = _make(client, analyst, case_id, {"name": "Gift deed", "fields": []})
+    # Assert: it is not saved for the product, and the log says why
+    assert second["name"] == "Gift deed"
+    assert reader.published_version(root)["version"] == before
+    assert [t.name for t in reader.load_user_document_types(root).types] == [MADE["name"]]
+    assert "user-defined document types are saved for lap already" in caplog.text
+
+
+def test_a_types_file_left_behind_is_mended_when_the_name_is_made_again(client, published_data_root, user_types_file):
+    # Arrange: a save published its version, but the types file was lost before it was written
+    root = published_data_root
+    analyst = sign_in(client, ANALYST)
+    _make(client, analyst, _lap_case(client, root))
+    user_types_file.unlink()
+    before = reader.published_version(root)["version"]
+    # Act: the same name is made on another appraisal of the product
+    _make(client, analyst, _lap_case(client, root, second=True))
+    # Assert: nothing new is published, and the file again holds what is published
+    assert reader.published_version(root)["version"] == before
+    assert [e["name"] for e in yaml.safe_load(user_types_file.read_text(encoding="utf-8"))["types"]] == [MADE["name"]]

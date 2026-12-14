@@ -222,6 +222,20 @@ STATEMENT = [
 ]
 
 
+def test_an_identified_document_that_is_not_a_statement_has_no_figures_from_its_page_text(
+        client: TestClient, published_data_root: Path, service: FakeService):
+    # Arrange: a return's acknowledgement, whose page prints a "Total" that is no balance sheet's
+    headers = sign_in(client, ANALYST)
+    case_id = make_case(client, headers, published_data_root, borrower="Kestrel Tools Pvt Ltd")
+    doc = add_doc(published_data_root, case_id, "income_tax_return", {"assessment_year": "2026-27", "total_income": 2_614_550})
+    service.pages = [{"page": 1, "text": "Acknowledgement\nGross total income 27,89,550\nTotal 27,89,550\nTotal income 26,14,550"}]
+    # Act
+    body = client.get(f"/api/cases/{case_id}/documents/{doc}/content", headers=headers).json()
+    # Assert: its fields are read, and no line of its text is taken for a statement's
+    assert body["identified"] is True and body["page_text"] == "complete"
+    assert body["figures"] == {"source": "none", "columns": [], "rows": []}
+
+
 def _statement(root: Path, case_id: str, rows: list[dict], *, pending: set[str] | None = None) -> str:
     """A bank statement whose entries are printed two to a page, from page 2."""
     from tests.triangulation import add_doc as add

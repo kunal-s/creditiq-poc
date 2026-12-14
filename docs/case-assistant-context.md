@@ -49,6 +49,15 @@ Guards on a turn (`copilot/tools.py`, `copilot/runner.py`):
 - A document with no figures to compare (one month or one year only) gets the trend tool's configured reply
   (`tools.yaml`, `trend.none_found`) instead of the general "could not complete the request".
 - A ratio year that could not be worked out has an empty status: only a year with a result is confirmed or not.
+- A host that cannot be read (an error or no answer in time) is said as that, with "try again in a moment"
+  (`runtime.yaml`, `messages.reasons.unavailable`), not as nothing found.
+
+Pictures of an answer (`copilot/trend.py`, `copilot/compute.py`, `ui/src/Charts.tsx`): the trend and ratio tools return
+`charts` beside their rows: a bank statement's months as columns (credits, debits) and a line (closing balance), the
+lines of statements as one bar per percentage change, a ratio as a column per year. `tools.py` takes them out of the
+tool result before the model sees it (`ToolResult.charts`), the runner attaches them to the answer and the message
+kept in `messages.payload`, and the panel draws them above the table. The figures are the amounts as shown in the
+table, so a chart and its table always agree. The host titles each chart by its id (terminology `assistant.chart`).
 
 ## 4. What one document's read returns
 

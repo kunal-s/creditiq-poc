@@ -1,6 +1,6 @@
 // Run with: npm run test:copilot-ui
 import { expect, test } from "@playwright/test";
-import { asTurnResult, parseBlock, parseSse } from "../src/sse.ts";
+import { asCharts, asTurnResult, parseBlock, parseSse } from "../src/sse.ts";
 
 const stream = (...chunks: string[]) =>
   new ReadableStream<Uint8Array>({
@@ -41,4 +41,17 @@ test("a result is validated before it is trusted", () => {
   const card = { id: "p_1", fields: { to: "", subject: "S", body: "B" } };
   expect(asTurnResult({ ...ok, terminal: "confirm", action: card })?.action).toEqual(card);
   expect(asTurnResult({ ...ok, terminal: "confirm", action: { id: "p_1", fields: { to: 5 } } })?.action).toBeNull();
+});
+
+test("a picture is drawn only when it is shaped as expected", () => {
+  const columns = { id: "flows", kind: "columns", categories: ["Apr", "May"], series: [{ key: "credits", values: [1.5, null] }], unit: " lakh", decimals: 2 };
+  const change = { id: "change", kind: "change", unit: "%", decimals: 1, items: [{ label: "Revenue", value: 9.9, text: "+9.9%", detail: "a to b" }] };
+  expect(asCharts([columns, change])).toEqual([columns, change]);
+  expect(asCharts([{ ...columns, name: "Current ratio" }])[0]).toMatchObject({ name: "Current ratio" });
+  // A series with a figure missing or one too many, a figure that is not a number, an unknown kind, no items: left out.
+  expect(asCharts([{ ...columns, series: [{ key: "credits", values: [1.5] }] }])).toEqual([]);
+  expect(asCharts([{ ...columns, series: [{ key: "credits", values: [1.5, "2"] }] }])).toEqual([]);
+  expect(asCharts([{ ...columns, kind: "pie" }, { ...change, items: [] }, null, "chart"])).toEqual([]);
+  expect(asCharts(undefined)).toEqual([]);
+  expect(asTurnResult({ session_id: "s", terminal: "answer", text: "hi", charts: [columns] })?.charts).toEqual([columns]);
 });

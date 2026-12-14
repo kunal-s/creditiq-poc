@@ -91,6 +91,77 @@ const TREND = {
     status,
   })),
   sources: [{ tool: "get_document_trend", fetched_at: "2026-12-14T10:00:00" }],
+  // The pictures of the same months, as the service lays them out.
+  charts: [
+    {
+      id: "flows",
+      kind: "columns",
+      categories: ["Apr 2025", "May 2025", "Jun 2025"],
+      series: [
+        { key: "credits", values: [12.35, 13.1, 11.05] },
+        { key: "debits", values: [11.2, 12.0, 11.9] },
+      ],
+      unit: " lakh",
+      decimals: 2,
+    },
+    {
+      id: "balance",
+      kind: "line",
+      categories: ["Apr 2025", "May 2025", "Jun 2025"],
+      series: [{ key: "closing_balance", values: [4.56, 5.66, 4.81] }],
+      unit: " lakh",
+      decimals: 2,
+    },
+    { id: "broken", kind: "columns", categories: ["Apr 2025"], series: "not a list" },
+  ],
+};
+
+// Statements year on year: one bar for each line that moved by a percentage.
+const YEARS = {
+  ...ABOUT,
+  text: "Revenue from operations rose and total borrowings fell.",
+  use_case: "document_trend",
+  format: "table",
+  columns: ["label", "earlier", "later", "change", "change_percent"],
+  rows: [
+    {
+      label: "Revenue from operations",
+      earlier: "FY 2024-25: 21.99 cr",
+      later: "FY 2025-26: 24.16 cr",
+      change: "+2.17 cr",
+      change_percent: "+9.9%",
+    },
+    {
+      label: "Total borrowings",
+      earlier: "FY 2024-25: 3.18 cr",
+      later: "FY 2025-26: 2.83 cr",
+      change: "−0.35 cr",
+      change_percent: "−11.0%",
+    },
+  ],
+  sources: [{ tool: "get_document_trend", fetched_at: "2026-12-14T10:00:00" }],
+  charts: [
+    {
+      id: "change",
+      kind: "change",
+      unit: "%",
+      decimals: 1,
+      items: [
+        {
+          label: "Revenue from operations",
+          value: 9.9,
+          text: "+9.9%",
+          detail: "FY 2024-25: 21.99 cr to FY 2025-26: 24.16 cr",
+        },
+        {
+          label: "Total borrowings",
+          value: -11.0,
+          text: "−11.0%",
+          detail: "FY 2024-25: 3.18 cr to FY 2025-26: 2.83 cr",
+        },
+      ],
+    },
+  ],
 };
 
 const sse = (events: [string, unknown][]) =>
@@ -305,8 +376,50 @@ test("a bank statement's months: the table, its working and key figures render, 
     context: { case_id: KESTREL, document_id: "doc-bank" },
   });
 
+  // The months are also drawn: credits and debits side by side, the balance as a line; a chart that is not shaped as
+  // expected is left out. The readout names the latest month until the pointer is on another.
+  const charts = panel.getByTestId("copilot-chart");
+  await expect(charts).toHaveCount(2);
+  await expect(charts.first().getByRole("img")).toHaveAccessibleName(
+    "Chart: Credits and debits by month. The same figures are in the table below.",
+  );
+  await expect(charts.first().getByTestId("copilot-chart-band")).toHaveCount(3);
+  const readout = charts.first().getByTestId("copilot-chart-readout");
+  await expect(readout).toHaveText("Jun 2025Credits11.05 lakhDebits11.90 lakh");
+  await charts.first().getByTestId("copilot-chart-band").nth(1).hover();
+  await expect(readout).toHaveText("May 2025Credits13.10 lakhDebits12.00 lakh");
+  await expect(charts.nth(1)).toContainText("Closing balance by month");
+  await expect(charts.nth(1).getByTestId("copilot-chart-readout")).toContainText("4.81 lakh");
+
   await rows.nth(2).getByTestId("copilot-page-link").click();
   await expect(page.getByTestId("evidence-viewer")).toBeVisible();
+});
+
+test("statements year on year: each line that moved by a percentage has a bar, a rise and a fall on either side of zero", async ({
+  page,
+}) => {
+  await signedIn(page, new MockApi());
+  await service(page, [YEARS]);
+  const panel = await openPanel(page, "policy");
+  await choose(page, "Balance sheet", "bank stmt apr-mar.pdf");
+  const box = panel.getByRole("textbox", { name: "Ask about this appraisal" });
+  await box.fill("How did its figures change from the year before?");
+  await box.press("Enter");
+
+  const chart = panel.getByTestId("copilot-chart");
+  await expect(chart).toHaveCount(1);
+  await expect(chart).toContainText("Change from the earlier year");
+  const items = chart.getByTestId("copilot-chart-item");
+  await expect(items).toHaveText(["Revenue from operations+9.9%", "Total borrowings−11.0%"]);
+  await expect(items.first()).toHaveAttribute(
+    "title",
+    "FY 2024-25: 21.99 cr to FY 2025-26: 24.16 cr",
+  );
+  // The chart sits above the rows it is a picture of.
+  await expect(panel.getByTestId("copilot-row")).toHaveCount(2);
+  const top = async (id: string) =>
+    (await panel.getByTestId(id).first().boundingBox())?.y ?? Number.NaN;
+  expect(await top("copilot-chart")).toBeLessThan(await top("copilot-row"));
 });
 
 test("another document starts a new conversation; removing the chip returns to the appraisal's", async ({

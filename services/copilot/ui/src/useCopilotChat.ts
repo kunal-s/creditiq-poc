@@ -117,6 +117,7 @@ export function useCopilotChat({ endpoint, getToken, context, storageKey }: UseC
             sources: result.sources,
             format: result.format,
             followUps: result.followUps,
+            charts: result.charts,
           },
         ]);
         if (result.action) {

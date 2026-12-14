@@ -164,7 +164,8 @@ def create_app(
                     return
             yield _sse("result", {"session_id": res.session_id, "turn_id": res.turn_id, "terminal": res.terminal, "text": res.text,
                                   "use_case": res.use_case, "columns": res.columns, "rows": res.rows, "sources": res.sources,
-                                  "action": res.action, "format": res.format, "follow_ups": res.follow_ups})
+                                  "action": res.action, "format": res.format, "follow_ups": res.follow_ups,
+                                  "charts": res.charts})
 
         return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 

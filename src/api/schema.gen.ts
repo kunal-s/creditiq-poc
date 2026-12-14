@@ -1485,7 +1485,8 @@ export interface paths {
     };
     /**
      * Case User Document Types
-     * @description F-09.11: the user-defined document types offered on this appraisal: those of its product.
+     * @description F-09.11: the user-defined document types offered on this appraisal: those of its product, without the names of
+     *     the files they were made from (those belong to other appraisals).
      */
     get: operations["case_user_document_types_api_cases__case_id__user_document_types_get"];
     put?: never;
@@ -2176,7 +2177,9 @@ export interface paths {
     };
     /**
      * User Document Types
-     * @description F-09.11: the user-defined document types, of one product when asked (Administration lists them all).
+     * @description F-09.11: the user-defined document types, of one product when asked (Administration lists them all). The name
+     *     of the file each was made from is given only to a reader of the configuration: it can name another appraisal's
+     *     borrower.
      */
     get: operations["user_document_types_api_user_document_types_get"];
     put?: never;

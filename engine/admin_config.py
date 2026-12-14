@@ -361,6 +361,7 @@ def _display(statements: StatementsSection, changes: SettingsChanges, out: list,
 FILES_PAGE = "Files page"
 # One save at a time in this process: each publishes the section read before it, so two at once would lose one.
 _USER_TYPES_LOCK = threading.Lock()
+MAX_USER_TYPES = 200  # for one product: every save copies the whole list into a new version
 
 
 class UserTypeRefused(Exception):
@@ -378,10 +379,16 @@ def save_user_document_type(conn: sqlite3.Connection, root: Path, user: dict, ca
     computes changes, so no case is re-run."""
     name = " ".join(made.name.split())
     folded = name.casefold()
-    with _USER_TYPES_LOCK:
+    # The list is read, added to and published as one step: held against every other publish on this data root (a
+    # settings publish, the command line, another worker), so none of them is written over.
+    with _USER_TYPES_LOCK, writer.store_lock(root):
         section = reader.load_user_document_types(root)
         if any(t.product == product and " ".join(t.name.split()).casefold() == folded for t in section.types):
+            # Saved already. A save that published and then failed before writing the types file is mended here.
+            writer.write_user_types_file(section)
             return None
+        if sum(t.product == product for t in section.types) >= MAX_USER_TYPES:
+            raise UserTypeRefused(f"{MAX_USER_TYPES} user-defined document types are saved for {product} already")
         at = now_iso()
         saved = UserDocumentTypeDef(
             id=stable_id("UDT", product, folded), product=product, name=name, description=made.description,

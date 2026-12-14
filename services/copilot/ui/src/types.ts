@@ -45,6 +45,13 @@ export interface ChatLabels {
   openPage?: string;
   /** Words shown for values the service returns (compared in lower case), for example a status. */
   values?: Record<string, string>;
+  /** The pictures of an answer's table. Without it they are drawn untitled. */
+  charts?: {
+    /** Title per chart id the service returns; "{name}" is filled for a chart of one named measure (a ratio). */
+    titles: Record<string, string>;
+    /** What a chart is, for a reader who cannot see it; "{title}" is filled. */
+    description: string;
+  };
   errors: {
     signedOut: string;
     unavailable: string;
@@ -67,6 +74,31 @@ export interface SourceRef {
   fetched_at: string;
 }
 
+/** Amounts over periods: columns side by side for each period, or a line over them. A null is a period with no figure. */
+export interface SeriesChart {
+  id: string;
+  kind: "columns" | "line";
+  /** The one measure the chart is of (a ratio's name), for its title. */
+  name?: string;
+  categories: string[];
+  series: { key: string; values: (number | null)[] }[];
+  /** After each figure, for example " lakh". */
+  unit: string;
+  decimals: number;
+}
+
+/** How several lines moved, each by a percentage: one bar per line from a shared zero. */
+export interface ChangeChart {
+  id: string;
+  kind: "change";
+  items: { label: string; value: number; text: string; detail: string }[];
+  unit: string;
+  decimals: number;
+}
+
+/** A picture of an answer's table, laid out by the service from the same figures (never by the model). */
+export type ChartSpec = SeriesChart | ChangeChart;
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -79,6 +111,8 @@ export interface ChatMessage {
   format?: "text" | "table" | "draft";
   /** Next steps offered under the answer; only the latest message shows them. */
   followUps?: string[];
+  /** Pictures of the rows' figures, shown above them. */
+  charts?: ChartSpec[];
   /** The message reports an action that has run. */
   done?: boolean;
 }
@@ -95,6 +129,7 @@ export interface TurnResult {
   action: PendingAction | null;
   format: "text" | "table" | "draft";
   followUps: string[];
+  charts: ChartSpec[];
 }
 
 /** How a value is shown when it matches (compared in lower case): a coloured chip for a status word. */

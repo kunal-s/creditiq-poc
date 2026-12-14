@@ -1,4 +1,4 @@
-import { asAction, asFormat, asTurnResult, parseSse } from "./sse.ts";
+import { asAction, asCharts, asFormat, asTurnResult, parseSse } from "./sse.ts";
 import type { ChatMessage, ErrorKey, PendingAction, SourceRef, Terminal, TurnResult } from "./types.ts";
 
 export class ChatError extends Error {
@@ -141,6 +141,7 @@ export async function loadTranscript(
       ...(Array.isArray(m["follow_ups"])
         ? { followUps: (m["follow_ups"] as unknown[]).filter((f): f is string => typeof f === "string") }
         : {}),
+      ...(Array.isArray(m["charts"]) ? { charts: asCharts(m["charts"]) } : {}),
       ...(m["done"] === true ? { done: true } : {}),
     }));
     return { messages, action: asAction(body.action) };

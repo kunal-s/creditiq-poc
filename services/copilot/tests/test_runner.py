@@ -286,3 +286,30 @@ async def test_a_trend_table_is_shown_as_the_tool_laid_it_out_under_the_columns_
                          "working": "12 credits and 30 debits added up; closing balance as printed on 2025-04-30",
                          "page": "3", "status": "not confirmed"}]
     assert res.text.startswith(said["text"]) and "- Period: **Apr 2025**" in res.text
+
+
+async def test_a_trends_pictures_come_with_its_table_and_are_kept_with_the_message():
+    months = [{"label": m, "credits": c, "debits": 1_120_000, "closing_balance": 456_000, "credit_count": 12, "debit_count": 30,
+               "closing_date": "2025-04-30", "closing_page": 3, "returned_cheques": 0, "status": "confirmed"}
+              for m, c in (("Apr 2025", 1_235_000), ("May 2025", 1_310_000))]
+    said = {"text": "Credits rose from 12.35 lakh in Apr 2025 to 13.10 lakh in May 2025."}
+    model = runner(lambda n: [ToolCallPart("get_document_trend", {})] if n == 0 else [ToolCallPart("final_result", said)])
+    res, store, s = await turn(model, host(body={"months": {"rows": months}}), router_model=router({"use_case": "document_trend", "confidence": 0.9}),
+                               ctx={"case_id": "1042", "document_id": "D-1"}, msg="how did the credits move?")
+    assert res.terminal == "answer" and [c["id"] for c in res.charts] == ["flows", "balance"]
+    assert res.charts[0]["series"][0] == {"key": "credits", "values": [12.35, 13.1]}
+    kept = store.messages(s.session_id, "u1")[-1].payload
+    assert kept["charts"] == res.charts
+
+
+async def test_an_answer_with_no_table_has_no_pictures():
+    res, store, s = await turn(GOOD, host())
+    assert res.terminal == "answer" and res.charts == []
+    assert "charts" not in store.messages(s.session_id, "u1")[-1].payload
+
+
+async def test_a_host_that_cannot_be_read_is_said_as_that_and_not_as_nothing_found():
+    res, *_ = await turn(GOOD, host(500, {}))
+    words = CFG.runtime.messages
+    assert res.terminal == "cannot_do" and res.text == words.cannot_do_nothing.format(missing=words.reasons.unavailable)
+    assert "nothing" not in res.text

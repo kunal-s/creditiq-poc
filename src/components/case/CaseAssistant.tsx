@@ -58,6 +58,15 @@ function assistantLabels(): ChatLabels {
       "not confirmed": t("assistant.notConfirmed"),
       confirmed: t("assistant.confirmed"),
     },
+    charts: {
+      titles: {
+        flows: t("assistant.chart.flows"),
+        balance: t("assistant.chart.balance"),
+        change: t("assistant.chart.change"),
+        ratio: t("assistant.chart.ratio"),
+      },
+      description: t("assistant.chart.description"),
+    },
     columns: {
       document: t("assistant.column.document"),
       status: t("assistant.column.status"),

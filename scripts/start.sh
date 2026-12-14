@@ -9,6 +9,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 export CREDITIQ_DATA_ROOT="${CREDITIQ_DATA_ROOT:-$ROOT_DIR/workflow/data}"
+# A user-defined document type saved on a screen is also written to config/user_document_types.yaml (F-09.11). A copy
+# of the app on another data root (a test copy) writes its own file there instead, never the repository's.
+if [ "$CREDITIQ_DATA_ROOT" != "$ROOT_DIR/workflow/data" ]; then
+  export CREDITIQ_USER_TYPES_FILE="${CREDITIQ_USER_TYPES_FILE:-$CREDITIQ_DATA_ROOT/user_document_types.yaml}"
+fi
 API_PORT="${API_PORT:-8010}"
 export VITE_API_BASE_URL="${VITE_API_BASE_URL:-http://localhost:${API_PORT}}"
 FRONTEND_PORT="${FRONTEND_PORT:-4173}"

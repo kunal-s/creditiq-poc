@@ -743,7 +743,7 @@ flowchart TD
 - **F-09.8** When no published type fits, the person may add a **case document type** from the same row ("+ New type"): a name, an optional description and, optionally, the fields to read (each a name and an optional hint). It belongs to that case only. It is never offered to the classifier, never changes another case, and is never edited in place: a change makes a new one. Who made it, and when, is kept in the decision log (decision 13).
 - **F-09.9** A case document type satisfies no checklist item unless a person maps it to one. Only an item that one valid document satisfies can be mapped: an item checked by years, periods, accounts or parties needs the fields of a published type. Mapping to an item that is not mandatory is recorded directly. Mapping to a mandatory item is a maker-checker decision: the Credit Analyst proposes it and a Credit Manager, never the maker, confirms it (as F-17.5).
 - **F-09.10** Every case document type is listed under Administration › Document types as a proposal, with the cases that use it. The Administrator may publish it as a type in the closed list (with its group, signals, fields and checklist mapping) in a new configuration version. Only then do later documents get classified as it. Documents already assigned to a case document type keep that assignment.
-- **F-09.11** Every document type made on an appraisal (F-09.8) is saved automatically, with no further step, as a **user-defined document type** for every appraisal of its product (business banking or loan against property). Saved types are configuration in their own section: each save is a new published version, by the Files page rather than a person, and the section is written to `config/user_document_types.yaml`; the saved type records when it was saved and names no person, while the decision log keeps who made it. The name of the file a type was first made from is kept in the published configuration and shown to the Administrator, and is not written to the repository file. The classifier never reads them. The Files row offers them in their own group, apart from the published list and the appraisal's own types; choosing one gives the appraisal its own type made from it (F-09.8), read, reviewed and mapped as any case document type. A name already saved for the product is not saved again: the New type dialog offers the saved type instead. Administration › Document types lists them by product, with the date each was saved.
+- **F-09.11** Every document type made on an appraisal (F-09.8) is saved automatically, with no further step, as a **user-defined document type** for every appraisal of its product (business banking or loan against property). Saved types are configuration in their own section: each save is a new published version, by the Files page rather than a person, and the section is written to `config/user_document_types.yaml`; the saved type records when it was saved and names no person, while the decision log keeps who made it. The name of the file a type was first made from is kept in the published configuration and is not written to the repository file; it is given only to a reader of the configuration (Administration › Document types), never with the types an appraisal's Files page is offered, because it can name another appraisal's borrower. What a person types for a type is bounded and plain: a name of up to 80 characters, a description of up to 500, at most 20 fields, each hint up to 200 characters, and no character that is not shown; at most 200 types are saved for one product. A save is one publish among others on the data root: publishes are taken one at a time, across the engine's workers and the command line, so none writes over another. When a save cannot be made (the published configuration fails its cross-check, or the limit is reached) the appraisal's own type is still made and the reason is logged; the type is then not offered on other appraisals. A copy of the app on another data root (a test copy) writes its own types file under that data root, never the repository's (`scripts/start.sh`). The classifier never reads them. The Files row offers them in their own group, apart from the published list and the appraisal's own types; choosing one gives the appraisal its own type made from it (F-09.8), read, reviewed and mapped as any case document type. A name already saved for the product is not saved again: the New type dialog offers the saved type instead. Administration › Document types lists them by product, with the date each was saved.
 
 **Acceptance**
 - **TC-06:** each document in each case is identified by type and mapped to its checklist item, irrespective of file name. Target C1 of at least 90%. Documents routed for human confirmation are reported separately.
@@ -1342,7 +1342,8 @@ recorded once and replayed); screen `e2e/assistant-documents.spec.ts`.
   document of another case is not found.
 - **F-23A.3** A document nobody identified has its statement lines matched in its page text by the configured wordings
   (`config/statements.yaml`). A figure from such a document, or one still waiting for review, is marked "not confirmed"
-  in the answer and the table.
+  in the answer and the table. An identified document that is not a statement (a return's acknowledgement, a slip) has
+  no figures taken from its page text.
 - **F-23A.4** Answers come only from that document, every figure with its page; a page named in an answer opens the
   document at that page (F-16).
 - **F-23A.5** Ratios from one document (current ratio, quick ratio, debt to equity, debt to EBITDA, return on equity,
@@ -1353,7 +1354,20 @@ recorded once and replayed); screen `e2e/assistant-documents.spec.ts`.
   never by the model: a bank statement's credits, debits and closing balance month by month, with the cheques returned
   where the reader may see them; statements' key lines in their earlier and later year, with the change and the
   percentage change. Each row has its working, page and status. A document that gives its figures for one period only
-  gets the configured reply that there is nothing to compare (`tools.yaml`, `trend.none_found`).
+  gets the configured reply that there is nothing to compare (`tools.yaml`, `trend.none_found`). When the appraisal's
+  records cannot be read at that moment, the reply says so and asks to try again, rather than that nothing was found.
+- **F-23A.5c** A trend or ratio answer is also drawn, above its table and from the same figures as shown: a bank
+  statement's credits and debits as columns side by side for each month and its closing balance as a line; statement
+  lines as one bar each for the percentage they moved, a rise and a fall on either side of zero; a ratio as a column
+  for each year. The assistant's code lays the pictures out (the model never sees or writes them); one period alone,
+  or one line alone, is not drawn. A change and its percentage, and a ratio, are worked out on the document's exact
+  figures, and each working is written in those figures (in rupees, grouped the Indian way), so it adds up and agrees
+  with the document; the amounts beside it are the same figures shown in crore, or in lakh when every amount of the
+  answer is under a crore. A percentage is given only of an earlier amount above nil: a move from a loss or from
+  nothing shows the change and says why there is no percentage. A difference too small for the unit is said as that,
+  never as "unchanged". For a bank statement the key figures also list the months in which debits were above credits,
+  and when the cheques returned are not counted for the reader (F-23A.2) the answer says so, never that there were
+  none. A year of a ratio that rests on a figure not confirmed is named under the answer.
 - **F-23A.5b** With a document chosen, an empty conversation offers the starting questions for its type, from the
   terminology configuration (`assistant.documentSuggestions`, by type, with lists for any other type and for a
   document not identified). A question the assistant cannot place, such as a vague one or one with a typo, is answered

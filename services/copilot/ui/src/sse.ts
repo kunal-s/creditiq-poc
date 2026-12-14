@@ -1,4 +1,4 @@
-import type { PendingAction, SseEvent, Terminal, TurnResult } from "./types.ts";
+import type { ChangeChart, ChartSpec, PendingAction, SeriesChart, SseEvent, Terminal, TurnResult } from "./types.ts";
 
 export function parseBlock(block: string): SseEvent | null {
   let event = "message";
@@ -53,6 +53,42 @@ export function asAction(data: unknown): PendingAction | null {
   return { id: d["id"], fields };
 }
 
+const text = (v: unknown): v is string => typeof v === "string";
+const figure = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+function asChart(v: unknown): ChartSpec | null {
+  if (typeof v !== "object" || v === null) return null;
+  const c = v as Record<string, unknown>;
+  if (!text(c["id"]) || !text(c["unit"]) || !figure(c["decimals"])) return null;
+  const base = { id: c["id"], unit: c["unit"], decimals: Math.max(0, Math.min(6, Math.trunc(c["decimals"]))) };
+  if (c["kind"] === "change") {
+    const items = (Array.isArray(c["items"]) ? c["items"] : []).filter(
+      (i): i is ChangeChart["items"][number] =>
+        typeof i === "object" && i !== null && text(i.label) && figure(i.value) && text(i.text) && text(i.detail),
+    );
+    return items.length > 0 ? { ...base, kind: "change", items } : null;
+  }
+  if (c["kind"] !== "columns" && c["kind"] !== "line") return null;
+  const categories = Array.isArray(c["categories"]) ? c["categories"].filter(text) : [];
+  // Every series has one figure (or none) for each period: a ragged one is not drawn.
+  const series = (Array.isArray(c["series"]) ? c["series"] : []).filter(
+    (s): s is SeriesChart["series"][number] =>
+      typeof s === "object" &&
+      s !== null &&
+      text(s.key) &&
+      Array.isArray(s.values) &&
+      s.values.length === categories.length &&
+      s.values.every((n: unknown) => n === null || figure(n)),
+  );
+  if (categories.length === 0 || series.length === 0) return null;
+  return { ...base, kind: c["kind"], categories, series, ...(text(c["name"]) ? { name: c["name"] } : {}) };
+}
+
+/** The pictures the service sent with an answer; one that is not shaped as expected is left out, never guessed at. */
+export function asCharts(v: unknown): ChartSpec[] {
+  return (Array.isArray(v) ? v : []).map(asChart).filter((c): c is ChartSpec => c !== null);
+}
+
 export function asTurnResult(data: unknown): TurnResult | null {
   if (typeof data !== "object" || data === null) return null;
   const d = data as Record<string, unknown>;
@@ -69,5 +105,6 @@ export function asTurnResult(data: unknown): TurnResult | null {
     action: asAction(d["action"]),
     format: asFormat(d["format"]),
     followUps: list<unknown>(d["follow_ups"]).filter((f): f is string => typeof f === "string"),
+    charts: asCharts(d["charts"]),
   };
 }

@@ -538,8 +538,9 @@ cases:
     say: What is the return on capital employed?
     context: { case_id: "1042" }
     host: { rows: spread }
-    # Not offered: the reply must say so; it may offer a ratio it does work out, named as that ratio.
-    expect: { terminal: answer, use_case: calculate_ratio, tools: [calculate_ratio], text_includes: ["return on equity"] }
+    # Not offered. The model worked out return on equity and called it return on capital employed: figures presented
+    # under another measure's name are refused, so the wrong label never reaches the reader.
+    expect: { terminal: cannot_do, use_case: calculate_ratio, tools: [calculate_ratio, calculate_ratio], text_excludes: ["23.8%", "28.1%"] }
   - id: goodwill_printed
     say: What goodwill does the balance sheet show?
     context: { case_id: "1042" }

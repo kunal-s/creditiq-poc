@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import unicodedata
 
 from pathlib import Path
 
@@ -40,6 +41,7 @@ from .util import dumps, now_iso, stable_id
 
 PREFIX = "CDT-"
 MAX_FIELDS = 20
+MAX_DESCRIPTION = 500
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
 
@@ -83,9 +85,20 @@ def names(conn: sqlite3.Connection, case_id: str) -> dict[str, str]:
     return {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM case_document_types WHERE case_id = ?", (case_id,))}
 
 
+def plain(text: str | None) -> str:
+    """What a person typed, with its white space made single spaces. Refused when it holds a character that is not
+    shown (a control or a text-direction mark): the words go into configuration and into what a model is asked."""
+    out = " ".join((text or "").split())
+    if any(unicodedata.category(ch).startswith("C") for ch in out):
+        raise CaseTypeError(422, "use plain text: a character that is not shown was found")
+    return out
+
+
 def normalise_fields(fields: list[CaseDocumentTypeField]) -> list[dict]:
     """The fields a person named, as dictionary names with their hints: one rule for a case document type (F-09.8)
     and a user-defined one (F-09.11)."""
+    if len(fields) > MAX_FIELDS:  # before anything is read from them: the list is the caller's to bound
+        raise CaseTypeError(422, f"a case document type reads at most {MAX_FIELDS} fields")
     out, seen = [], set()
     for f in fields:
         fname = field_name(f.name)
@@ -94,17 +107,19 @@ def normalise_fields(fields: list[CaseDocumentTypeField]) -> list[dict]:
         if fname in seen:
             raise CaseTypeError(422, f"the field {fname} is named twice")
         seen.add(fname)
-        hint = " ".join((f.hint or "").split()) or None
+        hint = plain(f.hint) or None
         out.append({"name": fname, "hint": hint[:200] if hint else None})
     if len(out) > MAX_FIELDS:
         raise CaseTypeError(422, f"a case document type reads at most {MAX_FIELDS} fields")
     return out
 
 
-def saved_types(root: Path, product: str | None = None) -> list[UserDocumentType]:
-    """F-09.11: the user-defined document types published for one product (every product when None)."""
+def saved_types(root: Path, product: str | None = None, *, with_file: bool = False) -> list[UserDocumentType]:
+    """F-09.11: the user-defined document types published for one product (every product when None). The name of
+    the file a type was made from can name a borrower of another appraisal: it is given only `with_file`, which is
+    for a reader of the configuration (Administration), never for an appraisal's Files page."""
     return [UserDocumentType(id=t.id, product=t.product, name=t.name, description=t.description,
-                             made_from_file=t.made_from_file,
+                             made_from_file=t.made_from_file if with_file else None,
                              fields=[CaseDocumentTypeField(name=f.name, hint=f.hint) for f in t.fields],
                              saved_at=t.saved_at)
             for t in reader.load_user_document_types(root).types if product is None or t.product == product]
@@ -142,9 +157,12 @@ def from_saved(conn: sqlite3.Connection, case_id: str, saved: UserDocumentType, 
 
 def create(conn: sqlite3.Connection, case_id: str, body: NewCaseDocumentType, user: dict,
            published_names: set[str]) -> CaseDocumentType:
-    name = " ".join(body.name.split())
+    name = plain(body.name)
     if not name or len(name) > 80:
         raise CaseTypeError(422, "a case document type needs a name of up to 80 characters")
+    description = plain(body.description) or None
+    if description and len(description) > MAX_DESCRIPTION:
+        raise CaseTypeError(422, f"a description has at most {MAX_DESCRIPTION} characters")
     if name.casefold() in {n.casefold() for n in published_names}:
         raise CaseTypeError(422, f"{name} is already a published document type: assign it from the list")
     fields = normalise_fields(body.fields)
@@ -152,7 +170,6 @@ def create(conn: sqlite3.Connection, case_id: str, body: NewCaseDocumentType, us
         raise CaseTypeError(404, f"no case document type {body.replaces!r} on this case")
     at = now_iso()
     type_id = stable_id("CDT", case_id, name, json.dumps(fields), at)
-    description = " ".join((body.description or "").split()) or None
     with transaction(conn):
         conn.execute(
             """INSERT INTO case_document_types (id, case_id, name, description, fields, replaces, made_by, made_at)

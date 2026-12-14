@@ -25013,7 +25013,7 @@
     },
     "/api/cases/{case_id}/user-document-types": {
       "get": {
-        "description": "F-09.11: the user-defined document types offered on this appraisal: those of its product.",
+        "description": "F-09.11: the user-defined document types offered on this appraisal: those of its product, without the names of\nthe files they were made from (those belong to other appraisals).",
         "operationId": "case_user_document_types_api_cases__case_id__user_document_types_get",
         "parameters": [
           {
@@ -27207,7 +27207,7 @@
     },
     "/api/user-document-types": {
       "get": {
-        "description": "F-09.11: the user-defined document types, of one product when asked (Administration lists them all).",
+        "description": "F-09.11: the user-defined document types, of one product when asked (Administration lists them all). The name\nof the file each was made from is given only to a reader of the configuration: it can name another appraisal's\nborrower.",
         "operationId": "user_document_types_api_user_document_types_get",
         "parameters": [
           {

@@ -31,7 +31,7 @@ def test_quick_ratio_per_year_with_inputs_and_working():
     assert out["results"][0] == {
         "period": "FY 2024-25 (audited)",
         "inputs": "Current assets 6.38 cr; Inventories 2.16 cr; Current liabilities 3.21 cr",
-        "working": "(6.38 − 2.16) ÷ 3.21",
+        "working": "(6,38,00,000 − 2,16,00,000) ÷ 3,21,00,000",
         "value": "1.31x",
     }
     assert out["results"][1]["value"] == "1.36x"
@@ -65,7 +65,7 @@ def test_a_zero_divisor_gives_no_number_and_names_it():
 
 def test_negative_figures_keep_their_sign_in_the_working():
     row = compute.run(TOOL.compute, "return_on_equity", spread(profit_after_tax=[-1_000_000], net_worth=[8_000_000]))["results"][0]
-    assert row["working"] == "-0.10 ÷ 0.80 × 100" and row["value"] == "-12.5%"
+    assert row["working"] == "(−10,00,000) ÷ 80,00,000 × 100" and row["value"] == "-12.5%"
 
 
 @pytest.mark.parametrize("expr", ["__import__('os')", "a ** 2", "a.b", "a[0]", "f(a)", "a if b else c", "'x'", "True"])
@@ -173,14 +173,30 @@ def test_a_ratio_from_one_documents_figures_reads_them_by_their_dotted_path_and_
                                                            current_liabilities=[32_100_000, 30_100_000]))
     assert out["ratio"] == "Current ratio" and out["formula"] == "Current assets ÷ Current liabilities"
     assert out["results"][0] == {"period": "Current year", "inputs": "Current assets 6.51 cr; Current liabilities 3.21 cr",
-                                 "status": "confirmed", "working": "6.51 ÷ 3.21", "value": "2.03x"}
+                                 "status": "confirmed", "working": "6,51,00,000 ÷ 3,21,00,000", "value": "2.03x"}
     assert out["results"][1]["status"] == "not confirmed" and out["results"][1]["value"] == "1.99x"
+    # The year resting on a figure that is not confirmed is named in the summary, for the line under the reply.
+    assert out["summary"]["unconfirmed"] == ["Previous year"]
 
 
 def test_a_year_not_worked_out_has_no_status_beside_it():
     out = compute.run(DOC.compute, "current_ratio", figures(current_assets=[65_100_000, None], current_liabilities=[None, None]))
     assert [(r["value"], r["status"]) for r in out["results"]] == [("", ""), ("", "")]
     assert out["results"][0]["working"] == "Not worked out: Current liabilities not on file"
+
+
+def test_a_ratio_worked_out_for_two_years_is_drawn_and_one_year_alone_is_not():
+    out = compute.run(DOC.compute, "current_ratio", figures(current_assets=[65_100_000, 60_000_000], current_liabilities=[32_100_000, 30_100_000]))
+    assert out["charts"] == [{"id": "ratio", "kind": "columns", "name": "Current ratio", "categories": ["Current year", "Previous year"],
+                              "series": [{"key": "value", "values": [2.03, 1.99]}], "unit": "x", "decimals": 2}]
+    one = compute.run(DOC.compute, "current_ratio", figures(current_assets=[65_100_000, 60_000_000], current_liabilities=[32_100_000, None]))
+    assert one["charts"] == []
+
+
+def test_a_small_firms_inputs_are_shown_in_lakh():
+    out = compute.run(DOC.compute, "current_ratio", figures(current_assets=[9_075_705, 6_873_575], current_liabilities=[2_823_286, 2_100_000]))
+    assert out["results"][0]["inputs"] == "Current assets 90.76 lakh; Current liabilities 28.23 lakh"
+    assert (out["results"][0]["working"], out["results"][0]["value"]) == ("90,75,705 ÷ 28,23,286", "3.21x")
 
 
 def test_debt_to_equity_is_total_borrowings_over_net_worth():
@@ -207,3 +223,9 @@ async def test_the_document_ratio_tool_calls_the_documents_content_with_the_chos
     res = await caller.call(DOC, P, {"case_id": "BBG-1", "document_id": "DOC 7"}, {"ratio": "current_ratio"})
     assert res.ok and seen == [f"{CFG.host.base_url}/api/cases/BBG-1/documents/DOC%207/content"]
     assert {r["status"] for r in res.data["results"]} == {"not confirmed"}
+
+
+@pytest.mark.parametrize("figure,written", [(0, "0"), (999, "999"), (1000, "1,000"), (123456, "1,23,456"), (12345678, "1,23,45,678"),
+                                            (625000000, "62,50,00,000"), (-9970000, "−99,70,000"), (1234.5, "1,234.50")])
+def test_a_figure_is_written_the_indian_way(figure, written):
+    assert compute.inr(figure) == written

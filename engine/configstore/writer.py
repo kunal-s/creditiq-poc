@@ -14,9 +14,13 @@ the user-defined document types saved as types are made on the Files page
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -112,10 +116,43 @@ def load_authored_sections(private_dir: Path | None = None) -> dict[str, BaseMod
     return sections
 
 
+_HELD = threading.local()
+
+
+@contextmanager
+def store_lock(data_root: Path) -> Iterator[None]:
+    """One publish at a time on a data root, across threads and processes (the engine's workers, the command line). A
+    publish reads the version now published and writes the next: two interleaved would leave the later one standing
+    and drop the other's change unnoticed. A caller that reads, changes and publishes holds it over all three; taking
+    it again inside (the publish itself) is allowed."""
+    held = getattr(_HELD, "roots", None)
+    if held is None:
+        held = _HELD.roots = set()
+    key = str(Path(data_root).resolve())
+    if key in held:
+        yield
+        return
+    store = Path(data_root) / "config_store"
+    store.mkdir(parents=True, exist_ok=True)
+    with (store / ".lock").open("a+") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        held.add(key)
+        try:
+            yield
+        finally:
+            held.discard(key)
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def publish(*, data_root: Path, author: str, note: str = "", private_dir: Path | None = None) -> dict:
     """Validate every authored section, hash it, and — if the resulting
     version doesn't already exist — write it immutably and point
     published.json at it. Returns the version record."""
+    with store_lock(data_root):
+        return _publish(data_root=data_root, author=author, note=note, private_dir=private_dir)
+
+
+def _publish(*, data_root: Path, author: str, note: str, private_dir: Path | None) -> dict:
     sections = load_authored_sections(private_dir)
     if _keep_saved_types(data_root, sections):
         problems = cross_check(sections, load_ingestion_sections(), facilities=option_ids("facilities"),
@@ -195,6 +232,12 @@ def publish_edited(*, data_root: Path, author: str, note: str, sections: dict[st
     """Publish the settings an Administrator edited on the screen: every section of the version now
     published, with the edited ones replaced, validated as a file publish is. Recorded with
     origin "app" and the changes, so a later publish from the files cannot drop them unnoticed."""
+    with store_lock(data_root):
+        return _publish_edited(data_root=data_root, author=author, note=note, sections=sections, changes=changes)
+
+
+def _publish_edited(*, data_root: Path, author: str, note: str, sections: dict[str, BaseModel],
+                    changes: list[dict]) -> dict:
     current = _published(data_root)
     if current is None:
         raise ValueError("no configuration is published yet")

@@ -333,6 +333,11 @@ def _figures(conn: sqlite3.Connection, root: Path, case_id: str, document_id: st
         found = _statement_figures(root, doc, cfg) if doc is not None else None
         if found is not None:
             return found
+        # Identified, with no statement figures. Its page text is searched only when it has a statement's tables that
+        # gave none: any other kind of document (a return's acknowledgement) has no statement lines to find, and a
+        # "Total" matched in it would be shown as a balance sheet's.
+        if doc is None or not (doc.rows("balance_sheet") or doc.rows("profit_and_loss")):
+            return DocumentFigures(source="none")
     return _text_figures(cfg, document_id, pages)
 
 

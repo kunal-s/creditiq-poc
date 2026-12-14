@@ -44,6 +44,7 @@ class ToolResult:
     truncated: bool = False
     fetched_at: str = ""
     reply: str = ""  # said to the user as the whole reply when the turn ends on this result (a configured reason)
+    charts: tuple = ()  # pictures of the result's own figures, laid out by the tool for the screen: never given to the model
 
     def for_model(self) -> dict:
         if self.ok:
@@ -64,6 +65,7 @@ class ToolDeps:
     steps: int = 0
     seen: set = field(default_factory=set)
     results: list = field(default_factory=list)  # data from successful calls: the evidence for grounding
+    charts: list = field(default_factory=list)  # the pictures of the turn's results, in the order they came
     answered: dict = field(default_factory=dict)  # call key -> what the model was given for it, for a call that succeeded
     handed_again: set = field(default_factory=set)  # call keys whose answer was handed back once already
 
@@ -209,7 +211,9 @@ class ToolCaller:
             data, cut = _limit(_project(body, spec.result_fields), spec.row_limit)
             if spec.count_by and isinstance(body, list) and body:
                 data = {"rows": data, "summary": _counts(body, spec.count_by)}
-        return ToolResult(spec.name, True, data, truncated=cut, fetched_at=self._now())
+        # What compute and trend drew goes to the screen only: the model words the figures, it never sees the pictures.
+        charts = tuple(data.pop("charts", ())) if spec.compute or spec.trend else ()
+        return ToolResult(spec.name, True, data, truncated=cut, fetched_at=self._now(), charts=charts)
 
 
 def build_tools(cfg: CopilotConfig, names: list[str]) -> list[Tool]:
@@ -238,6 +242,7 @@ def build_tools(cfg: CopilotConfig, names: list[str]) -> list[Tool]:
             if res.ok:
                 d.results.append(res.data)
                 d.answered[key] = res.for_model()
+                d.charts.extend(res.charts)  # two ratios asked in one question: each has its own picture
             call = {"tool": _spec.name, "args": args, "ok": res.ok, "error": res.error, "at": res.fetched_at}
             d.calls.append(call | ({"reply": res.reply} if res.reply else {}))
             if res.error in ("FORBIDDEN", "NOT_FOUND"):

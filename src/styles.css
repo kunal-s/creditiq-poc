@@ -55,6 +55,9 @@
   --color-chart-5: var(--chart-5);
   --color-usage-input: var(--usage-input);
   --color-usage-output: var(--usage-output);
+  /* Two series side by side in any chart (the case assistant's): the same validated pair. */
+  --color-series-1: var(--usage-input);
+  --color-series-2: var(--usage-output);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

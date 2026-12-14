@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Charts } from "./Charts.tsx";
 import { useCopilotChat } from "./useCopilotChat.ts";
 import type { AttachGroup, AttachOption, ChatLabels, ChatMessage, PendingAction, Tone } from "./types.ts";
 
@@ -280,6 +281,7 @@ function Bubble({ message, labels, tones, decor }: { message: ChatMessage; label
             <Rich text={message.text} decor={decor} />
           </div>
         )}
+        {message.charts && message.charts.length > 0 && <Charts charts={message.charts} labels={labels} />}
         <Rows message={message} labels={labels} tones={tones} decor={decor} />
         {message.sources && message.sources.length > 0 && (
           <p className="mt-2 text-[11px] text-muted-foreground">
@@ -371,7 +373,7 @@ function ActionCard({
         })}
       </div>
       {error !== null && (
-        <p role="alert" className="border-t border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
+        <p role="alert" className="border-t border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px] text-critical-text">
           {error || labels.errors.notDone}
         </p>
       )}
@@ -620,7 +622,7 @@ export function ChatPanel({ endpoint, getToken, context, labels, suggestions, st
           </div>
         )}
         {error && (
-          <p role="alert" className="mt-4 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-[12px] text-destructive">
+          <p role="alert" className="mt-4 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-[12px] text-critical-text">
             {errorText ?? labels.errors[error]}
           </p>
         )}

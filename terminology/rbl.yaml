@@ -196,6 +196,13 @@ assistant:
     later: Later year
     change: Change
     change_percent: Change %
+  # The pictures drawn above an answer's table, from the same figures. {name} is the ratio worked out.
+  chart:
+    flows: Credits and debits by month
+    balance: Closing balance by month
+    change: Change from the earlier year
+    ratio: "{name} by year"
+    description: "Chart: {title}. The same figures are in the table below."
   action:
     field:
       to: To

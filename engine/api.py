@@ -2368,15 +2368,19 @@ def map_case_document_type(case_id: str, type_id: str, body: NewCaseTypeMapping,
 
 
 @app.get("/api/user-document-types", response_model=list[UserDocumentType])
-def user_document_types(product: str | None = None, _: dict = Depends(current_user)):
-    """F-09.11: the user-defined document types, of one product when asked (Administration lists them all)."""
-    return _config(lambda root: case_types.saved_types(root, product))
+def user_document_types(product: str | None = None, user: dict = Depends(current_user)):
+    """F-09.11: the user-defined document types, of one product when asked (Administration lists them all). The name
+    of the file each was made from is given only to a reader of the configuration: it can name another appraisal's
+    borrower."""
+    with_file = "config.read" in user["permissions"]
+    return _config(lambda root: case_types.saved_types(root, product, with_file=with_file))
 
 
 @app.get("/api/cases/{case_id}/user-document-types", response_model=list[UserDocumentType])
 def case_user_document_types(case_id: str, user: dict = Depends(require("case.read")),
                              conn: sqlite3.Connection = Depends(get_conn)):
-    """F-09.11: the user-defined document types offered on this appraisal: those of its product."""
+    """F-09.11: the user-defined document types offered on this appraisal: those of its product, without the names of
+    the files they were made from (those belong to other appraisals)."""
     case = _case_for(conn, case_id, user)
     return _config(lambda root: case_types.saved_types(root, case.product))
 

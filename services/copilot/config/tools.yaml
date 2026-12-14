@@ -126,7 +126,9 @@ tools:
       # each with its status) and the years as columns.
       lines: { list: figures.rows, key: key, label: label, values: cells, value: value, status: status }
       periods: { list: figures.columns, label: "{label}" }
-      amount: { divisor: 10000000, decimals: 2, suffix: " cr" }  # rupees shown in crore, as the host's screens do
+      # Rupees shown in crore; in lakh when every amount of the answer is under a crore (a small firm's figures).
+      amount: { divisor: 10000000, decimals: 2, suffix: " cr",
+                small: { below: 10000000, divisor: 100000, decimals: 2, suffix: " lakh" } }
       settled: confirmed
       formulas:
         current_ratio:
@@ -198,14 +200,25 @@ tools:
         working: "{credit_count} credits and {debit_count} debits added up; closing balance as printed on {closing_date}"
         amount: { divisor: 100000, decimals: 2, suffix: " lakh" }
         settled: confirmed
-      # Statements year on year (the host's `figures`, shaped like the spread), amounts in rupees shown in crore.
+        # The pictures of the months: what came in and went out side by side, and the balance at each month's end.
+        charts:
+          - { id: flows, kind: columns, keys: [credits, debits] }
+          - { id: balance, kind: line, keys: [closing_balance] }
+        # The host counts returned cheques only for a reader of the bank conduct analysis, once the assessment is open.
+        counts_missing: not counted here. They are counted in the bank conduct analysis, once the appraisal's assessment is open
+        # The months that took out more than came in.
+        compare:
+          - { key: debits_over_credits, of: debits, over: credits, none: no month }
+      # Statements year on year (the host's `figures`, shaped like the spread), amounts in rupees shown in crore; in
+      # lakh when every amount of the answer is under a crore. Lines that moved by a percentage are also drawn.
       lines:
         lines: { list: figures.rows, key: key, label: label, values: cells, value: value, status: status, page: page }
         periods: { list: figures.columns, label: "{label}" }
-        keys: [revenue_from_operations, ebitda, profit_after_tax, net_worth, total_borrowings, current_assets,
-               current_liabilities, trade_receivables, inventories]
+        keys: [revenue_from_operations, total_income, ebitda, profit_after_tax, cash_profit, net_worth,
+               total_borrowings, current_assets, current_liabilities, trade_receivables, inventories, total_assets]
         span: "{first} to {last}"
-        amount: { divisor: 10000000, decimals: 2, suffix: " cr" }
+        amount: { divisor: 10000000, decimals: 2, suffix: " cr",
+                  small: { below: 10000000, divisor: 100000, decimals: 2, suffix: " lakh" } }
         settled: confirmed
       none_found: >-
         This document does not give the same figures for two or more months or years, so there is no trend to show

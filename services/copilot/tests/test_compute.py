@@ -155,3 +155,49 @@ def test_no_trend_from_a_single_year():
     lines = dict(QUICK, inventories=[None, 21_600_000])
     s = compute.run(TOOL.compute, "quick_ratio", spread(**lines))["summary"]
     assert s == {"names": ["quick ratio", "acid-test ratio", "acid test ratio"], "years_worked_out": "1 of 2"}
+
+
+DOC = CFG.tool("calculate_document_ratio")
+
+
+def figures(statuses=("confirmed", "confirmed"), **lines):
+    """A host answer shaped like one document's content: its figures as statement lines by year, each with a status."""
+    return {"document": "Not identified (scan.pdf)", "figures": {
+        "source": "page_text", "columns": [{"key": "current", "label": "Current year"}, {"key": "previous", "label": "Previous year"}],
+        "rows": [{"key": k, "label": k.replace("_", " ").capitalize(),
+                  "cells": [{"value": v, "status": st} for v, st in zip(vs, statuses)]} for k, vs in lines.items()]}}
+
+
+def test_a_ratio_from_one_documents_figures_reads_them_by_their_dotted_path_and_carries_their_status():
+    out = compute.run(DOC.compute, "current_ratio", figures(("confirmed", "not confirmed"), current_assets=[65_100_000, 60_000_000],
+                                                           current_liabilities=[32_100_000, 30_100_000]))
+    assert out["ratio"] == "Current ratio" and out["formula"] == "Current assets ÷ Current liabilities"
+    assert out["results"][0] == {"period": "Current year", "inputs": "Current assets 6.51 cr; Current liabilities 3.21 cr",
+                                 "status": "confirmed", "working": "6.51 ÷ 3.21", "value": "2.03x"}
+    assert out["results"][1]["status"] == "not confirmed" and out["results"][1]["value"] == "1.99x"
+
+
+def test_debt_to_equity_is_total_borrowings_over_net_worth():
+    out = compute.run(DOC.compute, "debt_to_equity", figures(total_borrowings=[28_250_000, 31_800_000], net_worth=[68_200_000, 52_000_000]))
+    assert [r["value"] for r in out["results"]] == ["0.41x", "0.61x"] and out["summary"]["names"][0] == "debt to equity"
+
+
+def test_the_document_ratio_tool_offers_the_six_ratios_and_puts_statuses_in_words():
+    assert sorted(DOC.compute.formulas) == sorted(["current_ratio", "quick_ratio", "debt_to_equity", "debt_to_ebitda",
+                                                   "return_on_equity", "receivable_days"])
+    assert sorted(TOOL.compute.formulas) == sorted(["quick_ratio", "debt_to_ebitda", "return_on_equity", "receivable_days"])
+    assert DOC.value_words["status"] == {"confirmed": "confirmed", "not_confirmed": "not confirmed"}
+
+
+async def test_the_document_ratio_tool_calls_the_documents_content_with_the_chosen_document():
+    seen = []
+
+    def h(req):
+        seen.append(str(req.url))
+        return httpx.Response(200, json=figures(("not_confirmed", "not_confirmed"), current_assets=[65_100_000, 60_000_000],
+                                                 current_liabilities=[32_100_000, 30_100_000]))
+
+    caller = ToolCaller(CFG, httpx.AsyncClient(base_url=CFG.host.base_url, transport=httpx.MockTransport(h)))
+    res = await caller.call(DOC, P, {"case_id": "BBG-1", "document_id": "DOC 7"}, {"ratio": "current_ratio"})
+    assert res.ok and seen == [f"{CFG.host.base_url}/api/cases/BBG-1/documents/DOC%207/content"]
+    assert {r["status"] for r in res.data["results"]} == {"not confirmed"}

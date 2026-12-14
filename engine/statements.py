@@ -418,6 +418,28 @@ class TieOut:
         return abs(self.difference) <= self.tolerance + 1e-6
 
 
+def section_total(doc, cfg: StatementsSection, name: str, *, column: str | None = None) -> Line | None:
+    """A section's total as the statement prints it: the row whose label is one of the section's `total` wordings
+    (statements.yaml `sections`), matched as the tie-out matches it, with an amount in the column. None when the
+    statement prints no such row."""
+    col = column or cfg.column
+    scale = unit_scale(doc)
+    for table, secs in (cfg.sections or {}).items():
+        spec = secs.get(name)
+        wanted = {fold_label(t) for t in spec.total} if spec is not None else set()
+        for row in doc.rows(table) if wanted else []:
+            label, cell = row.get("particulars"), row.get(col)
+            number = _number(cell)
+            if label is None or number is None or fold_label(label.value) not in wanted:
+                continue
+            line = _line(doc, number * scale, cell)
+            line.key, line.label, line.column, line.document_id = name, str(label.value), col, doc.id
+            line.raw, line.scale, line.printed = cell.raw, scale, number
+            line.state = "nil" if (cell.raw or "").strip() in ("-", "–", "—") else "printed"
+            return line
+    return None
+
+
 def tie_outs(doc, cfg: StatementsSection, *, column: str | None = None) -> list[TieOut]:
     """Each section the statement prints a total for, and each configured grand total, with the sum of the canonical
     lines mapped in it: they must agree within the rounding of the unit printed. A difference names the rows printed

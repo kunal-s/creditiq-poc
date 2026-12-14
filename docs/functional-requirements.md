@@ -94,7 +94,7 @@ Credit remains the decision-maker. CreditIQ prepares, checks and drafts.
 - Customer consent and OTP-based retrieval of GST, income-tax or banking data.
 - The credit recommendation and decision, internal rating, pricing, and executing approval routing or sanction.
 - Segments other than Business Banking.
-- A customer-facing portal, reminders and chase cadence, portfolio monitoring, a copilot chat, and configuration editing screens. Configuration is authored and published, then frozen for the scoring run.
+- A customer-facing portal, reminders and chase cadence, portfolio monitoring, and configuration editing screens. Configuration is authored and published, then frozen for the scoring run. (The case assistant beside an appraisal is in scope: F-23A.)
 
 ## 3. Principles and constraints
 
@@ -252,13 +252,13 @@ flowchart TB
 - Any value, finding or flag opens the evidence viewer in a side panel at the source page, without leaving the tab.
 - A review item is resolved where it arises (the document row, the field) as well as in the review queue.
 - Processing status updates without a page reload.
+- The case assistant docks beside the appraisal and can be asked about the appraisal as a whole or about one of its documents (F-23A).
 
 **Side navigation:** Appraisals, New appraisal, Review queue, Scorecard, per role. An appraisal's tabs appear only inside it.
 
 **Earlier routes** (`/appraisals` as a list, the prototype's appraisal steps such as `/appraisals/$id/upload`, `/docready`, `/docready/$caseId/*`, `/exceptions`) redirect to their new equivalents. Screens say "appraisal"; the engine's record is the case.
 
 **Not built:**
-- Copilot rail
 - Memo library
 - Audit walk-through
 - Admin screens
@@ -743,6 +743,7 @@ flowchart TD
 - **F-09.8** When no published type fits, the person may add a **case document type** from the same row ("+ New type"): a name, an optional description and, optionally, the fields to read (each a name and an optional hint). It belongs to that case only. It is never offered to the classifier, never changes another case, and is never edited in place: a change makes a new one. Who made it, and when, is kept in the decision log (decision 13).
 - **F-09.9** A case document type satisfies no checklist item unless a person maps it to one. Only an item that one valid document satisfies can be mapped: an item checked by years, periods, accounts or parties needs the fields of a published type. Mapping to an item that is not mandatory is recorded directly. Mapping to a mandatory item is a maker-checker decision: the Credit Analyst proposes it and a Credit Manager, never the maker, confirms it (as F-17.5).
 - **F-09.10** Every case document type is listed under Administration › Document types as a proposal, with the cases that use it. The Administrator may publish it as a type in the closed list (with its group, signals, fields and checklist mapping) in a new configuration version. Only then do later documents get classified as it. Documents already assigned to a case document type keep that assignment.
+- **F-09.11** Every document type made on an appraisal (F-09.8) is saved automatically, with no further step, as a **user-defined document type** for every appraisal of its product (business banking or loan against property). Saved types are configuration in their own section: each save is a new published version, by the Files page rather than a person, and the whole section is written to `config/user_document_types.yaml`; the saved type records when it was saved and names no person, while the decision log keeps who made it. The classifier never reads them. The Files row offers them in their own group, apart from the published list and the appraisal's own types; choosing one gives the appraisal its own type made from it (F-09.8), read, reviewed and mapped as any case document type. A name already saved for the product is not saved again: the New type dialog offers the saved type instead. Administration › Document types lists them by product, with the date each was saved.
 
 **Acceptance**
 - **TC-06:** each document in each case is identified by type and mapped to its checklist item, irrespective of file name. Target C1 of at least 90%. Documents routed for human confirmation are reported separately.
@@ -1316,6 +1317,42 @@ flowchart LR
 - The reviewer rates the draft usable with minor edits (C8, at least 75% of cases).
 - Citations resolve under C7.
 
+### F-23A. Case assistant: questions about one document
+
+**Goal.** An analyst picks one document of the appraisal, identified or not, and asks about it: what it says, its financial
+figures and ratios worked out from them, each figure with its page; and turns any answer into an email to the customer.
+
+**Tests.** Engine `tests/test_document_content.py`; the assistant's golden set (`services/copilot/tests/fixtures/golden.yaml`,
+recorded once and replayed); screen `e2e/assistant-documents.spec.ts`.
+
+**Depends on.** F-08, F-15, F-16, F-17, F-22 (the statement lines), and the case assistant's existing use cases
+(rejections, additional information, ratios from the spread, the follow-up email), which stay as they are.
+
+**Requirements**
+
+- **F-23A.1** A "+" beside the assistant's question box lists the appraisal's documents grouped by type, then those not
+  identified, each by its file and pages; the header's "+" stays New conversation. The chosen document shows as a chip
+  above the box with a remove button, and is sent to the assistant with the open appraisal; choosing another document
+  starts a new conversation, so answers never mix two documents.
+- **F-23A.2** The engine reads one document for the assistant (`GET /api/cases/{id}/documents/{document_id}/content`):
+  its types or that it is not identified, file and pages; its fields with value, page, printed line and whether each is
+  confirmed; its extra data (F-15.12); its figures as statement lines by year, shaped like the spread; and its page text,
+  read from the document service's own page store (the engine keeps no copy), cut to the pages and characters set in
+  `config/app.yaml` `document_content`. It needs the field list's permission (`data.read`) and the case's own scoping; a
+  document of another case is not found.
+- **F-23A.3** A document nobody identified has its statement lines matched in its page text by the configured wordings
+  (`config/statements.yaml`). A figure from such a document, or one still waiting for review, is marked "not confirmed"
+  in the answer and the table.
+- **F-23A.4** Answers come only from that document, every figure with its page; a page named in an answer opens the
+  document at that page (F-16).
+- **F-23A.5** Ratios from one document (current ratio, quick ratio, debt to equity, debt to EBITDA, return on equity,
+  receivable days) are formulas in the assistant's configuration (`services/copilot/config/tools.yaml`), worked out by
+  its arithmetic, never by the model, with the inputs and working shown for each year.
+- **F-23A.6** "Draft an email from this answer" is offered under the latest answer. The draft is written from that
+  answer only (a figure it did not give is refused), with placeholders such as [Name], [Date] and [Document]; sending
+  goes through the same confirmation card, and stays blocked while a placeholder is left.
+- **F-23A.7** Model answers are recorded once and replayed (principle 6).
+
 ### F-24. PD question note
 
 **Goal.** Questions for the personal discussion with the promoter, each tied to its finding.
@@ -1544,7 +1581,7 @@ flowchart TD
 | 11 | The draft CAM's sections and its review | F-23 | **Decided 19 Oct 2026:** the assumed layout is eight sections (`config/cam.yaml`): Borrower and Group Profile, Facility Requested and Purpose, Banking Conduct, Financial Analysis and Ratios, GST and Bureau Findings, Cross-Verification Results (each drafted from parts that keep their earlier ids), then Risk Assessment and Rating (the summary, stated as not rated while no rating model is configured) and Recommendation; the screen, Word and PDF follow it. The Outputs tab's CAM view reviews it a section at a time: Edit in my words, Regenerate with copilot, Override a figure (with the value drafted and the reason) and Request more data (on the query list), each kept with who and when in the decision log; or reads it whole. The copilot is the model named in the configuration (only its temperature and seed are sent), its key read from `workflow/private/openai.env`; every answer is recorded and replayed for the same request, an answer bringing in a figure the section does not hold is refused, and nothing is kept until a person keeps it |
 | 12 | CAM templates | F-23 | **Decided 21 Oct 2026:** the eight sections of decision 11 are the default template (`config/cam.yaml`). Analysts may make further templates from the draft screen: a name, a description and its sections in order, each drafted from the same parts of the file (each part in one section at most) or left blank for the analyst to write; the risk assessment and the recommendation always close the memo. Each appraisal follows the default until a template is chosen for it; the choice is saved with the case and the screen, the Word and PDF downloads and the PD note's section numbers follow it; edits stay with their sections across a switch. **An exception to rule 4, recorded here:** templates are made at runtime and kept bank-wide in the case store (`cam_templates`), not published as configuration, because a template only arranges what the engine drafts and changes no rule, figure or outcome. A template is never edited in place (a change is a new template), and every template made and every choice of one is kept with who and when, in the decision log |
 
-| 13 | Unclassified documents a person cannot place in the published list | F-09, F-15, F-17, F-19 | **Decided 17 Nov 2026:** a person may assign any published type from the Documents row, or add a case document type (F-09.8 to F-09.10) whose fields are read by the model, named or discovered (F-15.8), and which is also read for the published gap fields (F-15.9). Discovered and gap-field values wait for a person's confirmation (F-17.7) before any check, norm or output uses them. **An exception to rule 4, recorded here:** a case document type is made at runtime and kept with the case, not published as configuration, because it applies to one case, is never used by the classifier, and changes a checklist outcome only through a recorded decision (maker-checker for a mandatory item). It becomes configuration only when the Administrator publishes it (F-09.10) |
+| 13 | Unclassified documents a person cannot place in the published list | F-09, F-15, F-17, F-19 | **Decided 17 Nov 2026:** a person may assign any published type from the Documents row, or add a case document type (F-09.8 to F-09.10) whose fields are read by the model, named or discovered (F-15.8), and which is also read for the published gap fields (F-15.9). Discovered and gap-field values wait for a person's confirmation (F-17.7) before any check, norm or output uses them. **An exception to rule 4, recorded here:** a case document type is made at runtime and kept with the case, not published as configuration, because it applies to one case, is never used by the classifier, and changes a checklist outcome only through a recorded decision (maker-checker for a mandatory item). It becomes configuration only when the Administrator publishes it (F-09.10). **Extended 14 Dec 2026:** each case document type is also saved for every appraisal of its product (F-09.11); that saved type is configuration, not an exception: each save is a new published version of its own section, written to its file as well, and the classifier still never reads it |
 | 14 | Classification and extraction restructure | F-08, F-09, F-13, F-15, F-04 | **Decided 23 Nov 2026:** classification moves from the file to the page: categories first (Identity, Financials and Banking; GST returns under Financials), then page types by keyword score, neighbour fill and the model for pages still unplaced, then each table on a page (F-09). Extraction adds the global field list, the leftover sweep, additional information, table fallbacks, and line mapping by section with a tie-out (F-15.10 to F-15.15). Nine further types (provisional and projected statements, CMA data, stock statement, GSTR-9, Form 26AS, ITR acknowledgement, partnership deed, Udyam registration) are added, each switched on or off in configuration. Similarity search is not used. Confirming the message creates an application; it becomes a case once its document and required-field check passes, or when a person creates it anyway with a recorded reason (F-04.10) |
 
 ## C.5 The base this build starts from

@@ -29,6 +29,14 @@ From the repository root: `npm run dev:copilot`, or `./scripts/start.sh` for eve
 bindings to the host's read endpoints; `result_fields` limits what the model sees of each row), `registry.yaml` (use cases), `runtime.yaml` (router threshold, guards, session
 limits, messages), `prompts/*.md`. Check a directory with `python -m copilot.cli config-validate config`.
 
+- A use case with `requires_context: [document_id]` is offered to the router only while the screen sends that context
+  key (a document chosen with the panel's "+"); `router.context_notes` adds a line to the router's instructions while
+  the key is there (the value itself is never sent, so a recording replays for any case or document).
+- A tool's `value_words` puts the host's values in words before the model sees them (`not_confirmed` as "not
+  confirmed"); a `compute` block may read dotted paths (`figures.rows`) and carry each year's `status`.
+- A draft use case with `from_answer: true` calls no tool: it writes from the conversation's previous answer, every
+  number in it must appear in that answer, and an act's `from_draft` may list several drafts it sends.
+
 ## API
 
 `POST /chat` `{message, session_id?, context}` streams `session` then `result` (or `error`) as server-sent events;
@@ -65,6 +73,7 @@ changes the recorded requests, so the set fails with a replay miss until you re-
 ```sh
 PYTHONPATH=. .venv/bin/python scripts/record_golden.py            # report only; calls the model, needs the key
 PYTHONPATH=. .venv/bin/python scripts/record_golden.py --write    # and replace the recordings
+PYTHONPATH=. .venv/bin/python scripts/record_golden.py --write --reuse   # only new or changed requests reach the model
 ```
 
 `tests/fixtures/e2e.yaml` holds the questions the integration screen test (`e2e/integration/assistant.spec.ts`) asks, against the

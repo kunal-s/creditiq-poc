@@ -294,6 +294,8 @@ flowchart LR
 | PD | `/appraisals/$caseId/pd` | PD questions, PD record, findings answered | Analyst, Manager |
 | Outputs | `/appraisals/$caseId/outputs` | CAM, workbook, PD note, conditions and PDD | Analyst, Manager |
 
+The case assistant beside every tab works on a LAP case as on a business banking one (FRD F-23A): one document, identified or not, can be chosen with the "+" and asked about, its figures and ratios each with its page, and any answer drafted into an email.
+
 ---
 
 # Part B: Features, by stage

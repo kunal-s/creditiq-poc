@@ -109,3 +109,19 @@ async def test_rows_come_with_counts_by_the_configured_fields():
 async def test_nothing_returned_stays_empty_so_the_empty_message_applies():
     r = await call(lambda req: httpx.Response(200, json=[]))
     assert r.ok and r.data == []
+
+
+async def test_listed_values_are_put_in_words_at_any_depth_before_the_model_sees_them():
+    from copilot.config import load_dir as _load
+    from pathlib import Path as _Path
+
+    cfg = _load(_Path(__file__).resolve().parent.parent / "config")
+    spec = cfg.tool("get_document_content")
+    body = {"document": "Not identified (scan.pdf)", "identified": False, "page_text": "cut", "document_id": "DOC-7",
+            "fields": [{"label": "GSTIN", "value": "27ABCDE1234F1Z5", "page": 1, "status": "not_confirmed", "field": "gstin"}],
+            "figures": {"rows": [{"key": "inventories", "cells": [{"value": 1, "status": "confirmed"}]}]}}
+    caller = ToolCaller(cfg, httpx.AsyncClient(base_url=cfg.host.base_url, transport=httpx.MockTransport(lambda r: httpx.Response(200, json=body))))
+    r = await caller.call(spec, P, {"case_id": "1", "document_id": "DOC-7"}, {})
+    assert r.ok and "document_id" not in r.data
+    assert r.data["fields"][0]["status"] == "not confirmed" and r.data["figures"]["rows"][0]["cells"][0]["status"] == "confirmed"
+    assert r.data["page_text"] == "only the first pages were read"

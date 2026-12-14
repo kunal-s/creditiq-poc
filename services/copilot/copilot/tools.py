@@ -100,6 +100,17 @@ def _project(data: Any, fields: list[str]) -> Any:
     return data
 
 
+def _worded(data: Any, words: dict[str, dict[str, str]]) -> Any:
+    """The answer with each listed key's values put in words, at any depth (status: not_confirmed -> not confirmed)."""
+    if not words:
+        return data
+    if isinstance(data, list):
+        return [_worded(v, words) for v in data]
+    if isinstance(data, dict):
+        return {k: (words[k].get(v, v) if k in words and isinstance(v, str) else _worded(v, words)) for k, v in data.items()}
+    return data
+
+
 def _limit(data: Any, n: int) -> tuple[Any, bool]:
     if isinstance(data, list):
         return data[:n], len(data) > n
@@ -180,6 +191,7 @@ class ToolCaller:
             body = r.json()
         except ValueError:
             return _fail(spec, "UNAVAILABLE", "Unreadable answer.")
+        body = _worded(body, spec.value_words)
         if spec.compute:
             data, cut = compute.run(spec.compute, selected, body), False
             if not data["results"]:

@@ -122,6 +122,7 @@ class ComputeLines(_M):
     label: str
     values: str
     value: str  # the number inside each value; a value that is a bare number is read as it is
+    status: str | None = None  # the key inside each value holding its status (for example confirmed or not confirmed)
 
 
 class ComputePeriods(_M):
@@ -136,13 +137,23 @@ class AmountFormat(_M):
 
 
 class ComputeSpec(_M):
-    """The tool works out one of `formulas` (chosen by the model in parameter `select`) over what the host returns."""
+    """The tool works out one of `formulas` (chosen by the model in parameter `select`) over what the host returns.
+    `lines.list` and `periods.list` may be dotted paths into the answer (for example figures.rows)."""
 
     select: str
     lines: ComputeLines
     periods: ComputePeriods
     amount: AmountFormat = AmountFormat()
     formulas: dict[str, FormulaSpec] = Field(min_length=1)
+    # With lines.status: the status of a value that needs nothing more. A year worked out from any value of another
+    # status carries that status (as the words value_words gives it), so the answer can say the figure is not settled.
+    settled: str | None = None
+
+    @model_validator(mode="after")
+    def _status(self):
+        if (self.settled is None) != (self.lines.status is None):
+            raise ValueError("compute: lines.status and settled are set together")
+        return self
 
 
 class ToolSpec(_M):
@@ -159,6 +170,9 @@ class ToolSpec(_M):
     # Add the total and counts of the rows by these fields beside the rows: the metrics the model reports. Each field maps
     # the host's values to the words to count them under (several values may share one); a value not listed is counted as it is.
     count_by: dict[str, dict[str, str]] = {}
+    # The words for the host's values, by key, put in place of them wherever that key appears in the answer, before
+    # anything else reads it (e.g. status: {not_confirmed: not confirmed}): the model sees and copies the words.
+    value_words: dict[str, dict[str, str]] = {}
 
     @model_validator(mode="after")
     def _placeholders(self):
@@ -193,7 +207,7 @@ class ActSpec(_M):
     """How an act use case turns the user's draft into one confirmed call. The model takes no part in it."""
 
     tool: str  # the act tool; it runs only after the user confirms, with the values on the confirmation card
-    from_draft: str  # the draft use case whose most recent draft the card is filled from
+    from_draft: str | list[str]  # the draft use case(s) whose most recent draft the card is filled from
     draft_marker: str = "Draft - not sent"  # first line of a draft; not part of the message
     subject_marker: str = "Subject:"  # the line that starts the message; everything after it is the body
     blocked_pattern: str | None = None  # a regular expression; text that still matches it cannot be sent (unfilled placeholders)
@@ -201,6 +215,10 @@ class ActSpec(_M):
     needs_draft: str  # the reply when there is no live draft to act on
     done: str  # {to} is filled
     blocked: str  # shown on the card when `blocked_pattern` matches
+
+    @property
+    def drafts(self) -> list[str]:
+        return [self.from_draft] if isinstance(self.from_draft, str) else list(self.from_draft)
 
     @model_validator(mode="after")
     def _pattern(self):
@@ -228,7 +246,7 @@ class UseCase(_M):
     required_slots: list[str] = []
     optional_slots: list[str] = []
     context_slots: dict[str, str] = {}  # slot -> context key supplying it (the open case)
-    tools: list[str] = Field(min_length=1)
+    tools: list[str] = []  # at least one, except for a use case that writes from the previous answer
     max_steps: int = Field(gt=0)
     permissions: list[str] = Field(min_length=1)  # host permission names; the user needs all
     prompt: str = ""  # file in prompts/; an act use case has none (no model runs for it)
@@ -239,6 +257,21 @@ class UseCase(_M):
     metrics: list[MetricSpec] = []  # key-figure lines added under the answer from the tool's summary; a line without its figure is left out
     empty_message: str | None = None  # the reply when every lookup succeeds but returns nothing; the model's text is not used
     slot_questions: dict[str, str] = {}  # slot -> question to ask when it is missing
+    # Offered to the router only when the open screen supplies these context keys (for example a chosen document).
+    requires_context: list[str] = []
+    # Writes from the conversation's previous answer instead of calling a tool: the runner gives the model that answer
+    # (its text and table) as what to write from, and every number in the reply must appear in it.
+    from_answer: bool = False
+
+    @model_validator(mode="after")
+    def _tools(self):
+        if self.from_answer and self.tools:
+            raise ValueError(f"{self.id}: a use case that writes from the previous answer calls no tool")
+        if not self.from_answer and not self.tools:
+            raise ValueError(f"{self.id}: a use case needs at least one tool")
+        if self.from_answer and self.kind != "draft":
+            raise ValueError(f"{self.id}: only a draft use case writes from the previous answer")
+        return self
 
 
 class RegistryConfig(_M):
@@ -248,6 +281,9 @@ class RegistryConfig(_M):
 class RouterConfig(_M):
     prompt: str
     confidence_threshold: float = Field(ge=0, le=1)
+    # A line added to the router's instructions when the context holds the key (for example that a document is chosen);
+    # the value itself is never sent, so a recorded answer replays for any case or document.
+    context_notes: dict[str, str] = {}
 
 
 class SessionConfig(_M):
@@ -282,6 +318,7 @@ class MessagesConfig(_M):
     context_case_differs: str  # {open} / {named}
     action_expired: str  # a confirmation that lapsed, or belongs to another case
     action_cancelled: str
+    no_answer: str | None = None  # a use case that writes from the previous answer, when there is none yet
     model_errors: dict[str, str] = Field(default_factory=dict)
     """What the assistant says when the model could not answer, by the kind of failure; `default` for the rest."""
 
@@ -312,7 +349,7 @@ class CopilotConfig(_M):
 
     def act_for(self, draft_id: str) -> UseCase | None:
         """The act use case that sends what the given draft use case writes."""
-        return next((u for u in self.registry.use_cases if u.act and u.act.from_draft == draft_id), None)
+        return next((u for u in self.registry.use_cases if u.act and draft_id in u.act.drafts), None)
 
 
 SECTIONS = {"host": HostConfig, "llm": LlmConfig, "tools": ToolsConfig, "registry": RegistryConfig, "runtime": RuntimeConfig}
@@ -331,6 +368,9 @@ def _cross_check(host: HostConfig, tools: ToolsConfig, reg: RegistryConfig, rt: 
         errs.append(f"router prompt {rt.router.prompt!r} not found in prompts/")
     if rt.role and rt.role not in prompts:
         errs.append(f"role prompt {rt.role!r} not found in prompts/")
+    for key in rt.router.context_notes:
+        if key not in host.context_keys:
+            errs.append(f"router.context_notes key {key!r} is not listed in host.context_keys")
     for u in reg.use_cases:
         slots = set(u.required_slots) | set(u.optional_slots)
         if u.kind != "act" and u.prompt not in prompts:
@@ -344,13 +384,14 @@ def _cross_check(host: HostConfig, tools: ToolsConfig, reg: RegistryConfig, rt: 
                 errs.append(f"{u.id}: act.tool {a.tool!r} must be an act tool the use case lists")
             elif not any(not p.from_slot for p in t.params.values()):
                 errs.append(f"{u.id}: act tool {a.tool} has no fields for the user to confirm")
-            d = next((x for x in reg.use_cases if x.id == a.from_draft), None)
-            if d is None or d.kind != "draft":
-                errs.append(f"{u.id}: act.from_draft {a.from_draft!r} must be a draft use case")
-            elif d.context_slots != u.context_slots:
-                errs.append(f"{u.id}: act and its draft must take the same context slots")
-            if sum(1 for x in reg.use_cases if x.act and x.act.from_draft == a.from_draft) > 1:
-                errs.append(f"{u.id}: more than one act use case sends the draft of {a.from_draft}")
+            for draft_id in a.drafts:
+                d = next((x for x in reg.use_cases if x.id == draft_id), None)
+                if d is None or d.kind != "draft":
+                    errs.append(f"{u.id}: act.from_draft {draft_id!r} must be a draft use case")
+                elif d.context_slots != u.context_slots:
+                    errs.append(f"{u.id}: act and its draft must take the same context slots")
+                if sum(1 for x in reg.use_cases if x.act and draft_id in x.act.drafts) > 1:
+                    errs.append(f"{u.id}: more than one act use case sends the draft of {draft_id}")
         for tn in u.tools:
             t = by_name.get(tn)
             if t is None:
@@ -364,6 +405,11 @@ def _cross_check(host: HostConfig, tools: ToolsConfig, reg: RegistryConfig, rt: 
                 if p.from_slot and p.from_slot not in slots and p.from_slot not in RESERVED_SLOTS:
                     errs.append(f"{u.id}: tool {tn} param {pn} needs slot {p.from_slot!r} the use case does not declare")
         used = {p.from_slot for tn in u.tools if tn in by_name for p in by_name[tn].params.values() if p.from_slot}
+        if u.from_answer:  # it calls no tool: its slots tie the draft to the open case, for the act that sends it
+            used = slots
+        for key in u.requires_context:
+            if key not in host.context_keys:
+                errs.append(f"{u.id}: requires_context key {key!r} is not listed in host.context_keys")
         for slot in sorted(slots - used):
             errs.append(f"{u.id}: slot {slot!r} is not used by any of its tools")
         if u.kind == "act" and u.confirmation != "user":

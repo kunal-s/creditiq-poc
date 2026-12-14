@@ -93,12 +93,14 @@ from .configstore.schema import ApprovalMatrixSection, ChecklistTaxonomySection,
 from .contracts.case import CreateCaseRequest
 from .contracts.corrections import CorrectionQueued, DocumentTypesRequest, PeriodRequest
 from .contracts.extra import AdditionalInformation, DocumentExtra
+from .contracts.document_content import DocumentContent
 from .contracts.ingest import IngestIntegrityFigure
 from .contracts import (
     CaseDocumentType,
     CaseDocumentTypeProposal,
     NewCaseDocumentType,
     NewCaseTypeMapping,
+    UserDocumentType,
     BankConduct,
     CellEdit,
     StatementEditRequest,
@@ -1034,6 +1036,26 @@ def case_extra_data(
     their pages. Shown folded under the document on Extracted data."""
     _case_for(conn, case_id, user)
     return extra_data.by_document(conn, case_id)
+
+
+@app.get("/api/cases/{case_id}/documents/{document_id}/content", response_model=DocumentContent)
+def case_document_content(
+    case_id: str, document_id: str, user: dict = Depends(require("data.read")),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra
+    data with their pages and whether each is confirmed, its figures as statement lines, and its page text from the
+    document service's page store, cut to config/app.yaml `document_content`. Read-only."""
+    from . import document_content
+
+    _case_for(conn, case_id, user)
+    try:
+        found = document_content.build(conn, data_root(), case_id, document_id)
+    except configstore_reader.NoPublishedConfig as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"no document {document_id!r} on case {case_id!r}")
+    return found
 
 
 @app.post("/api/cases/{case_id}/messages", response_model=OutboxMessage)
@@ -2302,13 +2324,29 @@ def case_document_types(case_id: str, user: dict = Depends(require("case.read"))
 def make_case_document_type(case_id: str, body: NewCaseDocumentType, user: dict = Depends(require("review.decide")),
                             conn: sqlite3.Connection = Depends(get_conn)):
     """F-09.8: make a document type for this case when nothing in the published list fits. It is
-    assigned to a document by the review decision `assign`, like a published type."""
-    _case_for(conn, case_id, user)
+    assigned to a document by the review decision `assign`, like a published type. F-09.11: it is also saved for
+    every appraisal of the case's product, with no step of a person's (`_save_for_product`)."""
+    case = _case_for(conn, case_id, user)
     published = {t.name for t in _config(configstore_reader.load_document_types).types}
     try:
-        return case_types.create(conn, case_id, body, user, published)
+        made = case_types.create(conn, case_id, body, user, published)
     except case_types.CaseTypeError as e:
         raise HTTPException(status_code=e.status, detail=str(e)) from e
+    _save_for_product(conn, user, case_id, case.product, made)
+    return made
+
+
+def _save_for_product(conn: sqlite3.Connection, user: dict, case_id: str, product: str, made: CaseDocumentType) -> None:
+    """F-09.11: the type just made, saved as a user-defined type for the product (nothing when one of that name is
+    saved already). The appraisal's type is made whatever happens here: a save that fails is logged, never answered."""
+    try:
+        admin_config.save_user_document_type(conn, data_root(), user, case_id, product, made)
+    except admin_config.UserTypeRefused as e:
+        conn.rollback()
+        _log.warning("document type %s of %s not saved for %s: %s", made.id, case_id, product, e)
+    except Exception:  # any other fault (the version store, the types file): logged, the type still returned
+        conn.rollback()
+        _log.exception("document type %s of %s not saved for %s", made.id, case_id, product)
 
 
 @app.post("/api/cases/{case_id}/document-types/{type_id}/mappings", response_model=CaseDocumentType, status_code=201)
@@ -2322,6 +2360,36 @@ def map_case_document_type(case_id: str, type_id: str, body: NewCaseTypeMapping,
         raise HTTPException(status_code=e.status, detail=str(e)) from e
     pipeline.refresh_case(conn, data_root(), case_id)
     return out
+
+
+@app.get("/api/user-document-types", response_model=list[UserDocumentType])
+def user_document_types(product: str | None = None, _: dict = Depends(current_user)):
+    """F-09.11: the user-defined document types, of one product when asked (Administration lists them all)."""
+    return _config(lambda root: case_types.saved_types(root, product))
+
+
+@app.get("/api/cases/{case_id}/user-document-types", response_model=list[UserDocumentType])
+def case_user_document_types(case_id: str, user: dict = Depends(require("case.read")),
+                             conn: sqlite3.Connection = Depends(get_conn)):
+    """F-09.11: the user-defined document types offered on this appraisal: those of its product."""
+    case = _case_for(conn, case_id, user)
+    return _config(lambda root: case_types.saved_types(root, case.product))
+
+
+@app.post("/api/cases/{case_id}/user-document-types/{type_id}/use", response_model=CaseDocumentType, status_code=201)
+def use_user_document_type(case_id: str, type_id: str, user: dict = Depends(require("review.decide")),
+                           conn: sqlite3.Connection = Depends(get_conn)):
+    """F-09.11: this appraisal's own type made from a user-defined one (or the one of that name it has already), to
+    assign by the review decision `assign` like any case document type."""
+    case = _case_for(conn, case_id, user)
+    saved = next((t for t in _config(lambda root: case_types.saved_types(root, case.product)) if t.id == type_id), None)
+    if saved is None:
+        raise HTTPException(status_code=404, detail=f"no user-defined document type {type_id!r} for this product")
+    published = {t.name for t in _config(configstore_reader.load_document_types).types}
+    try:
+        return case_types.from_saved(conn, case_id, saved, user, published)
+    except case_types.CaseTypeError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from e
 
 
 @app.get("/api/admin/case-document-types", response_model=list[CaseDocumentTypeProposal])

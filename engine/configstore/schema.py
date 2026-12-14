@@ -448,6 +448,60 @@ class DocumentTypesSection(BaseModel):
     (config/ingestion/), published in the same version (FRD AD-2a)."""
 
 
+USER_TYPE_FIELD = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+USER_TYPE_MAX_FIELDS = 20
+
+
+class UserDocumentTypeField(BaseModel):
+    name: str
+    """Dictionary name (lower case, underscores), as a case document type's (F-09.8)."""
+    hint: str | None = None
+
+
+class UserDocumentTypeDef(BaseModel):
+    """A document type saved for every appraisal of one product when a person makes one on the Files page (F-09.11).
+    Never offered to the classifier: a person assigns it to a document the classifier could not identify. It names
+    no person: who made it is in the decision log. A version published with `saved_by` and `saved_by_name` still
+    reads (keys the model does not define are ignored)."""
+
+    id: str
+    product: str
+    """An app.yaml product id (bbg, lap): the type is offered on that product's appraisals only."""
+    name: str
+    description: str | None = None
+    fields: list[UserDocumentTypeField] = Field(default_factory=list)
+    """Empty: the model proposes the fields, as for a case document type (F-15.8)."""
+    saved_at: str
+
+
+class UserDocumentTypesSection(BaseModel):
+    """config/user_document_types.yaml (F-09.11): saved automatically when a document type is made on the Files
+    page, as a new published version, and the file rewritten to match. The document service never reads it (it
+    loads only the `ingestion.*` sections)."""
+
+    types: list[UserDocumentTypeDef] = Field(default_factory=list)
+
+    def problems(self) -> list[str]:
+        out: list[str] = []
+        ids = [t.id for t in self.types]
+        if len(ids) != len(set(ids)):
+            out.append("user_document_types: duplicate type ids")
+        seen: set[tuple[str, str]] = set()
+        for t in self.types:
+            key = (t.product, " ".join(t.name.split()).casefold())
+            if key in seen:
+                out.append(f"user_document_types.{t.id}: {t.name!r} is saved twice for {t.product}")
+            seen.add(key)
+            names = [f.name for f in t.fields]
+            if len(names) != len(set(names)):
+                out.append(f"user_document_types.{t.id}: a field is named twice")
+            if len(names) > USER_TYPE_MAX_FIELDS:
+                out.append(f"user_document_types.{t.id}: at most {USER_TYPE_MAX_FIELDS} fields")
+            out += [f"user_document_types.{t.id}: {n!r} is not a usable field name"
+                    for n in names if not USER_TYPE_FIELD.match(n)]
+        return out
+
+
 class DocumentAge(BaseModel):
     type_id: str
     max_age_days: int
@@ -1264,6 +1318,7 @@ SECTION_MODELS: dict[str, type[BaseModel]] = {
     "approval_matrix": ApprovalMatrixSection,
     "lap_grids": LapGridsSection,
     "lap_income_programs": LapIncomeSection,
+    "user_document_types": UserDocumentTypesSection,
 }
 
 
@@ -1340,6 +1395,15 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
                 problems.append(f"document_types.{t.id}: satisfies unknown checklist item {item!r}")
         if t.provenance is None:
             problems.append(f"document_types.{t.id}: needs a provenance")
+    user_types = sections.get("user_document_types")
+    if isinstance(user_types, UserDocumentTypesSection):
+        problems += user_types.problems()
+        configured = {" ".join(t.name.split()).casefold() for t in types.types}
+        for t in user_types.types:
+            if products is not None and t.product not in products:
+                problems.append(f"user_document_types.{t.id}: unknown product {t.product!r}")
+            if " ".join(t.name.split()).casefold() in configured:
+                problems.append(f"user_document_types.{t.id}: {t.name!r} is a configured document type")
     if ingestion is not None:
         ingest_ids = [d["document_type"] for d in ingestion["document_types"]["documents"]]
         engine_only = {t.id for t in types.types if t.group == "origination"}

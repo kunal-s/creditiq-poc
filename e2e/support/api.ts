@@ -7,6 +7,7 @@ import type {
   CaseDocumentType,
   NewCaseDocumentType,
   NewCaseTypeMapping,
+  UserDocumentType,
   ChecklistPreviewRequest,
   AdjudicationRequest,
   ApprovingAuthority,
@@ -165,6 +166,13 @@ const ESCALATED: Reply = {
   json: { detail: "an escalated discrepancy is decided by the Credit Manager" },
 };
 const refused = (status: number, detail: string): Reply => ({ status, json: { detail } });
+/** A field name as engine/case_types.py keeps it: lower case, words joined by underscores. */
+const fieldName = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
 /** engine/figure_edits.py shown(): an amount in Indian digit grouping. */
 const shown = (v: unknown) =>
   typeof v === "number" ? v.toLocaleString("en-IN") : v == null ? "—" : String(v);
@@ -227,6 +235,9 @@ export class MockApi {
   camTemplates: CamTemplate[] = [];
   /** Document types made for an appraisal (F-09.8), as engine/case_types.py keeps them. */
   caseTypes = new Map<string, CaseDocumentType[]>();
+  /** Document types saved for every appraisal of one product (F-09.11), as the published
+   * configuration keeps them. */
+  userTypes: UserDocumentType[] = [];
   /** The transactions, narrowed as the engine narrows them (category, month, account, status, needs_review, q). */
   txnList(caseId: string, p: URLSearchParams): Reply {
     const limit = Number(p.get("limit") ?? 200);
@@ -1143,8 +1154,13 @@ export class MockApi {
       [
         "POST",
         new RegExp(`^/api/cases/${id}/document-types$`),
-        (req, m) =>
-          this.makeCaseType(decodeURIComponent(m[1]!), req.postDataJSON() as NewCaseDocumentType),
+        (req, m) => {
+          const caseId = decodeURIComponent(m[1]!);
+          const reply = this.makeCaseType(caseId, req.postDataJSON() as NewCaseDocumentType);
+          // engine/api.py: a type made on the Files page is also saved for the product (F-09.11).
+          if (reply.status === 201) this.saveUserType(caseId, reply.json as CaseDocumentType);
+          return reply;
+        },
       ],
       [
         "POST",
@@ -1155,6 +1171,29 @@ export class MockApi {
             decodeURIComponent(m[2]!),
             req.postDataJSON() as NewCaseTypeMapping,
           ),
+      ],
+      // User-defined document types (F-09.11), as engine/api.py answers them.
+      [
+        "GET",
+        /^\/api\/user-document-types$/,
+        (req) => {
+          const product = new URL(req.url()).searchParams.get("product");
+          return { json: this.userTypes.filter((u) => !product || u.product === product) };
+        },
+      ],
+      [
+        "GET",
+        new RegExp(`^/api/cases/${id}/user-document-types$`),
+        (_req, m) => {
+          const product = this.details.get(decodeURIComponent(m[1]!))?.product;
+          if (!product) return refused(404, "no case");
+          return { json: this.userTypes.filter((u) => u.product === product) };
+        },
+      ],
+      [
+        "POST",
+        new RegExp(`^/api/cases/${id}/user-document-types/${id}/use$`),
+        (_req, m) => this.useUserType(decodeURIComponent(m[1]!), decodeURIComponent(m[2]!)),
       ],
       [
         "GET",
@@ -1999,11 +2038,7 @@ export class MockApi {
     const name = body.name.trim().replace(/\s+/g, " ");
     if (!name) return refused(422, "a case document type needs a name of up to 80 characters");
     const fields = (body.fields ?? []).map((f) => ({
-      name: f.name
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "_")
-        .replace(/^_+|_+$/g, ""),
+      name: fieldName(f.name),
       hint: f.hint ?? null,
     }));
     if (new Set(fields.map((f) => f.name)).size !== fields.length)
@@ -2022,6 +2057,43 @@ export class MockApi {
     };
     this.caseTypes.set(caseId, [...list, made]);
     return { status: 201, json: made };
+  }
+
+  /** F-09.11: the type just made, saved for every appraisal of the case's product as
+   * engine/admin_config.py saves it: nothing when the product has one of that name already, and no
+   * person stored. */
+  private saveUserType(caseId: string, made: CaseDocumentType) {
+    const product = this.details.get(caseId)?.product;
+    const folded = made.name.toLowerCase();
+    const taken = this.userTypes.some(
+      (u) => u.product === product && u.name.toLowerCase() === folded,
+    );
+    if (!product || taken) return;
+    const saved: UserDocumentType = {
+      id: `UDT-${this.userTypes.length + 1}`,
+      product,
+      name: made.name,
+      description: made.description ?? null,
+      fields: made.fields ?? [],
+      saved_at: "2026-09-29T10:00:00Z",
+    };
+    this.userTypes = [...this.userTypes, saved];
+  }
+
+  /** F-09.11: the appraisal's own type made from a saved one, or the one of that name it has. */
+  private useUserType(caseId: string, typeId: string): Reply {
+    if (!this.can("review.decide")) return this.denied("review.decide");
+    const product = this.details.get(caseId)?.product;
+    const saved = this.userTypes.find((u) => u.id === typeId && u.product === product);
+    if (!saved) return refused(404, `no user-defined document type '${typeId}' for this product`);
+    const folded = saved.name.toLowerCase();
+    const own = (this.caseTypes.get(caseId) ?? []).find((c) => c.name.toLowerCase() === folded);
+    if (own) return { status: 201, json: own };
+    return this.makeCaseType(caseId, {
+      name: saved.name,
+      description: saved.description ?? null,
+      fields: saved.fields ?? [],
+    });
   }
 
   /** F-09.9: a mapping to a mandatory item is proposed for a checker, with a reason; one to an

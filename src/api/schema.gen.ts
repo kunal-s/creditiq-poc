@@ -683,7 +683,8 @@ export interface paths {
     /**
      * Make Case Document Type
      * @description F-09.8: make a document type for this case when nothing in the published list fits. It is
-     *     assigned to a document by the review decision `assign`, like a published type.
+     *     assigned to a document by the review decision `assign`, like a published type. F-09.11: it is also saved for
+     *     every appraisal of the case's product, with no step of a person's (`_save_for_product`).
      */
     post: operations["make_case_document_type_api_cases__case_id__document_types_post"];
     delete?: never;
@@ -721,6 +722,28 @@ export interface paths {
     };
     /** Case Documents */
     get: operations["case_documents_api_cases__case_id__documents_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/{case_id}/documents/{document_id}/content": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Case Document Content
+     * @description One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra
+     *     data with their pages and whether each is confirmed, its figures as statement lines, and its page text from the
+     *     document service's page store, cut to config/app.yaml `document_content`. Read-only.
+     */
+    get: operations["case_document_content_api_cases__case_id__documents__document_id__content_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1451,6 +1474,47 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/cases/{case_id}/user-document-types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Case User Document Types
+     * @description F-09.11: the user-defined document types offered on this appraisal: those of its product.
+     */
+    get: operations["case_user_document_types_api_cases__case_id__user_document_types_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/cases/{case_id}/user-document-types/{type_id}/use": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Use User Document Type
+     * @description F-09.11: this appraisal's own type made from a user-defined one (or the one of that name it has already), to
+     *     assign by the review decision `assign` like any case document type.
+     */
+    post: operations["use_user_document_type_api_cases__case_id__user_document_types__type_id__use_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/config/approval-matrix": {
     parameters: {
       query?: never;
@@ -2095,6 +2159,26 @@ export interface paths {
      *     an overlay; never changes configuration.
      */
     post: operations["decide_review_api_review__item_id__decision_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/user-document-types": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * User Document Types
+     * @description F-09.11: the user-defined document types, of one product when asked (Administration lists them all).
+     */
+    get: operations["user_document_types_api_user_document_types_get"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -3861,6 +3945,74 @@ export interface components {
       /** Version */
       version: string;
     };
+    /**
+     * ContentField
+     * @description One field of the document, or one row of one of its tables (`table` set), with the page it was read from.
+     */
+    ContentField: {
+      /** Field */
+      field: string;
+      /** Label */
+      label: string;
+      /** Line */
+      line?: string | null;
+      /** Page */
+      page?: number | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "confirmed" | "not_confirmed";
+      /** Table */
+      table?: string | null;
+      /** Value */
+      value: string;
+    };
+    /** ContentPage */
+    ContentPage: {
+      /** Page */
+      page: number;
+      /** Text */
+      text: string;
+    };
+    /**
+     * ContentPair
+     * @description A label-and-value line the document prints that no field claimed (extra data).
+     */
+    ContentPair: {
+      /** Label */
+      label: string;
+      /** Page */
+      page: number;
+      /**
+       * Status
+       * @default not_confirmed
+       * @enum {string}
+       */
+      status: "confirmed" | "not_confirmed";
+      /** Value */
+      value: string;
+    };
+    /**
+     * ContentTable
+     * @description A small table the document prints that no field claimed (extra data).
+     */
+    ContentTable: {
+      /** Columns */
+      columns?: string[];
+      /** Description */
+      description?: string | null;
+      /** Page */
+      page: number;
+      /** Rows */
+      rows?: string[][];
+      /**
+       * Status
+       * @default not_confirmed
+       * @enum {string}
+       */
+      status: "confirmed" | "not_confirmed";
+    };
     /** CorrectionQueued */
     CorrectionQueued: {
       /** Job Id */
@@ -4066,6 +4218,45 @@ export interface components {
       /** Label */
       label: string;
     };
+    /** DocumentContent */
+    DocumentContent: {
+      /** Case Id */
+      case_id: string;
+      /** Document */
+      document: string;
+      /** Document Id */
+      document_id: string;
+      /** Fields */
+      fields: components["schemas"]["ContentField"][];
+      figures: components["schemas"]["DocumentFigures"];
+      /** File Id */
+      file_id: string;
+      /** File Name */
+      file_name: string;
+      /** Identified */
+      identified: boolean;
+      /** Page From */
+      page_from: number;
+      /**
+       * Page Text
+       * @enum {string}
+       */
+      page_text: "complete" | "cut" | "none" | "unavailable";
+      /** Page To */
+      page_to: number;
+      /** Pages */
+      pages: components["schemas"]["ContentPage"][];
+      /** Pairs */
+      pairs: components["schemas"]["ContentPair"][];
+      /** Status */
+      status: string;
+      /** Tables */
+      tables: components["schemas"]["ContentTable"][];
+      /** Type Names */
+      type_names: string[];
+      /** Types */
+      types: string[];
+    };
     /**
      * DocumentExtra
      * @description One document's extra data as it was read: shown, folded, under the document on Extracted data.
@@ -4077,6 +4268,22 @@ export interface components {
       pairs: components["schemas"]["ExtraPair"][];
       /** Tables */
       tables: components["schemas"]["ExtraTable"][];
+    };
+    /**
+     * DocumentFigures
+     * @description The document's financial figures as statement lines by year, shaped like the spread (rows of lines, one cell per
+     *     column), so the assistant works a ratio out from them the way it does from the spread.
+     */
+    DocumentFigures: {
+      /** Columns */
+      columns?: components["schemas"]["FigureColumn"][];
+      /** Rows */
+      rows?: components["schemas"]["FigureRow"][];
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "statement" | "page_text" | "none";
     };
     /**
      * DocumentPeriod
@@ -4584,6 +4791,37 @@ export interface components {
       value: string | number | boolean | null;
     };
     /**
+     * FigureCell
+     * @description One statement line for one year: the year, the amount in rupees, as printed, and where.
+     */
+    FigureCell: {
+      /** Line */
+      line?: string | null;
+      /** Note */
+      note?: string | null;
+      /** Page */
+      page?: number | null;
+      /** Period */
+      period: string;
+      /** Printed */
+      printed?: string | null;
+      /**
+       * Status
+       * @default not_confirmed
+       * @enum {string}
+       */
+      status: "confirmed" | "not_confirmed";
+      /** Value */
+      value?: number | null;
+    };
+    /** FigureColumn */
+    FigureColumn: {
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+    };
+    /**
      * FigureEdit
      * @description A figure a person changed (engine/figure_edits.py): what it was, what it is now, why, and the
      *     paper attached, for the checker to approve or send back.
@@ -4618,6 +4856,15 @@ export interface components {
       name: string;
       /** Size */
       size: number;
+    };
+    /** FigureRow */
+    FigureRow: {
+      /** Cells */
+      cells: components["schemas"]["FigureCell"][];
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
     };
     /**
      * FileRecord
@@ -8676,6 +8923,26 @@ export interface components {
       /** Job Id */
       job_id?: string | null;
     };
+    /**
+     * UserDocumentType
+     * @description A document type saved for every appraisal of one product when it is made on an appraisal's Files page
+     *     (F-09.11). Never offered to the classifier; a person assigns it, and the appraisal then has its own type made
+     *     from it (F-09.8).
+     */
+    UserDocumentType: {
+      /** Description */
+      description?: string | null;
+      /** Fields */
+      fields?: components["schemas"]["CaseDocumentTypeField"][];
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Product */
+      product: string;
+      /** Saved At */
+      saved_at: string;
+    };
     /** ValidationError */
     ValidationError: {
       /** Context */
@@ -10359,6 +10626,40 @@ export interface operations {
       };
     };
   };
+  case_document_content_api_cases__case_id__documents__document_id__content_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        document_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DocumentContent"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   document_page_api_cases__case_id__documents__document_id__pages__page__get: {
     parameters: {
       query?: never;
@@ -11700,6 +12001,73 @@ export interface operations {
       };
     };
   };
+  case_user_document_types_api_cases__case_id__user_document_types_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UserDocumentType"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  use_user_document_type_api_cases__case_id__user_document_types__type_id__use_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path: {
+        case_id: string;
+        type_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CaseDocumentType"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   config_approval_matrix_api_config_approval_matrix_get: {
     parameters: {
       query?: never;
@@ -12890,6 +13258,39 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReviewItem"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  user_document_types_api_user_document_types_get: {
+    parameters: {
+      query?: {
+        product?: string | null;
+      };
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UserDocumentType"][];
         };
       };
       /** @description Validation Error */

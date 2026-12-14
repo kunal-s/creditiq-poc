@@ -17,6 +17,7 @@ import type {
   FileRecord,
   Grade,
   LogicalDocument,
+  UserDocumentType,
 } from "@/api/types";
 
 /** Statuses a document may still leave without a person acting (FRD §7). */
@@ -197,16 +198,68 @@ export function useSetDocumentPeriod(caseId: string, documentId: string) {
   });
 }
 
-/** Make a type for this appraisal; the engine records who made it and when. */
+/** Whether a query key holds user-defined document types (one appraisal's or all of them). */
+const isUserTypesKey = (key: readonly unknown[]) =>
+  key[0] === "user-document-types" || (key[0] === "cases" && key[2] === "user-document-types");
+
+/** Make a type for this appraisal; the engine records who made it and when, and saves it for every
+ * appraisal of the product too (F-09.11), so the user-defined types are read again. */
 export function useMakeCaseDocumentType(caseId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: NewCaseDocumentType) => api.makeCaseDocumentType(caseId, body),
-    onSuccess: (made) =>
+    onSuccess: (made) => {
       client.setQueryData<CaseDocumentType[]>(["cases", caseId, "document-types"], (old) => [
         ...(old ?? []),
         made,
-      ]),
+      ]);
+      void client.invalidateQueries({ predicate: (query) => isUserTypesKey(query.queryKey) });
+    },
+  });
+}
+
+/** A type name as the engine compares names: spaces collapsed, case ignored (F-09.11). */
+export function foldTypeName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** The user-defined types to offer on a row: those the appraisal has no type of the same name
+ * for (that one is offered as the appraisal's own). */
+export function offeredUserTypes(
+  saved: UserDocumentType[],
+  caseTypes: CaseDocumentType[],
+): UserDocumentType[] {
+  const own = new Set(caseTypes.map((c) => foldTypeName(c.name)));
+  return saved.filter((s) => !own.has(foldTypeName(s.name)));
+}
+
+/** The user-defined document types of this appraisal's product (F-09.11). */
+export function useUserDocumentTypes(caseId: string) {
+  return useQuery({
+    queryKey: ["cases", caseId, "user-document-types"],
+    queryFn: () => api.caseUserDocumentTypes(caseId),
+    enabled: Boolean(caseId),
+  });
+}
+
+/** Every user-defined document type, of every product (Administration). */
+export function useAllUserDocumentTypes() {
+  return useQuery({
+    queryKey: ["user-document-types"],
+    queryFn: () => api.userDocumentTypes(),
+  });
+}
+
+/** Take a user-defined type onto this appraisal: the engine makes the appraisal's own type from it
+ * (or returns the one of that name it has), which is then assigned like any case type. */
+export function useUseUserDocumentType(caseId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (typeId: string) => api.takeUserDocumentType(caseId, typeId),
+    onSuccess: (made) =>
+      client.setQueryData<CaseDocumentType[]>(["cases", caseId, "document-types"], (old) =>
+        old?.some((c) => c.id === made.id) ? old : [...(old ?? []), made],
+      ),
   });
 }
 

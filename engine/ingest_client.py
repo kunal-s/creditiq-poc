@@ -43,6 +43,11 @@ class IngestClient(Protocol):
         {model, calls, results: [{key, category, confidence, reason}]} out."""
         ...
 
+    def page_text(self, case_ref: str, sha256: str, first: int, last: int) -> list[dict]:
+        """The text of pages `first` to `last` of one file of a case, as the service read them: [{page, text}]. The
+        engine keeps no copy of page text; the case assistant's read of one document asks for it here."""
+        ...
+
 
 class HttpIngestClient:
     def __init__(self, base_url: str, timeout_s: float = 600, api_key: str | None = None) -> None:
@@ -116,6 +121,18 @@ class HttpIngestClient:
         except OSError as e:
             raise IngestError(f"ingest service unavailable at {self.base_url}: {e}") from e
 
+    def page_text(self, case_ref: str, sha256: str, first: int, last: int) -> list[dict]:
+        query = urllib.parse.urlencode({"case_ref": case_ref, "sha256": sha256, "first": first, "last": last})
+        req = urllib.request.Request(f"{self.base_url}/v1/page-text?{query}",
+                                     headers={"x-api-key": self.api_key} if self.api_key else {})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:   # a read for the assistant: never long
+                return list(json.loads(resp.read()).get("pages") or [])
+        except urllib.error.HTTPError as e:
+            raise IngestError(f"ingest service answered {e.code}") from e
+        except OSError as e:
+            raise IngestError(f"ingest service unavailable at {self.base_url}: {e}") from e
+
     def classify_transactions(self, request: dict) -> dict:
         req = urllib.request.Request(f"{self.base_url}/v1/classify-transactions", data=json.dumps(request).encode(),
                                      method="POST", headers={"Content-Type": "application/json",
@@ -178,6 +195,15 @@ class StubIngestClient:
 
     def classify_transactions(self, request: dict) -> dict:
         raise IngestError("the stub has no model: transactions the rules cannot settle stay for a person")
+
+    def page_text(self, case_ref: str, sha256: str, first: int, last: int) -> list[dict]:
+        """The canned page text of a file (`<sha256>@text.json`: {pages: [{page, text}]}), pages `first` to `last`; a
+        file with no such fixture has no page text on record."""
+        path = self.fixtures / f"{sha256}@text.json"
+        if not path.is_file():
+            return []
+        pages = json.loads(path.read_text(encoding="utf-8")).get("pages") or []
+        return [p for p in pages if first <= int(p["page"]) <= last]
 
     def model_log(self, path: str, params: dict) -> dict:
         """The stub calls no model, so its log is empty."""

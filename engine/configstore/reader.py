@@ -29,6 +29,7 @@ from .schema import (
     StatementsSection,
     TolerancesSection,
     TxnClassificationSection,
+    UserDocumentTypesSection,
 )
 from .lap_grids_schema import LapGridsSection
 from .lap_income_schema import LapIncomeSection
@@ -95,6 +96,14 @@ def load_checklist_taxonomy(data_root: Path) -> ChecklistTaxonomySection:
 
 def load_document_types(data_root: Path) -> DocumentTypesSection:
     return DocumentTypesSection.model_validate(_load_section(data_root, "document_types"))
+
+
+def load_user_document_types(data_root: Path) -> UserDocumentTypesSection:
+    """The user-defined document types of the version now published (F-09.11); none when the version was published
+    before the section existed."""
+    if "user_document_types" not in published_version(data_root)["section_hashes"]:
+        return UserDocumentTypesSection()
+    return UserDocumentTypesSection.model_validate(_load_section(data_root, "user_document_types"))
 
 
 def load_ingestion_section(data_root: Path, name: str) -> dict:

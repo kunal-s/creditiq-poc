@@ -76,8 +76,27 @@ async def test_undeclared_slots_from_the_model_are_dropped():
     assert r.slots == {"case_id": "1"}
 
 
-def test_catalogue_lists_every_use_case():
-    assert all(u.id in catalogue(CFG) for u in CFG.registry.use_cases)
+def test_catalogue_lists_every_use_case_and_those_about_a_document_only_while_one_is_chosen():
+    chosen = catalogue(CFG, {"case_id": "1", "document_id": "DOC-7"})
+    assert all(u.id in chosen for u in CFG.registry.use_cases)
+    about_a_document = {u.id for u in CFG.registry.use_cases if u.requires_context}
+    assert about_a_document == {"ask_document", "document_figures", "document_ratio"}
+    assert not any(f"- {uc}:" in catalogue(CFG, {"case_id": "1"}) for uc in about_a_document)
+
+
+async def test_a_chosen_document_is_noted_for_the_router_and_supplies_its_slot_but_never_its_id():
+    seen = []
+    ctx = {"case_id": "1042", "document_id": "DOC-7"}
+    r = await route(CFG, model({"use_case": "document_ratio", "confidence": 0.9}, seen), ANALYST, sess(context=ctx), "current ratio?")
+    assert (r.kind, r.use_case, r.slots) == ("use_case", "document_ratio", ctx)
+    assert CFG.runtime.router.context_notes["document_id"].split(".")[0] in seen[0] and "DOC-7" not in seen[0]
+
+
+async def test_a_use_case_about_a_document_is_declined_when_none_is_chosen():
+    seen = []
+    r = await route(CFG, model({"use_case": "document_ratio", "confidence": 0.9}, seen), ANALYST, sess(context={"case_id": "1042"}), "current ratio?")
+    assert r.kind == "decline" and "document_ratio" not in seen[0]
+    assert CFG.runtime.router.context_notes["document_id"].split(".")[0] not in seen[0]
 
 
 def test_build_model_needs_key_unless_replay(monkeypatch):

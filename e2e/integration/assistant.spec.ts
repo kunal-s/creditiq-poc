@@ -104,3 +104,37 @@ test("an RM drafts the follow-up email, completes it on the card and sends it: t
     await api.dispose();
   }
 });
+
+test("an RM turns the assistant's answer into an email draft: written from that answer, with placeholders to fill", async ({
+  page,
+}) => {
+  const api = await asRole("rm");
+  const { id } = await createCase(api);
+  try {
+    const form = new FormData();
+    form.append("files", new Blob([OLD_EXCEL]), "old.xls");
+    form.append("files", new Blob([BROKEN_PDF]), "broken.pdf");
+    expect(
+      (await api.post(`/api/cases/${encodeURIComponent(id)}/files`, { multipart: form })).status(),
+    ).toBe(202);
+    await waitForProcessing(api, id);
+
+    await signedInAs(page, "rm");
+    await page.goto(`/appraisals/${id}/documents`);
+    await page.getByTestId("assistant-launcher").click();
+    const panel = page.getByTestId("copilot-panel");
+    await expect(panel.getByTestId("copilot-attach")).toHaveCount(0); // an RM does not read the extracted data
+    await panel.getByRole("button", { name: "Why was a document rejected?" }).click();
+    await expect(panel.getByTestId("copilot-row")).toHaveCount(2, { timeout: 30_000 });
+
+    await panel.getByTestId("copilot-answer-action").click();
+    const draft = panel.getByTestId("copilot-draft");
+    await expect(draft).toContainText("Draft - not sent", { timeout: 30_000 });
+    await expect(draft).toContainText("[Name]");
+    await expect(panel.getByRole("button", { name: "Send it" })).toBeVisible();
+    await expect(panel.getByRole("alert")).toHaveCount(0);
+  } finally {
+    await deleteCase(api, id);
+    await api.dispose();
+  }
+});

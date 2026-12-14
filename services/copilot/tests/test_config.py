@@ -71,6 +71,41 @@ def test_path_placeholder_needs_param(cfgdir):
 
 def test_cli(capsys, cfgdir):
     assert main(["config-validate", str(cfgdir)]) == 0
-    assert "5 use cases, 4 tools" in capsys.readouterr().out
+    assert "9 use cases, 6 tools" in capsys.readouterr().out
     (cfgdir / "llm.yaml").unlink()
     assert main(["config-validate", str(cfgdir)]) == 1
+
+
+def _use_case(d, uid):
+    return next(u for u in d["use_cases"] if u["id"] == uid)
+
+
+def test_a_use_case_writing_from_the_previous_answer_calls_no_tool_and_is_a_draft(cfgdir):
+    cfg = load_dir(cfgdir)
+    uc = cfg.use_case("draft_email_from_answer")
+    assert uc.from_answer and uc.tools == [] and cfg.act_for("draft_email_from_answer").id == "send_followup_email"
+    assert cfg.act_for("draft_followup_email").id == "send_followup_email"
+    edit(cfgdir, "registry.yaml", lambda d: _use_case(d, "draft_email_from_answer").update(tools=["get_rejection_reasons"]))
+    with pytest.raises(ConfigError, match="calls no tool"):
+        load_dir(cfgdir)
+
+
+def test_every_other_use_case_still_needs_a_tool(cfgdir):
+    edit(cfgdir, "registry.yaml", lambda d: _use_case(d, "explain_rejections").update(tools=[]))
+    with pytest.raises(ConfigError, match="needs at least one tool"):
+        load_dir(cfgdir)
+
+
+def test_a_use_case_about_a_document_needs_its_context_key_allowed(cfgdir):
+    edit(cfgdir, "host.yaml", lambda d: d.update(context_keys=["case_id"]))
+    with pytest.raises(ConfigError, match="document_id"):
+        load_dir(cfgdir)
+
+
+def test_one_draft_is_sent_by_one_act_only(cfgdir):
+    def twice(d):
+        send = _use_case(d, "send_followup_email")
+        d["use_cases"].append({**send, "id": "send_again", "act": {**send["act"], "from_draft": "draft_email_from_answer"}})
+    edit(cfgdir, "registry.yaml", twice)
+    with pytest.raises(ConfigError, match="more than one act use case sends the draft of draft_email_from_answer"):
+        load_dir(cfgdir)

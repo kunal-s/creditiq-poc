@@ -203,3 +203,41 @@ def test_figures_called_by_another_measures_name_are_refused():
     assert not _misnamed("ROE fell to 23.8%.", roe)
     assert _misnamed("Return on capital employed is 23.8%.", roe)
     assert not _misnamed("Two files were rejected.", [{"rows": [], "summary": {"total": 2}}])  # no names: nothing to check
+
+
+DRAFT_UC = "draft_email_from_answer"
+
+
+def drafting(text, seen=None):
+    def fn(messages, info):
+        if seen is not None:
+            seen.append(messages[0].instructions)
+        return ModelResponse(parts=[ToolCallPart("final_result", {"text": text})])
+    return FunctionModel(fn)
+
+
+async def test_a_draft_from_the_answer_needs_an_answer_first():
+    res, _, _ = await turn(drafting("Draft - not sent\nSubject: x\n\nHello"), host(), router_model=router({"use_case": DRAFT_UC, "confidence": 0.9}),
+                           msg="Draft an email from this answer")
+    assert res.terminal == "cannot_do" and res.text == CFG.runtime.messages.no_answer
+
+
+async def test_a_draft_is_written_from_the_previous_answer_and_can_be_sent():
+    _, store, s = await turn(GOOD, host())
+    seen = []
+    draft = "Draft - not sent\nSubject: The bank statement\n\nDear [Name],\n\nThe pages of the bank statement are blurred. Please send a clear copy by [Date].\n\nRegards,\n[Your name]"
+    hits = []
+    res, store, s = await turn(drafting(draft, seen), host(hits=hits), router_model=router({"use_case": DRAFT_UC, "confidence": 0.9}),
+                               store=store, session=s, msg="Draft an email from this answer")
+    assert res.terminal == "answer" and res.format == "draft" and res.text == draft and hits == []  # no tool: the answer is the source
+    assert "The answer to write from:\nOne document was rejected." in seen[0] and "reason: pages are blurred" in seen[0]
+    assert res.sources == [{"tool": "get_rejection_reasons", "fetched_at": NOW()}] and res.follow_ups == ["Send it"]
+    assert s.pending_action["use_case"] == "send_followup_email" and "[Name]" in s.pending_action["fields"]["body"]
+
+
+async def test_a_draft_may_not_bring_in_a_figure_the_answer_did_not_give():
+    _, store, s = await turn(GOOD, host())
+    res, _, _ = await turn(drafting("Draft - not sent\nSubject: x\n\nDear [Name],\n\nYour limit is 45 lakh."), host(),
+                           router_model=router({"use_case": DRAFT_UC, "confidence": 0.9}), store=store, session=s,
+                           msg="Draft an email from this answer")
+    assert res.terminal == "cannot_do" and CFG.runtime.messages.reasons.ungrounded in res.text

@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useCopilotChat } from "./useCopilotChat.ts";
-import type { ChatLabels, ChatMessage, PendingAction, Tone } from "./types.ts";
+import type { AttachGroup, AttachOption, ChatLabels, ChatMessage, PendingAction, Tone } from "./types.ts";
 
 export interface ChatPanelProps {
   endpoint: string;
@@ -19,7 +19,20 @@ export interface ChatPanelProps {
   contextLabel?: string;
   /** Values (lower case) shown as coloured chips in result cards, for example a status word. */
   tones?: Record<string, Tone>;
+  /** Narrow the conversation to one item, chosen with a "+" beside the message box: the groups to choose from, the
+   * chosen item, and what choosing does. The host puts the choice in `context`, so another choice is another
+   * conversation. */
+  attach?: { groups: AttachGroup[]; selected: AttachOption | null; onSelect: (option: AttachOption | null) => void };
+  /** Page references in answers ("page 3", a page column) open that page. */
+  onPage?: (page: number) => void;
+  /** A message offered under the latest answer (for example to draft an email from it), sent as written. */
+  answerAction?: string;
+  /** Phrases (lower case) marked with a tone wherever an answer says them, for example "not confirmed". */
+  marks?: Record<string, Tone>;
 }
+
+/** What an answer's text and cells are decorated with: page references that open the page, and marked phrases. */
+type Decor = { onPage?: ((page: number) => void) | undefined; marks: Record<string, Tone>; openPage?: string | undefined };
 
 const Icon = ({ children, size = 16 }: { children: ReactNode; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
@@ -71,6 +84,46 @@ const Mail = () => (
   </Icon>
 );
 
+const PAGE_REF = String.raw`\b(?:pages?|p\.)\s?\d{1,4}\b`;
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function PageButton({ page, text, decor }: { page: number; text: string; decor: Decor }) {
+  return (
+    <button
+      type="button"
+      data-testid="copilot-page-link"
+      onClick={(e) => {
+        e.currentTarget.blur(); // the page opens over the panel; Escape there must not close the panel too
+        decor.onPage?.(page);
+      }}
+      aria-label={decor.openPage?.replace("{page}", String(page))}
+      className="rounded-sm text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:decoration-primary"
+    >
+      {text}
+    </button>
+  );
+}
+
+/** A line's page references and marked phrases as elements; the rest stays plain text. */
+function decorate(text: string, decor: Decor): ReactNode[] {
+  const phrases = Object.keys(decor.marks).filter(Boolean).map(escape);
+  const parts = [...(decor.onPage ? [PAGE_REF] : []), ...phrases];
+  if (parts.length === 0) return [text];
+  return text.split(new RegExp(`(${parts.join("|")})`, "gi")).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const tone = decor.marks[part.toLowerCase()];
+    if (tone) {
+      return (
+        <span key={i} data-testid="copilot-mark" className={"inline-block rounded px-1.5 py-px text-[11px] font-medium " + TONE[tone]}>
+          {part}
+        </span>
+      );
+    }
+    const page = /\d{1,4}/.exec(part);
+    return page ? <PageButton key={i} page={Number(page[0])} text={part} decor={decor} /> : part;
+  });
+}
+
 const composer =
   "max-h-[132px] min-h-[1.5rem] flex-1 resize-none bg-transparent py-0.5 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground";
 
@@ -82,7 +135,7 @@ const TONE: Record<Tone, string> = {
 };
 
 /** Rows as stacked cards: the first column is the title and the rest are labelled lines, so nothing is clipped at any width. */
-function Rows({ message, labels, tones }: { message: ChatMessage; labels: ChatLabels; tones: Record<string, Tone> }) {
+function Rows({ message, labels, tones, decor }: { message: ChatMessage; labels: ChatLabels; tones: Record<string, Tone>; decor: Decor }) {
   const columns = message.columns ?? [];
   const rows = message.rows ?? [];
   const [title, ...rest] = columns;
@@ -98,7 +151,11 @@ function Rows({ message, labels, tones }: { message: ChatMessage; labels: ChatLa
                 <dt className="w-14 shrink-0 pt-px text-[10.5px] uppercase tracking-wide text-muted-foreground">{labels.columns[c] ?? c}</dt>
                 <dd className="min-w-0 flex-1 break-words text-foreground/80">
                   {tones[(row[c] ?? "").toLowerCase()] ? (
-                    <span className={"inline-block rounded px-1.5 py-px text-[11px] font-medium " + TONE[tones[(row[c] ?? "").toLowerCase()] as Tone]}>{row[c]}</span>
+                    <span className={"inline-block rounded px-1.5 py-px text-[11px] font-medium " + TONE[tones[(row[c] ?? "").toLowerCase()] as Tone]}>
+                      {labels.values?.[(row[c] ?? "").toLowerCase()] ?? row[c]}
+                    </span>
+                  ) : c === "page" && decor.onPage && /^\d{1,4}$/.test((row[c] ?? "").trim()) ? (
+                    <PageButton page={Number(row[c])} text={(row[c] ?? "").trim()} decor={decor} />
                   ) : (
                     (row[c] ?? "")
                   )}
@@ -113,9 +170,11 @@ function Rows({ message, labels, tones }: { message: ChatMessage; labels: ChatLa
 }
 
 /** Plain text with paragraphs, "- " lists and **bold**, built as elements: nothing is ever inserted as HTML. */
-function Rich({ text }: { text: string }) {
+function Rich({ text, decor }: { text: string; decor: Decor }) {
   const inline = (line: string) =>
-    line.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={i} className="font-semibold">{part.slice(2, -2)}</strong> : part));
+    line.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+      part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={i} className="font-semibold">{part.slice(2, -2)}</strong> : <span key={i}>{decorate(part, decor)}</span>,
+    );
   return (
     <div className="space-y-2">
       {text.split(/\n{2,}/).map((block, i) => {
@@ -184,7 +243,7 @@ function Draft({ text, labels }: { text: string; labels: ChatLabels }) {
   );
 }
 
-function Bubble({ message, labels, tones }: { message: ChatMessage; labels: ChatLabels; tones: Record<string, Tone> }) {
+function Bubble({ message, labels, tones, decor }: { message: ChatMessage; labels: ChatLabels; tones: Record<string, Tone>; decor: Decor }) {
   const mine = message.role === "user";
   if (mine) {
     return (
@@ -217,10 +276,10 @@ function Bubble({ message, labels, tones }: { message: ChatMessage; labels: Chat
           <Draft text={message.text} labels={labels} />
         ) : (
           <div className={"text-[13px] leading-relaxed " + (refused ? "text-muted-foreground" : "text-foreground")}>
-            <Rich text={message.text} />
+            <Rich text={message.text} decor={decor} />
           </div>
         )}
-        <Rows message={message} labels={labels} tones={tones} />
+        <Rows message={message} labels={labels} tones={tones} decor={decor} />
         {message.sources && message.sources.length > 0 && (
           <p className="mt-2 text-[11px] text-muted-foreground">
             {labels.sources}: {[...new Set(message.sources.map((s) => s.tool))].join(", ")}
@@ -328,7 +387,77 @@ function ActionCard({
   );
 }
 
-export function ChatPanel({ endpoint, getToken, context, labels, suggestions, storageKey, className, onClose, autoFocus, contextLabel, tones = {} }: ChatPanelProps) {
+/** The list behind the "+": the items to narrow the conversation to, by group; the chosen one is pressed. */
+function AttachMenu({
+  groups,
+  selected,
+  labels,
+  onPick,
+  onClose,
+}: {
+  groups: AttachGroup[];
+  selected: AttachOption | null;
+  labels: NonNullable<ChatLabels["attach"]>;
+  onPick: (option: AttachOption) => void;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const away = (e: MouseEvent) => {
+      const target = e.target as Element;
+      // The "+" toggles the list itself; anywhere else outside it closes it.
+      if (box.current && !box.current.contains(target) && !target.closest?.('[data-testid="copilot-attach"]')) onClose();
+    };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [onClose]);
+  const filled = groups.filter((g) => g.options.length > 0);
+  return (
+    <div
+      ref={box}
+      role="dialog"
+      aria-label={labels.title}
+      data-testid="copilot-attach-menu"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault(); // closes the list, not the panel
+          onClose();
+        }
+      }}
+      className="absolute inset-x-3 bottom-full z-10 mb-1 max-h-[min(60vh,360px)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface py-1.5 shadow-lg motion-safe:animate-copilot-in"
+    >
+      <p className="px-3 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{labels.title}</p>
+      {filled.length === 0 && <p className="px-3 py-2 text-[12.5px] text-muted-foreground">{labels.empty}</p>}
+      {filled.map((g) => (
+        <div key={g.label} className="pt-1.5" data-testid="copilot-attach-group">
+          <p className="px-3 pb-0.5 text-[10.5px] font-medium text-muted-foreground">{g.label}</p>
+          <ul>
+            {g.options.map((o) => {
+              const on = selected?.id === o.id;
+              return (
+                <li key={o.id}>
+                  <button
+                    type="button"
+                    data-testid="copilot-attach-option"
+                    aria-pressed={on}
+                    onClick={() => onPick(o)}
+                    className={"flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-[12.5px] transition-colors hover:bg-accent/60 " + (on ? "bg-accent text-accent-foreground" : "text-foreground")}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                    {o.detail && <span className="shrink-0 text-[11px] tabular text-muted-foreground">{o.detail}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ChatPanel({ endpoint, getToken, context, labels, suggestions, storageKey, className, onClose, autoFocus, contextLabel, tones = {}, attach, onPage, answerAction, marks }: ChatPanelProps) {
   const { messages, busy, error, errorText, send, reset, action, actionBusy, actionError, confirm, cancel } = useCopilotChat({
     endpoint,
     getToken,
@@ -336,6 +465,9 @@ export function ChatPanel({ endpoint, getToken, context, labels, suggestions, st
     ...(storageKey ? { storageKey } : {}),
   });
   const [draft, setDraft] = useState("");
+  const [choosing, setChoosing] = useState(false);
+  const closeChoosing = useCallback(() => setChoosing(false), []);
+  const decor = useMemo<Decor>(() => ({ onPage, marks: marks ?? {}, openPage: labels.openPage }), [onPage, marks, labels.openPage]);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -370,6 +502,8 @@ export function ChatPanel({ endpoint, getToken, context, labels, suggestions, st
   const empty = messages.length === 0 && !action;
   const last = messages[messages.length - 1];
   const followUps = last && last.role === "assistant" ? (last.followUps ?? []) : [];
+  // The latest answer (not a draft, not a confirmation) offers the host's next step on it, for example an email.
+  const offerAnswerAction = Boolean(answerAction) && last?.role === "assistant" && last.terminal === "answer" && last.format !== "draft" && !last.done;
 
   return (
     <section
@@ -447,12 +581,25 @@ export function ChatPanel({ endpoint, getToken, context, labels, suggestions, st
         )}
         <ul role="log" aria-live="polite" aria-relevant="additions" className="flex flex-col gap-4">
           {messages.map((m) => (
-            <Bubble key={m.id} message={m} labels={labels} tones={tones} />
+            <Bubble key={m.id} message={m} labels={labels} tones={tones} decor={decor} />
           ))}
           {busy && <Typing label={labels.thinking} />}
         </ul>
-        {followUps.length > 0 && !busy && !action && (
+        {(followUps.length > 0 || offerAnswerAction) && !busy && !action && (
           <ul className="mt-3 flex flex-wrap gap-2" style={{ paddingLeft: 34 }}>
+            {offerAnswerAction && answerAction && (
+              <li>
+                <button
+                  type="button"
+                  data-testid="copilot-answer-action"
+                  onClick={() => void send(answerAction)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-[12.5px] text-foreground transition-colors hover:border-primary/40 hover:bg-accent/50 motion-safe:animate-copilot-in"
+                >
+                  <span className="text-muted-foreground"><Mail /></span>
+                  {answerAction}
+                </button>
+              </li>
+            )}
             {followUps.map((f) => (
               <li key={f}>
                 <button
@@ -479,8 +626,56 @@ export function ChatPanel({ endpoint, getToken, context, labels, suggestions, st
         <div ref={end} />
       </div>
 
-      <form onSubmit={submit} className="shrink-0 border-t border-border bg-surface px-3 pb-2.5 pt-3">
+      <form onSubmit={submit} className="relative shrink-0 border-t border-border bg-surface px-3 pb-2.5 pt-3">
+        {attach?.selected && labels.attach && (
+          <div data-testid="copilot-attached" className="mb-2 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span className="shrink-0">{labels.attach.chosen}</span>
+            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-md border border-primary/25 bg-accent py-0.5 pl-2 pr-0.5 text-[12px] text-accent-foreground">
+              <Doc />
+              <span className="min-w-0 truncate">{attach.selected.label}</span>
+              {attach.selected.detail && <span className="shrink-0 tabular text-muted-foreground">{attach.selected.detail}</span>}
+              <button
+                type="button"
+                aria-label={labels.attach.remove}
+                title={labels.attach.remove}
+                onClick={() => attach.onSelect(null)}
+                className="grid h-5 w-5 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+              >
+                <Icon size={12}>
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </Icon>
+              </button>
+            </span>
+          </div>
+        )}
+        {choosing && attach && labels.attach && (
+          <AttachMenu
+            groups={attach.groups}
+            selected={attach.selected}
+            labels={labels.attach}
+            onClose={closeChoosing}
+            onPick={(o) => {
+              setChoosing(false);
+              attach.onSelect(o);
+              box.current?.focus();
+            }}
+          />
+        )}
         <div className="flex items-end gap-2 rounded-xl border border-input bg-background px-3 py-2 transition-shadow focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
+          {attach && labels.attach && (
+            <button
+              type="button"
+              data-testid="copilot-attach"
+              aria-label={labels.attach.open}
+              title={labels.attach.open}
+              aria-haspopup="dialog"
+              aria-expanded={choosing}
+              onClick={() => setChoosing((v) => !v)}
+              className={"-ml-1 grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted hover:text-foreground " + (choosing ? "bg-muted text-foreground" : "text-muted-foreground")}
+            >
+              <Plus />
+            </button>
+          )}
           <textarea
             ref={box}
             aria-label={labels.placeholder}

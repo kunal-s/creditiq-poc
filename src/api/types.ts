@@ -97,6 +97,9 @@ export type CaseTypeMapping = S["CaseTypeMapping"];
 export type NewCaseTypeMapping = S["NewCaseTypeMapping"];
 /** Case document types of one name across appraisals, for the Administrator (F-09.10). */
 export type CaseDocumentTypeProposal = S["CaseDocumentTypeProposal"];
+/** A document type saved for every appraisal of one product (F-09.11); a person assigns it, never
+ * the classifier, and the appraisal then has its own type made from it. */
+export type UserDocumentType = S["UserDocumentType"];
 /** Where a field came from: the published schema, named by a person, or proposed by the model. */
 export type FieldOrigin = NonNullable<FieldValue["origin"]>;
 export type CaseProgress = S["CaseProgress"];

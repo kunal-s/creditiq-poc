@@ -78,7 +78,10 @@ def _working(expression: str, shown: dict[str, str]) -> str:
 
 
 def _rows(data: Any, path: str) -> list:
-    v = data.get(path) if isinstance(data, dict) else None
+    """The list at `path`, a key or a dotted path of keys (figures.rows); empty when there is none."""
+    v = data
+    for key in path.split("."):
+        v = v.get(key) if isinstance(v, dict) else None
     return v if isinstance(v, list) else []
 
 
@@ -98,15 +101,21 @@ def run(spec, selected: str, data: Any) -> dict:
         except (KeyError, IndexError, ValueError):
             name = f"Period {i + 1}"
         values: dict[str, float] = {}
+        statuses: list[str] = []
         for k in keys:
             cells = (lines.get(k) or {}).get(L.values) or []
             cell = cells[i] if i < len(cells) else None
             v = cell.get(L.value) if isinstance(cell, dict) else cell
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 values[k] = float(v)
+                if L.status and isinstance(cell, dict) and cell.get(L.status) not in (None, ""):
+                    statuses.append(str(cell[L.status]))
         missing = [label[k] for k in keys if k not in values]
         inputs = "; ".join(f"{label[k]} {_amount(values[k], spec.amount)}{spec.amount.suffix}" for k in keys if k in values)
         row = {"period": name, "inputs": inputs}
+        if L.status:
+            # A year rests on every input it uses: one that is not settled leaves the result not settled either.
+            row["status"] = next((st for st in statuses if st != spec.settled), spec.settled)
         if missing:
             row |= {"working": f"Not worked out: {', '.join(missing)} not on file", "value": ""}
         else:

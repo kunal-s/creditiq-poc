@@ -4960,6 +4960,174 @@
         "title": "ConfigVersion",
         "type": "object"
       },
+      "ContentField": {
+        "description": "One field of the document, or one row of one of its tables (`table` set), with the page it was read from.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "not_confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "value",
+          "status"
+        ],
+        "title": "ContentField",
+        "type": "object"
+      },
+      "ContentPage": {
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "text"
+        ],
+        "title": "ContentPage",
+        "type": "object"
+      },
+      "ContentPair": {
+        "description": "A label-and-value line the document prints that no field claimed (extra data).",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "status": {
+            "default": "not_confirmed",
+            "enum": [
+              "confirmed",
+              "not_confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "page"
+        ],
+        "title": "ContentPair",
+        "type": "object"
+      },
+      "ContentTable": {
+        "description": "A small table the document prints that no field claimed (extra data).",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "status": {
+            "default": "not_confirmed",
+            "enum": [
+              "confirmed",
+              "not_confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "title": "ContentTable",
+        "type": "object"
+      },
       "CorrectionQueued": {
         "properties": {
           "job_id": {
@@ -5448,6 +5616,122 @@
         "title": "DisplayUnitOption",
         "type": "object"
       },
+      "DocumentContent": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ContentField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/DocumentFigures"
+          },
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "identified": {
+            "title": "Identified",
+            "type": "boolean"
+          },
+          "page_from": {
+            "title": "Page From",
+            "type": "integer"
+          },
+          "page_text": {
+            "enum": [
+              "complete",
+              "cut",
+              "none",
+              "unavailable"
+            ],
+            "title": "Page Text",
+            "type": "string"
+          },
+          "page_to": {
+            "title": "Page To",
+            "type": "integer"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/ContentPage"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/ContentPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ContentTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "type_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Type Names",
+            "type": "array"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "case_id",
+          "document_id",
+          "document",
+          "identified",
+          "types",
+          "type_names",
+          "file_id",
+          "file_name",
+          "page_from",
+          "page_to",
+          "status",
+          "fields",
+          "pairs",
+          "tables",
+          "figures",
+          "pages",
+          "page_text"
+        ],
+        "title": "DocumentContent",
+        "type": "object"
+      },
       "DocumentExtra": {
         "description": "One document's extra data as it was read: shown, folded, under the document on Extracted data.",
         "properties": {
@@ -5476,6 +5760,39 @@
           "tables"
         ],
         "title": "DocumentExtra",
+        "type": "object"
+      },
+      "DocumentFigures": {
+        "description": "The document's financial figures as statement lines by year, shaped like the spread (rows of lines, one cell per\ncolumn), so the assistant works a ratio out from them the way it does from the spread.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/FigureColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/FigureRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "statement",
+              "page_text",
+              "none"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "DocumentFigures",
         "type": "object"
       },
       "DocumentPeriod": {
@@ -6838,6 +7155,105 @@
         "title": "FieldValue",
         "type": "object"
       },
+      "FigureCell": {
+        "description": "One statement line for one year: the year, the amount in rupees, as printed, and where.",
+        "properties": {
+          "line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "printed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed"
+          },
+          "status": {
+            "default": "not_confirmed",
+            "enum": [
+              "confirmed",
+              "not_confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "period"
+        ],
+        "title": "FigureCell",
+        "type": "object"
+      },
+      "FigureColumn": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "FigureColumn",
+        "type": "object"
+      },
       "FigureEdit": {
         "description": "A figure a person changed (engine/figure_edits.py): what it was, what it is now, why, and the\npaper attached, for the checker to approve or send back.",
         "properties": {
@@ -6943,6 +7359,32 @@
           "content_type"
         ],
         "title": "FigureEditAttachment",
+        "type": "object"
+      },
+      "FigureRow": {
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/FigureCell"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "cells"
+        ],
+        "title": "FigureRow",
         "type": "object"
       },
       "FileRecord": {
@@ -18287,6 +18729,53 @@
         "title": "UploadResult",
         "type": "object"
       },
+      "UserDocumentType": {
+        "description": "A document type saved for every appraisal of one product when it is made on an appraisal's Files page\n(F-09.11). Never offered to the classifier; a person assigns it, and the appraisal then has its own type made\nfrom it (F-09.8).",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/CaseDocumentTypeField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "saved_at": {
+            "title": "Saved At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "product",
+          "name",
+          "saved_at"
+        ],
+        "title": "UserDocumentType",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -21414,7 +21903,7 @@
         "summary": "Case Document Types"
       },
       "post": {
-        "description": "F-09.8: make a document type for this case when nothing in the published list fits. It is\nassigned to a document by the review decision `assign`, like a published type.",
+        "description": "F-09.8: make a document type for this case when nothing in the published list fits. It is\nassigned to a document by the review decision `assign`, like a published type. F-09.11: it is also saved for\nevery appraisal of the case's product, with no step of a person's (`_save_for_product`).",
         "operationId": "make_case_document_type_api_cases__case_id__document_types_post",
         "parameters": [
           {
@@ -21610,6 +22099,71 @@
           }
         },
         "summary": "Case Documents"
+      }
+    },
+    "/api/cases/{case_id}/documents/{document_id}/content": {
+      "get": {
+        "description": "One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra\ndata with their pages and whether each is confirmed, its figures as statement lines, and its page text from the\ndocument service's page store, cut to config/app.yaml `document_content`. Read-only.",
+        "operationId": "case_document_content_api_cases__case_id__documents__document_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentContent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case Document Content"
       }
     },
     "/api/cases/{case_id}/documents/{document_id}/pages/{page}": {
@@ -24290,6 +24844,131 @@
         "summary": "Case Transaction Categorise"
       }
     },
+    "/api/cases/{case_id}/user-document-types": {
+      "get": {
+        "description": "F-09.11: the user-defined document types offered on this appraisal: those of its product.",
+        "operationId": "case_user_document_types_api_cases__case_id__user_document_types_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserDocumentType"
+                  },
+                  "title": "Response Case User Document Types Api Cases  Case Id  User Document Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Case User Document Types"
+      }
+    },
+    "/api/cases/{case_id}/user-document-types/{type_id}/use": {
+      "post": {
+        "description": "F-09.11: this appraisal's own type made from a user-defined one (or the one of that name it has already), to\nassign by the review decision `assign` like any case document type.",
+        "operationId": "use_user_document_type_api_cases__case_id__user_document_types__type_id__use_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "type_id",
+            "required": true,
+            "schema": {
+              "title": "Type Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDocumentType"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Use User Document Type"
+      }
+    },
     "/api/config/approval-matrix": {
       "get": {
         "operationId": "config_approval_matrix_api_config_approval_matrix_get",
@@ -26357,6 +27036,73 @@
           }
         },
         "summary": "Decide Review"
+      }
+    },
+    "/api/user-document-types": {
+      "get": {
+        "description": "F-09.11: the user-defined document types, of one product when asked (Administration lists them all).",
+        "operationId": "user_document_types_api_user_document_types_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "product",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserDocumentType"
+                  },
+                  "title": "Response User Document Types Api User Document Types Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "User Document Types"
       }
     },
     "/api/users": {

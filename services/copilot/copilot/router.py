@@ -39,17 +39,26 @@ class Route:
     confidence: float | None = None
 
 
-def catalogue(cfg: CopilotConfig) -> str:
+def offered(cfg: CopilotConfig, context: dict | None = None) -> list[UseCase]:
+    """The use cases the router may choose: those that need a context key (a chosen document) only when it is there."""
+    context = context or {}
+    return [u for u in cfg.registry.use_cases if all(context.get(k) not in (None, "") for k in u.requires_context)]
+
+
+def catalogue(cfg: CopilotConfig, context: dict | None = None) -> str:
     lines = []
-    for u in cfg.registry.use_cases:
+    for u in offered(cfg, context):
         slots = ", ".join(u.required_slots + u.optional_slots) or "none"
         ex = "; ".join(u.examples)
         lines.append(f"- {u.id}: {u.title}. Slots: {slots}. Examples: {ex}")
     return "\n".join(lines)
 
 
-def _instructions(cfg: CopilotConfig, active: str | None) -> str:
-    text = cfg.prompts[cfg.runtime.router.prompt].strip() + "\n\nUse cases:\n" + catalogue(cfg)
+def _instructions(cfg: CopilotConfig, active: str | None, context: dict | None = None) -> str:
+    text = cfg.prompts[cfg.runtime.router.prompt].strip() + "\n\nUse cases:\n" + catalogue(cfg, context)
+    notes = [note for key, note in cfg.runtime.router.context_notes.items() if (context or {}).get(key) not in (None, "")]
+    if notes:
+        text += "\n\n" + "\n".join(notes)
     if active:
         text += f"\n\nThe conversation is currently about: {active}."
     return text
@@ -64,11 +73,11 @@ async def route(cfg: CopilotConfig, model: Model, principal: Principal, session:
         slots = {**session.resolved_slots, session.pending_slot: message.strip()}
         return _finish(cfg, uc, principal, session, slots, 1.0)
 
-    agent = Agent(model, output_type=RouterAnswer, instructions=_instructions(cfg, session.active_use_case),
+    agent = Agent(model, output_type=RouterAnswer, instructions=_instructions(cfg, session.active_use_case, session.context),
                   model_settings=sampling_settings(cfg.llm))
     ans = (await agent.run(message)).output
 
-    ids = {u.id for u in cfg.registry.use_cases}
+    ids = {u.id for u in offered(cfg, session.context)}
     if ans.use_case not in ids:
         return Route("decline", message=msgs.decline, confidence=ans.confidence)
     if ans.confidence < cfg.runtime.router.confidence_threshold:

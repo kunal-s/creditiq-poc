@@ -1,0 +1,19 @@
+# User-defined document types (docs/functional-requirements.md F-09.11), each for the appraisals of one product.
+# A type is saved here automatically when a person makes a document type on an appraisal's Files page, and is
+# published as a new configuration version at the same time (engine/admin_config.py); this file is then rewritten
+# with every saved type. The classifier never reads this section (the document service loads only the ingestion
+# sections): a person assigns a user-defined type to a document the classifier could not identify, and the model
+# reads the fields named here, or proposes them when none are named. A publish from these files keeps the types
+# published already.
+
+types:
+- id: UDT-4B89BE7543CF
+  product: lap
+  name: test 1
+  description: null
+  fields:
+  - name: feild_1
+    hint: null
+  - name: feild_2
+    hint: null
+  saved_at: '2026-12-14T07:00:48.271+00:00'

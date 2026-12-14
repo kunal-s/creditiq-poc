@@ -85,6 +85,9 @@ export default defineConfig({
       env: {
         CREDITIQ_DATA_ROOT: DATA_ROOT,
         CREDITIQ_INGEST: "stub",
+        // A document type made in a test is saved to the disposable root's own file, never to
+        // config/user_document_types.yaml (F-09.11).
+        CREDITIQ_USER_TYPES_FILE: resolve(DATA_ROOT, "user_document_types.yaml"),
         // The integration frontend is not on a default port, so its origin has
         // to be allowed explicitly (engine/api.py CORS).
         CREDITIQ_FRONTEND_ORIGINS: `http://localhost:${INTEGRATION_PORT},http://127.0.0.1:${INTEGRATION_PORT}`,

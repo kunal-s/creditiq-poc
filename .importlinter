@@ -33,6 +33,7 @@ source_modules =
     engine.crosschecks
     engine.dashboard
     engine.contracts
+    engine.document_content
     engine.db
     engine.deps
     engine.migrations

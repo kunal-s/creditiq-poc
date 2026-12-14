@@ -318,6 +318,20 @@ class NewCaseDocumentType(BaseModel):
     replaces: str | None = None
 
 
+class UserDocumentType(BaseModel):
+    """A document type saved for every appraisal of one product when it is made on an appraisal's Files page
+    (F-09.11). Never offered to the classifier; a person assigns it, and the appraisal then has its own type made
+    from it (F-09.8)."""
+
+    id: str
+    product: str
+    name: str
+    description: str | None = None
+    fields: list[CaseDocumentTypeField] = Field(default_factory=list)
+    """Empty: the model proposes the fields (F-15.8)."""
+    saved_at: str
+
+
 class CaseDocumentTypeProposal(BaseModel):
     """F-09.10: case document types of one name across appraisals, for the Administrator to consider
     publishing. Counts only: no appraisal or borrower is named."""

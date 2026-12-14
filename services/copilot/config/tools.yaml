@@ -78,6 +78,96 @@ tools:
           decimals: 0
           suffix: " days"
 
+  - name: get_document_content
+    kind: read
+    description: >-
+      Reads the one document the user chose on the open case: what it is (identified false means no type was
+      recognised for it), its fields and table rows, the lines and small tables it prints that no field holds, its
+      financial figures as statement lines by year, and the text of its pages. Every item carries its page and a
+      status, confirmed or not confirmed. Use it for any question about the chosen document.
+    path: /api/cases/{case_id}/documents/{document_id}/content
+    params:
+      case_id: { type: string, description: The open case, from_slot: case_id }
+      document_id: { type: string, description: The chosen document, from_slot: document_id }
+    row_limit: 300
+    result_fields: [document, identified, type_names, file_name, page_from, page_to, fields, pairs, tables, figures, pages, page_text]
+    value_words:
+      status: { confirmed: confirmed, not_confirmed: not confirmed }
+      page_text:
+        complete: every page was read
+        cut: only the first pages were read
+        none: no page text is on record
+        unavailable: the page text could not be read just now
+
+  - name: calculate_document_ratio
+    kind: read
+    description: >-
+      Works out one financial ratio from the chosen document's own figures, for every year the document prints. It
+      reads the document's statement lines and does the arithmetic itself, returning for each year the inputs, the
+      working, the result and whether the figures are confirmed. Use it when the user asks for one of the ratios listed
+      under `ratio` about the chosen document; report what it returns exactly as given.
+    path: /api/cases/{case_id}/documents/{document_id}/content
+    params:
+      case_id: { type: string, description: The open case, from_slot: case_id }
+      document_id: { type: string, description: The chosen document, from_slot: document_id }
+      ratio:
+        type: string
+        description: >-
+          The ratio to work out. current_ratio is current assets over current liabilities; quick_ratio is also called
+          the acid-test ratio; debt_to_equity is total borrowings over net worth; debt_to_ebitda is total borrowings over
+          EBITDA; return_on_equity is profit after tax over net worth; receivable_days is debtor days.
+        enum: [current_ratio, quick_ratio, debt_to_equity, debt_to_ebitda, return_on_equity, receivable_days]
+    value_words:
+      status: { confirmed: confirmed, not_confirmed: not confirmed }
+    compute:
+      select: ratio
+      # The host's figures for one document, shaped like the spread: statement lines (key, label, one cell per year,
+      # each with its status) and the years as columns.
+      lines: { list: figures.rows, key: key, label: label, values: cells, value: value, status: status }
+      periods: { list: figures.columns, label: "{label}" }
+      amount: { divisor: 10000000, decimals: 2, suffix: " cr" }  # rupees shown in crore, as the host's screens do
+      settled: confirmed
+      formulas:
+        current_ratio:
+          names: [current ratio]
+          label: Current ratio
+          expression: current_assets / current_liabilities
+          formula: Current assets ÷ Current liabilities
+          suffix: x
+        quick_ratio:
+          names: [quick ratio, acid-test ratio, acid test ratio]
+          label: Quick ratio
+          expression: (current_assets - inventories) / current_liabilities
+          formula: (Current assets − Inventories) ÷ Current liabilities
+          suffix: x
+        debt_to_equity:
+          names: [debt to equity, debt-to-equity, debt / equity, debt/equity, debt equity ratio]
+          label: Debt / equity
+          expression: total_borrowings / net_worth
+          formula: Total borrowings ÷ Net worth
+          suffix: x
+        debt_to_ebitda:
+          names: [debt to EBITDA, debt / EBITDA, debt-to-EBITDA, debt/EBITDA]
+          label: Debt / EBITDA
+          expression: total_borrowings / ebitda
+          formula: Total borrowings ÷ EBITDA
+          suffix: x
+        return_on_equity:
+          names: [return on equity, ROE]
+          label: Return on equity
+          expression: profit_after_tax / net_worth * 100
+          formula: Profit after tax ÷ Net worth × 100
+          decimals: 1
+          suffix: "%"
+          change_suffix: " pts"
+        receivable_days:
+          names: [receivable days, receivables days, debtor days, debtors days]
+          label: Receivable days
+          expression: trade_receivables / revenue_from_operations * 365
+          formula: Trade receivables ÷ Revenue from operations × 365
+          decimals: 0
+          suffix: " days"
+
   - name: send_customer_email
     kind: act
     description: >-

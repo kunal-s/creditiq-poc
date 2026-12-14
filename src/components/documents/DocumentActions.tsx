@@ -5,22 +5,31 @@ import type { LogicalDocument, ReviewItem } from "@/api/types";
 import { DecisionDialog } from "@/components/review/DecisionDialog";
 import { NewCaseTypeDialog } from "./NewCaseTypeDialog";
 import { t } from "@/config/terminology";
-import { useDocumentTypes } from "@/domain/documents";
+import {
+  offeredUserTypes,
+  useDocumentTypes,
+  useUseUserDocumentType,
+  useUserDocumentTypes,
+} from "@/domain/documents";
 import { useCan } from "@/domain/session";
 import { useDecideReview } from "@/domain/review";
 
 const MAX_CANDIDATES = 3;
+/** A user-defined type's option value, told apart from a type id (F-09.11). */
+const SAVED = "udt:";
 
 /**
  * What a person can do about a document, on its register row (FRD §6): an
  * unclassified document offers its top candidate types to assign in one
- * click (F-09.5), any published type or one made for this appraisal from a
- * list (F-09.7), a new type when none fits (F-09.8), and the review decision
- * to waive it; a quality, split or party item opens the review decision.
+ * click (F-09.5), any published type, one made for this appraisal or one
+ * saved for every appraisal of its product from a list (F-09.7, F-09.11), a
+ * new type when none fits (F-09.8), and the review decision to waive it; a
+ * quality, split or party item opens the review decision.
  * Without the permission to decide, the row says it is waiting for review.
  *
- * Test ids: document-actions, assign-candidate, assign-choose, assign-chosen,
- * assign-new, assign-other, resolve-<kind>, none-close, waiting-review.
+ * Test ids: document-actions, assign-candidate, assign-choose, assign-user-types,
+ * assign-chosen, assign-new, assign-other, resolve-<kind>, none-close,
+ * waiting-review.
  */
 export function DocumentActions({
   doc,
@@ -33,6 +42,8 @@ export function DocumentActions({
 }) {
   const canDecide = useCan("review.decide");
   const types = useDocumentTypes();
+  const saved = useUserDocumentTypes(doc.case_id);
+  const take = useUseUserDocumentType(doc.case_id);
   const decide = useDecideReview();
   const [open, setOpen] = useState<ReviewItem | null>(null);
   const [creating, setCreating] = useState(false);
@@ -52,14 +63,29 @@ export function DocumentActions({
   const candidates = (doc.classification?.candidates ?? [])
     .filter((c) => Math.round(c.confidence * 100) > 0)
     .slice(0, MAX_CANDIDATES);
-  const assign = (item: ReviewItem, typeId: string) =>
+  const failed = (error: unknown) =>
+    toast.error(error instanceof Error ? error.message : String(error));
+  const assign = (item: ReviewItem, typeId: string, name = types.name(typeId)) =>
     decide.mutate(
       { id: item.id, body: { decision: "assign", value: typeId, reason: null } },
       {
-        onSuccess: () => toast.success(t("documents.assigned", { type: types.name(typeId) })),
-        onError: (error) => toast.error(error instanceof Error ? error.message : String(error)),
+        onSuccess: () => toast.success(t("documents.assigned", { type: name })),
+        onError: failed,
       },
     );
+  // A user-defined type is first taken onto the appraisal as its own type, which is then assigned.
+  const assignChosen = (item: ReviewItem) => {
+    if (!chosen.startsWith(SAVED)) return assign(item, chosen);
+    take.mutate(chosen.slice(SAVED.length), {
+      onSuccess: (made) => {
+        // The type now sits under this appraisal's own; the choice follows it there.
+        setChosen(made.id);
+        assign(item, made.id, made.name);
+      },
+      onError: failed,
+    });
+  };
+  const userTypes = offeredUserTypes(saved.data ?? [], types.caseTypes);
   const button =
     "rounded border px-2 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-50";
 
@@ -86,7 +112,8 @@ export function DocumentActions({
               {types.name(c.type_id)} {Math.round(c.confidence * 100)}%
             </button>
           ))}
-          {/* Any published type, or one already made for this appraisal: chosen, then assigned. */}
+          {/* Any published type, one made for this appraisal or one saved for its product: chosen,
+              then assigned. */}
           <span className="inline-flex items-center gap-1">
             <select
               value={chosen}
@@ -105,6 +132,15 @@ export function DocumentActions({
                   ))}
                 </optgroup>
               )}
+              {userTypes.length > 0 && (
+                <optgroup label={t("documents.userDefined")} data-testid="assign-user-types">
+                  {userTypes.map((u) => (
+                    <option key={u.id} value={`${SAVED}${u.id}`}>
+                      {u.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               <optgroup label={t("documents.publishedList")}>
                 {(types.data?.types ?? []).map((d) => (
                   <option key={d.id} value={d.id}>
@@ -116,8 +152,8 @@ export function DocumentActions({
             {chosen && (
               <button
                 type="button"
-                disabled={decide.isPending}
-                onClick={() => assign(typeItem, chosen)}
+                disabled={decide.isPending || take.isPending}
+                onClick={() => assignChosen(typeItem)}
                 className={`${button} border-primary/40 bg-surface text-primary hover:bg-primary/10`}
                 data-testid="assign-chosen"
               >

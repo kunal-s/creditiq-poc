@@ -41,6 +41,7 @@ import type {
   CaseDocumentTypeProposal,
   NewCaseDocumentType,
   NewCaseTypeMapping,
+  UserDocumentType,
   FieldValue,
   DocumentExtra,
   Recalculation,
@@ -549,6 +550,20 @@ export const api = {
   /** Types people made on appraisals, for the Administrator to consider publishing (F-09.10). */
   caseDocumentTypeProposals: () =>
     request<CaseDocumentTypeProposal[]>("/api/admin/case-document-types"),
+  /** The user-defined document types offered on this appraisal: those of its product (F-09.11). */
+  caseUserDocumentTypes: (id: string) =>
+    request<UserDocumentType[]>(`/api/cases/${q(id)}/user-document-types`),
+  /** Every user-defined document type, or one product's (Administration). */
+  userDocumentTypes: (product?: string) =>
+    request<UserDocumentType[]>(
+      `/api/user-document-types${product ? `?product=${q(product)}` : ""}`,
+    ),
+  /** This appraisal's own type made from a user-defined one (or the one of that name it has
+   * already), to assign with the review decision `assign` (F-09.11). */
+  takeUserDocumentType: (id: string, typeId: string) =>
+    request<CaseDocumentType>(`/api/cases/${q(id)}/user-document-types/${q(typeId)}/use`, {
+      method: "POST",
+    }),
   checklistTaxonomy: () => request<ChecklistTaxonomy>("/api/config/checklist-taxonomy"),
   policyConfig: () => request<PolicyConfig>("/api/config/policy"),
   approvalMatrixConfig: () => request<ApprovalMatrixConfig>("/api/config/approval-matrix"),

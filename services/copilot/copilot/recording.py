@@ -14,6 +14,7 @@ import asyncio
 import hashlib
 import json
 import random
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal
@@ -31,6 +32,10 @@ from .store import Store
 Mode = Literal["replay", "record", "live"]
 _VOLATILE = {"timestamp", "run_id", "conversation_id"}  # differ on every run; never part of the key
 _OPERATIONAL = {"timeout"}  # not a sampling parameter; not sent in the key either
+# Where the provider keeps the processed start of a prompt (llm.prompt_cache): never a sampling parameter, and never in
+# the key, since it does not change the answer.
+_CACHE_KEY, _CACHE_RETENTION = "openai_prompt_cache_key", "openai_prompt_cache_retention"
+_KEY_SHAPE = re.compile(r"[0-9a-f]{32}")
 
 
 class ReplayMiss(RuntimeError):
@@ -46,10 +51,26 @@ def sampling_settings(llm: LlmConfig) -> ModelSettings:
     return ModelSettings(temperature=llm.temperature, seed=llm.seed)
 
 
+def cache_settings(llm: LlmConfig, context: dict | None) -> ModelSettings:
+    """The prompt-cache settings for a request about `context` (llm.prompt_cache): the same key for every request about
+    the same open case and chosen document, made from their ids alone, so no name is sent; empty when not configured."""
+    out: dict = {}
+    ctx = context or {}
+    if llm.prompt_cache.key == "context" and ctx.get("case_id"):
+        out[_CACHE_KEY] = hashlib.sha256(f"{ctx['case_id']}|{ctx.get('document_id') or ''}".encode()).hexdigest()[:32]
+    if llm.prompt_cache.retention:
+        out[_CACHE_RETENTION] = llm.prompt_cache.retention
+    return ModelSettings(**out)
+
+
 def assert_sampling(settings: ModelSettings | None, llm: LlmConfig) -> None:
     allowed = {"temperature": llm.temperature, "seed": llm.seed}
     for k, v in (settings or {}).items():
         if k in _OPERATIONAL:
+            continue
+        if k == _CACHE_KEY and llm.prompt_cache.key != "none" and isinstance(v, str) and _KEY_SHAPE.fullmatch(v):
+            continue
+        if k == _CACHE_RETENTION and llm.prompt_cache.retention is not None and v == llm.prompt_cache.retention:
             continue
         if k not in allowed:
             raise SamplingRefused(f"sampling parameter {k!r} is not in the published configuration")
@@ -69,7 +90,7 @@ def request_key(model_name: str, messages: list[ModelMessage], settings: ModelSe
     body = {
         "model": model_name,
         "messages": _strip(json.loads(ModelMessagesTypeAdapter.dump_json(messages))),
-        "settings": {k: v for k, v in (settings or {}).items() if k not in _OPERATIONAL},
+        "settings": {k: v for k, v in (settings or {}).items() if k not in _OPERATIONAL and k not in (_CACHE_KEY, _CACHE_RETENTION)},
         "tools": sorted(
             ({"name": t.name, "description": t.description, "schema": t.parameters_json_schema} for t in [*params.function_tools, *params.output_tools]),
             key=lambda t: t["name"],

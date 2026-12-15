@@ -55,17 +55,21 @@ def catalogue(cfg: CopilotConfig, context: dict | None = None) -> str:
     return "\n".join(lines)
 
 
-def _instructions(cfg: CopilotConfig, active: str | None, context: dict | None = None) -> str:
+def _instructions(cfg: CopilotConfig, active: str | None, context: dict | None = None, previous: str | None = None) -> str:
     text = cfg.prompts[cfg.runtime.router.prompt].strip() + "\n\nUse cases:\n" + catalogue(cfg, context)
     notes = [note for key, note in cfg.runtime.router.context_notes.items() if (context or {}).get(key) not in (None, "")]
     if notes:
         text += "\n\n" + "\n".join(notes)
     if active:
         text += f"\n\nThe conversation is currently about: {active}."
+        if previous and cfg.runtime.router.previous_note:
+            text += "\n" + cfg.runtime.router.previous_note.format(question=previous)
     return text
 
 
-async def route(cfg: CopilotConfig, model: Model, principal: Principal, session: Session, message: str) -> Route:
+async def route(cfg: CopilotConfig, model: Model, principal: Principal, session: Session, message: str,
+                previous: str | None = None) -> Route:
+    """`previous` is the conversation's previous question, named to the model when `router.previous_note` is set."""
     msgs = cfg.runtime.messages
 
     # An answer to a question we just asked continues the same use case, without a model call.
@@ -74,7 +78,7 @@ async def route(cfg: CopilotConfig, model: Model, principal: Principal, session:
         slots = {**session.resolved_slots, session.pending_slot: message.strip()}
         return _finish(cfg, uc, principal, session, slots, 1.0)
 
-    agent = Agent(model, output_type=RouterAnswer, instructions=_instructions(cfg, session.active_use_case, session.context),
+    agent = Agent(model, output_type=RouterAnswer, instructions=_instructions(cfg, session.active_use_case, session.context, previous),
                   model_settings=sampling_settings(cfg.llm))
     ans = (await agent.run(message)).output
 

@@ -116,12 +116,18 @@ tools:
         description: >-
           The ratio to work out. current_ratio is current assets over current liabilities; quick_ratio is also called
           the acid-test ratio; debt_to_equity is total borrowings over net worth; debt_to_ebitda is total borrowings over
-          EBITDA; return_on_equity is profit after tax over net worth; receivable_days is debtor days.
-        enum: [current_ratio, quick_ratio, debt_to_equity, debt_to_ebitda, return_on_equity, receivable_days]
+          EBITDA; return_on_equity is profit after tax over net worth; receivable_days is debtor days;
+          net_profit_margin is profit after tax over revenue from operations (the profit margin, also asked for as the
+          profit ratio or PAT margin); ebitda_margin is EBITDA over revenue from operations.
+        enum: [current_ratio, quick_ratio, debt_to_equity, debt_to_ebitda, return_on_equity, receivable_days,
+               net_profit_margin, ebitda_margin]
     value_words:
       status: { confirmed: confirmed, not_confirmed: not confirmed }
     compute:
       select: ratio
+      none_found: >-
+        This document gives no statement figures to work a ratio out from: it has no balance sheet or profit and loss
+        lines. If it is part of a set of statements, choose the pages that hold the statements themselves.
       # The host's figures for one document, shaped like the spread: statement lines (key, label, one cell per year,
       # each with its status) and the years as columns.
       lines: { list: figures.rows, key: key, label: label, values: cells, value: value, status: status }
@@ -170,6 +176,22 @@ tools:
           formula: Trade receivables ÷ Revenue from operations × 365
           decimals: 0
           suffix: " days"
+        net_profit_margin:
+          names: [net profit margin, profit margin, net margin, PAT margin, profit ratio]
+          label: Net profit margin
+          expression: profit_after_tax / revenue_from_operations * 100
+          formula: Profit after tax ÷ Revenue from operations × 100
+          decimals: 1
+          suffix: "%"
+          change_suffix: " pts"
+        ebitda_margin:
+          names: [EBITDA margin, EBITDA ratio]
+          label: EBITDA margin
+          expression: ebitda / revenue_from_operations * 100
+          formula: EBITDA ÷ Revenue from operations × 100
+          decimals: 1
+          suffix: "%"
+          change_suffix: " pts"
 
   - name: get_document_trend
     kind: read

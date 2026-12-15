@@ -87,6 +87,36 @@ async def test_a_quota_is_not_retried():
     assert e.value.kind == "quota" and clock.slept == []
 
 
+NO_CREDIT = {"message": "You have no credits remaining. Add credits to continue using the API at "
+                        "https://platform.example/settings/organization/billing/.",
+             "type": "insufficient_quota", "param": None, "code": "credit_balance_exhausted"}
+
+
+@pytest.mark.parametrize("body,provider_code", [
+    (NO_CREDIT, "credit_balance_exhausted"),                                  # the provider's code for it
+    ({"error": {"code": "something_new", "type": "insufficient_quota", "message": "x"}}, None),   # named only by its type
+    ({"error": {"message": "You have no credits remaining."}}, None),         # named only in words
+    ({"error": {"code": "billing_hard_limit_reached", "message": "x"}}, None),
+])
+async def test_an_account_with_nothing_left_is_a_quota_however_it_is_named_and_is_not_waited_on(body, provider_code):
+    # A 429 like a per-minute limit's, and it asks for a wait of 60 s: waiting cannot clear it, so the person is
+    # told at once (it used to be retried twice, a minute apart, and then called "busy").
+    error = ModelHTTPError(429, "gpt-test", body=body, headers={"retry-after": "60"}, provider_error_code=provider_code)
+    store, clock = Store(":memory:"), Clock()
+    with pytest.raises(ModelUnavailable) as e:
+        await agent(model(store, failing(error), clock)).run("why?")
+    assert e.value.kind == "quota" and clock.slept == [] and len(store.model_log()) == 1
+
+
+async def test_a_long_wait_asked_for_is_not_made_while_a_person_waits_on_the_chat():
+    # The published policy waits out a short per-minute limit only: a minute asked for fails at once.
+    assert LLM.retry.max_wait_s <= 15
+    store, clock = Store(":memory:"), Clock()
+    with pytest.raises(ModelUnavailable) as e:
+        await agent(model(store, failing(http(429, "rate_limit_exceeded", {"retry-after": "60"})), clock)).run("why?")
+    assert e.value.kind == "rate_limit_minute" and clock.slept == []
+
+
 def test_the_sdk_retries_are_off_and_the_timeout_is_the_configured_one():
     m = build_model(LLM, "runner", store=Store(":memory:"), mode="replay", now=NOW)
     client = m.wrapped.client

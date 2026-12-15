@@ -204,9 +204,9 @@ def test_debt_to_equity_is_total_borrowings_over_net_worth():
     assert [r["value"] for r in out["results"]] == ["0.41x", "0.61x"] and out["summary"]["names"][0] == "debt to equity"
 
 
-def test_the_document_ratio_tool_offers_the_six_ratios_and_puts_statuses_in_words():
+def test_the_document_ratio_tool_offers_the_eight_ratios_and_puts_statuses_in_words():
     assert sorted(DOC.compute.formulas) == sorted(["current_ratio", "quick_ratio", "debt_to_equity", "debt_to_ebitda",
-                                                   "return_on_equity", "receivable_days"])
+                                                   "return_on_equity", "receivable_days", "net_profit_margin", "ebitda_margin"])
     assert sorted(TOOL.compute.formulas) == sorted(["quick_ratio", "debt_to_ebitda", "return_on_equity", "receivable_days"])
     assert DOC.value_words["status"] == {"confirmed": "confirmed", "not_confirmed": "not confirmed"}
 
@@ -229,3 +229,23 @@ async def test_the_document_ratio_tool_calls_the_documents_content_with_the_chos
                                             (625000000, "62,50,00,000"), (-9970000, "−99,70,000"), (1234.5, "1,234.50")])
 def test_a_figure_is_written_the_indian_way(figure, written):
     assert compute.inr(figure) == written
+
+
+def test_the_profit_margins_are_of_revenue_and_a_profit_ratio_is_the_net_profit_margin():
+    out = compute.run(DOC.compute, "net_profit_margin", figures(profit_after_tax=[2_748_300, 2_441_900],
+                                                                revenue_from_operations=[38_640_000, 33_910_000]))
+    assert [r["value"] for r in out["results"]] == ["7.1%", "7.2%"]
+    assert out["results"][0]["working"] == "27,48,300 ÷ 3,86,40,000 × 100"
+    assert "profit ratio" in DOC.compute.formulas["net_profit_margin"].names
+    ebitda = compute.run(DOC.compute, "ebitda_margin", figures(ebitda=[29_500_000], revenue_from_operations=[241_600_000]))
+    assert ebitda["results"][0]["value"] == "12.2%"
+
+
+async def test_a_document_with_no_statement_figures_is_told_in_the_configured_words():
+    def h(req):
+        return httpx.Response(200, json={"figures": {"source": "none", "columns": [], "rows": []}})
+
+    caller = ToolCaller(CFG, httpx.AsyncClient(base_url=CFG.host.base_url, transport=httpx.MockTransport(h)))
+    res = await caller.call(DOC, P, {"case_id": "BBG-1", "document_id": "DOC-1"}, {"ratio": "net_profit_margin"})
+    assert not res.ok and res.error == "NOT_FOUND" and res.reply == DOC.compute.none_found
+    assert "choose the pages that hold the statements" in res.reply

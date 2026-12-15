@@ -44,13 +44,44 @@ writes from the conversation's previous answer. Every ratio, change and total is
 
 Guards on a turn (`copilot/tools.py`, `copilot/runner.py`):
 
-- The host is asked once per lookup. If the model asks again for the same lookup, it is handed the same answer once
-  more and told to reply from it; a third ask ends the turn ("the same lookup would have been repeated").
+- The host is asked once per lookup. If the model asks again for the same lookup (including one made before it was
+  asked), it is handed the same answer once more and told to reply from it; a third ask ends the turn ("the same lookup
+  would have been repeated"). A lookup made before the model that fails ends the turn without a model call.
 - A document with no figures to compare (one month or one year only) gets the trend tool's configured reply
   (`tools.yaml`, `trend.none_found`) instead of the general "could not complete the request".
 - A ratio year that could not be worked out has an empty status: only a year with a result is confirmed or not.
 - A host that cannot be read (an error or no answer in time) is said as that, with "try again in a moment"
   (`runtime.yaml`, `messages.reasons.unavailable`), not as nothing found.
+- When the model cannot be asked (`copilot/model_errors.py`, the same kinds in the engine and the document service):
+  an account with no usage left (a 429 whose code or type names it, or whose message says no credits remain) is a
+  quota, never waited on, and the person is told at once that an administrator needs to restore it. A per-minute
+  limit is waited out only when the wait is short (`llm.yaml`, `retry.max_wait_s`, 15 s for the assistant); a longer
+  wait asked for fails at once with "busy, try again in a minute", since a person is waiting on the answer.
+
+What a question sends to the model (FRD F-23A.8). The first call (the router) gets the question, the list of use
+cases and, after the first question, the previous question (`runtime.yaml` `router.previous_note`); never the document.
+When the use case's tool takes nothing from the model (the chosen document's content or trend, the case's rejections),
+`runner._look_up` makes the lookup before the model is asked and gives its answer to the model as that tool's answer,
+ahead of the question: one model call instead of two. The model then gets, in this order:
+
+1. its instructions (the role and the use case's prompt), the same on every turn of that use case;
+2. what the lookups returned: for a document question, the document's fields, tables and page text (cut to
+   `config/app.yaml` `document_content`: 15 pages, 24,000 characters); for a trend, only the table the code worked out;
+3. the conversation's earlier questions and answers (`runtime.yaml` `session.history_turns`, 6, capped by
+   `history_token_limit`), oldest first;
+4. the question; when a lookup's answer stands between the instructions and the question, the use case's instructions
+   are given again just before it (a long document otherwise pushes them out of the model's attention).
+
+Everything before the question is the same on every turn of the use case, so the start is shared from turn to turn. The provider keeps the processed start
+of a recent prompt (its prompt cache: minutes on this model, up to an hour) and reuses it, so the document is not
+processed again for a follow-up. Every request about one case and document carries the same `prompt_cache_key`
+(`llm.yaml` `prompt_cache.key: context`: a hash of the two ids, no names). `cached_tokens` in `model_log` shows what was
+reused. A ratio's tool takes the ratio from the model, so that use case still asks the model first.
+
+The document is still read from the engine on every question (nothing of it is kept by the assistant between
+questions), and sent again: the provider's cache is what spares the work. In record mode a question whose request is
+the same as one already answered (same words, same document content, same earlier turns, same configuration) is
+answered from the stored answer, with no model call.
 
 Pictures of an answer (`copilot/trend.py`, `copilot/compute.py`, `ui/src/Charts.tsx`): the trend and ratio tools return
 `charts` beside their rows: a bank statement's months as columns (credits, debits) and a line (closing balance), the

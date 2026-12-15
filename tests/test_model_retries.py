@@ -12,7 +12,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from engine import cam_copilot, db
+from engine import cam_copilot, db, model_retry
 from engine.configstore.schema import CamCopilotConfig
 from tests.test_cam_review import _case
 
@@ -127,3 +127,17 @@ def test_a_cam_section_published_before_the_retry_block_still_loads():
     cam.pop("retry")
     assert CamCopilotConfig.model_validate(cam).retry.server_attempts == 3
     assert CamCopilotConfig.model_validate({**cam, "max_retries": 1}).retry.server_attempts == 2
+
+
+@pytest.mark.parametrize("body", [
+    {"message": "You have no credits remaining. Add credits to continue using the API.", "type": "insufficient_quota",
+     "param": None, "code": "credit_balance_exhausted"},                       # the provider's code for it
+    {"error": {"code": "something_new", "type": "insufficient_quota", "message": "x"}},   # named only by its type
+    {"error": {"message": "You have no credits remaining."}},                  # named only in words
+    {"error": {"code": "billing_hard_limit_reached", "message": "x"}},
+])
+def test_an_account_with_nothing_left_to_spend_is_a_quota_however_it_is_named(body):
+    # A 429 like a per-minute limit's, but waiting cannot clear it: read as a per-minute limit it was waited on for a
+    # minute and asked again.
+    assert model_retry.http_kind(429, json.dumps(body)) == "quota"
+    assert model_retry.http_kind(429, json.dumps({"error": {"code": "rate_limit_exceeded", "message": "Rate limit reached"}})) == "rate_limit_minute"

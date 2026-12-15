@@ -217,3 +217,49 @@ def test_a_yearly_figure_found_elsewhere_is_a_line_of_that_years_statements(case
     assert dep.value == pytest.approx(4_050_000) and dep.pending and dep.evidence[0].page == 2
     assert dep.evidence[0].document_id != afs                     # the page that printed it
     assert "ebitda" in lines                                       # what it stopped can be worked out
+
+
+def test_a_file_is_not_asked_again_for_a_field_it_was_already_asked_under_the_same_configuration(case, published_data_root):
+    """Each batch fills the case's pending fields again; the same pages asked again for a field they did not give the
+    first time give the same answer, so a later batch asks a file only for the fields new to it."""
+    root = published_data_root
+    audited(root, case, "2026-03-31")
+    _unplaced(root, case, page=3)
+    _on_disk(root, case)
+    service = Service({})  # the pages give none of the fields
+    conn = db.connect(root)
+    try:
+        pending.fill(conn, root, case, AS_OF, service, "v")
+        first = len(service.requests)
+        asked = {f["name"] for r in service.requests for f in r["fields"]}
+        pending.fill(conn, root, case, AS_OF, service, "v")
+        again = len(service.requests) - first
+        pending.fill(conn, root, case, AS_OF, service, "v2")  # a new configuration version may read them differently
+        after_publish = len(service.requests) - first - again
+    finally:
+        conn.close()
+    assert first > 0 and asked
+    assert again == 0
+    assert after_publish == first
+
+
+def test_a_failed_request_leaves_its_fields_to_be_asked_on_the_next_batch(case, published_data_root):
+    from engine.ingest_client import IngestError
+
+    class Down(Service):
+        def fill(self, request, payload):
+            self.requests.append(request)
+            raise IngestError("the service is unavailable")
+
+    root = published_data_root
+    audited(root, case, "2026-03-31")
+    _unplaced(root, case, page=3)
+    _on_disk(root, case)
+    down, up = Down({}), Service({})
+    conn = db.connect(root)
+    try:
+        pending.fill(conn, root, case, AS_OF, down, "v")
+        pending.fill(conn, root, case, AS_OF, up, "v")
+    finally:
+        conn.close()
+    assert down.requests and [r["fields"] for r in up.requests] == [r["fields"] for r in down.requests]

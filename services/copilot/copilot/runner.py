@@ -20,16 +20,18 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
-from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai.exceptions import UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.messages import (ModelMessage, ModelRequest, ModelResponse, SystemPromptPart, TextPart, ToolCallPart, ToolReturnPart,
+                                  UserPromptPart)
 from pydantic_ai.models import Model
 from pydantic_ai.usage import UsageLimits
 
 from .config import CopilotConfig, UseCase
 from .identity import Principal
-from .recording import sampling_settings
+from .recording import cache_settings, sampling_settings
 from .router import Route, route
-from .store import Session, Store
-from .tools import ToolBlocked, ToolCaller, ToolDeps, build_tools
+from .store import Message, Session, Store
+from .tools import ToolBlocked, ToolCaller, ToolDeps, build_tools, invoke, needs_no_arguments
 from . import calllog
 
 Terminal = Literal["answer", "ask_user", "cannot_do", "confirm"]
@@ -58,9 +60,14 @@ class TurnResult:
     charts: list[dict] = field(default_factory=list)  # pictures of a table's figures, as the tool laid them out
 
 
+def _role(cfg: CopilotConfig) -> str | None:
+    """Who the assistant is and how it writes: the start of every request."""
+    return cfg.prompts[cfg.runtime.role].strip() if cfg.runtime.role else None
+
+
 def _instructions(cfg: CopilotConfig, uc: UseCase, slots: dict, source: dict | None = None) -> str:
-    role = cfg.prompts[cfg.runtime.role].strip() + "\n\n" if cfg.runtime.role else ""
-    text = role + cfg.prompts[uc.prompt].strip()
+    """The use case's own instructions, given after the role."""
+    text = cfg.prompts[uc.prompt].strip()
     if source is not None:  # a use case that writes from the previous answer: that answer, as data
         rows = ["; ".join(f"{k}: {v}" for k, v in r.items() if v not in (None, "")) for r in source["rows"] if isinstance(r, dict)]
         text += "\n\nThe answer to write from:\n" + "\n".join([source["text"], *rows])
@@ -135,12 +142,14 @@ async def handle_turn(
 
 async def _turn(cfg, *, router_model, runner_model, caller, store, principal, session, message, now, turn_id, trace) -> TurnResult:
     sid = session.session_id
-    r: Route = await route(cfg, router_model, principal, session, message)
+    earlier = _earlier(store, session, principal.user_id)
+    previous = next((m.content for m in reversed(earlier) if m.role == "user"), None)
+    r: Route = await route(cfg, router_model, principal, session, message, previous=previous)
     trace("route", kind=r.kind, use_case=r.use_case, confidence=r.confidence, slots=sorted(r.slots))
 
     res = TurnResult(sid, turn_id, _TERMINAL.get(r.kind, "cannot_do"), r.message, r.use_case)
     # The answer before this message, for a use case that writes from it (read before anything of this turn is added).
-    source = _previous_answer(store, session, principal.user_id)
+    source = _previous_answer(earlier)
     session.pending_slot = None
     if r.kind == "ask":
         session.active_use_case, session.resolved_slots, session.pending_slot = r.use_case, r.slots, r.pending_slot
@@ -150,22 +159,72 @@ async def _turn(cfg, *, router_model, runner_model, caller, store, principal, se
         if uc.kind == "act":
             _propose(cfg, uc, session, res, now, trace)
         else:
-            await _run(cfg, uc, runner_model, caller, principal, session, message, res, trace, source if uc.from_answer else None)
+            await _run(cfg, uc, runner_model, caller, principal, session, message, res, trace,
+                       source if uc.from_answer else None, history=_history(cfg, earlier))
             _offer(cfg, uc, session, res, now, trace)
     _finish(store, session, res, now, trace)
     return res
 
 
-def _previous_answer(store, session, user_id: str) -> dict | None:
+def _earlier(store, session, user_id: str) -> list[Message]:
+    """The conversation before this turn's question (which handle_turn has already stored)."""
+    msgs = store.messages(session.session_id, user_id)
+    return msgs[:-1] if msgs and msgs[-1].role == "user" else msgs
+
+
+def _history(cfg: CopilotConfig, earlier: list[Message]) -> list[ModelMessage]:
+    """The conversation's last questions and answers (runtime.session.history_turns), oldest first, as the model is
+    given them: each question in the user's words and each answer's text as the assistant's reply. Each new turn only
+    adds to the end, so a turn's whole prompt is the start of the next one's and the provider can reuse it. The oldest
+    go first when they would take more than session.history_token_limit (about four characters a token)."""
+    session_cfg = cfg.runtime.session
+    if not session_cfg.history_turns:
+        return []
+    pairs, question = [], None
+    for m in earlier:
+        if m.role == "user":
+            question = m.content
+        elif m.role == "assistant" and question is not None:
+            pairs.append((question, m.content))
+            question = None
+    pairs = pairs[-session_cfg.history_turns:]
+    while pairs and sum(len(q) + len(a) for q, a in pairs) > session_cfg.history_token_limit * 4:
+        pairs.pop(0)
+    return [msg for q, a in pairs for msg in (ModelRequest(parts=[UserPromptPart(q)]), ModelResponse(parts=[TextPart(a)]))]
+
+
+async def _look_up(cfg: CopilotConfig, uc: UseCase, deps: ToolDeps) -> tuple[str | None, list[ModelMessage]]:
+    """The lookups of a use case whose tools need nothing from the model (the chosen document, the case's rejections),
+    made before the model is asked, and the messages that give the model their answers as if it had asked for them.
+    They come before the question, so every question about the same document starts the same way and the provider
+    reuses that start; and the model is asked once, not twice. A lookup that fails ends the turn without the model,
+    with the reason the model's own call would have ended it with."""
+    calls, returns = [], []
+    for i, name in enumerate(uc.tools, 1):
+        try:
+            data = await invoke(cfg.tool(name), deps, {})
+        except ToolBlocked as e:
+            return e.reason, []
+        last = deps.calls[-1]
+        if not last["ok"]:
+            return ("unavailable" if last["error"] == "UNAVAILABLE" else "no_data"), []
+        call_id = f"lookup_{i}"  # fixed, so the start of the prompt is the same on every turn
+        calls.append(ToolCallPart(tool_name=name, args={}, tool_call_id=call_id))
+        returns.append(ToolReturnPart(tool_name=name, content=data, tool_call_id=call_id))
+    return None, [ModelResponse(parts=calls), ModelRequest(parts=returns)]
+
+
+def _previous_answer(earlier: list[Message]) -> dict | None:
     """The conversation's latest answer that is not itself a draft: its text, table rows and sources."""
-    for m in reversed(store.messages(session.session_id, user_id)):
+    for m in reversed(earlier):
         payload = m.payload or {}
         if m.role == "assistant" and m.terminal == "answer" and payload.get("format") != "draft" and not payload.get("done"):
             return {"text": m.content, "rows": payload.get("rows") or [], "sources": payload.get("sources") or []}
     return None
 
 
-async def _run(cfg, uc, model, caller, principal, session, message, res, trace, source: dict | None = None) -> None:
+async def _run(cfg, uc, model, caller, principal, session, message, res, trace, source: dict | None = None,
+               history: list[ModelMessage] | None = None) -> None:
     g = cfg.runtime.guards
     deps = ToolDeps(principal, dict(session.resolved_slots), caller, max_steps=uc.max_steps, block_repeat=g.block_repeat_calls)
     if uc.from_answer:
@@ -173,17 +232,38 @@ async def _run(cfg, uc, model, caller, principal, session, message, res, trace, 
             res.terminal, res.text = "cannot_do", cfg.runtime.messages.no_answer or _cannot(cfg, [], "no_data")
             return
         deps.results.append({"text": source["text"], "rows": source["rows"]})  # the evidence the draft is checked against
-    agent = Agent(model, output_type=RunnerAnswer,
-                  instructions=_instructions(cfg, uc, session.resolved_slots,
-                                             {"text": source["text"], "rows": source["rows"]} if uc.from_answer and source else None),
-                  tools=build_tools(cfg, uc.tools), deps_type=ToolDeps, model_settings=sampling_settings(cfg.llm))
-    out, stop = None, None
-    try:
-        out = (await agent.run(message, deps=deps, usage_limits=UsageLimits(request_limit=uc.max_steps + 2))).output
-    except ToolBlocked as e:
-        stop = e.reason
-    except UsageLimitExceeded:
-        stop = "step_limit"
+    out, stop, looked_up = None, None, []
+    if not uc.from_answer and needs_no_arguments(cfg, uc.tools):
+        stop, looked_up = await _look_up(cfg, uc, deps)
+    if stop is None:
+        # The order is the request's: the role and the use case's instructions, what the lookups returned, the earlier
+        # turns, then the question. Everything before the question is the same on every turn of the use case, so the
+        # provider reuses it. Where a lookup's answer stands between the instructions and the question, the use case's
+        # instructions are given again next to the question: a long document otherwise pushes them out of the model's
+        # attention. A model given the lookups' answers is offered no tool to ask for them again (a model offered one
+        # does ask, and that is a second call): it answers. One that names the tool anyway is told it has none, and a
+        # second time ends the turn as a repeated lookup; the host is never asked twice.
+        told = _instructions(cfg, uc, session.resolved_slots,
+                             {"text": source["text"], "rows": source["rows"]} if uc.from_answer and source else None)
+        agent = Agent(model, output_type=RunnerAnswer, instructions="\n\n".join(x for x in (_role(cfg), told) if x),
+                      tools=[] if looked_up else build_tools(cfg, uc.tools), deps_type=ToolDeps, model_settings=sampling_settings(cfg.llm))
+        earlier = [*looked_up, *(history or [])]
+        prompt, given = (None, [*earlier, ModelRequest(parts=[SystemPromptPart(told), UserPromptPart(message)])]) if looked_up \
+            else (message, earlier or None)
+        try:
+            out = (await agent.run(prompt, deps=deps, message_history=given,
+                                   model_settings=cache_settings(cfg.llm, session.context),
+                                   usage_limits=UsageLimits(request_limit=uc.max_steps + 2))).output
+        except ToolBlocked as e:
+            stop = e.reason
+        except UsageLimitExceeded:
+            stop = "step_limit"
+        except UnexpectedModelBehavior as e:
+            # Only a model that kept naming a lookup it was already given is a repeated lookup; any other misbehaviour
+            # (an answer in the wrong shape, an empty reply) is raised as it came.
+            if not looked_up or not any(f"Tool {name!r} exceeded max retries" in str(e) for name in uc.tools):
+                raise
+            stop = "repeat_call"
     for c in deps.calls:
         trace("tool_call", **c)
     ok = [c for c in deps.calls if c["ok"]]

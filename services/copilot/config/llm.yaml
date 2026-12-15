@@ -16,8 +16,17 @@ retry:
   server_attempts: 3          # total attempts for server_unavailable / timeout
   server_backoff_s: [2, 4]    # waits between attempts; plus or minus backoff_jitter; never a wait after the last
   backoff_jitter: 0.2
-  rate_limit_attempts: 3
-  rate_limit_wait_s: 60       # used when the response names no wait
-  max_wait_s: 90              # a longer wait asked for is not waited: the request fails
+  # A person is waiting on the answer: a per-minute limit is waited out only when the wait is short. A longer wait
+  # asked for is not waited: the request fails at once and the person is told to try again in a minute.
+  rate_limit_attempts: 2
+  rate_limit_wait_s: 5        # used when the response names no wait
+  max_wait_s: 15              # a longer wait asked for is not waited: the request fails
   breaker_failures: 5         # server_unavailable/timeout in a row, across requests, that open the breaker
   breaker_cooldown_s: 120     # while open, requests fail at once; then one trial request
+# The provider's prompt cache: it keeps the processed start of a recent prompt and reuses it when the next request starts
+# the same way (the instructions, then the chosen document, then the earlier turns). `key: context` sends the same
+# prompt_cache_key for every request about one open case and chosen document (a hash of their ids; no names), so they
+# reach the same cache. `retention` is not set: this model keeps a cached start in memory (minutes, up to an hour);
+# 24h is offered only for some larger models. Neither setting changes an answer or a recording's key.
+prompt_cache:
+  key: context

@@ -60,6 +60,17 @@ class RetryConfig(_M):
     breaker_cooldown_s: float = Field(120, gt=0)
 
 
+class PromptCacheConfig(_M):
+    """How requests ask the provider to reuse the processed start of a prompt (its prompt cache). Neither setting
+    changes an answer, so neither is a sampling parameter nor part of a recording's key (copilot/recording.py)."""
+
+    key: Literal["none", "context"] = "none"
+    """context: requests about the same open case and chosen document carry the same key (a hash of their ids, no
+    names), so the provider routes them to the same cache."""
+    retention: Literal["in_memory", "24h"] | None = None
+    """How long the provider keeps a cached start; not sent when unset (the provider's default for the model)."""
+
+
 class LlmConfig(_M):
     provider: Literal["openai", "azure"] = "openai"
     base_url: str
@@ -76,6 +87,7 @@ class LlmConfig(_M):
     max_retries: int | None = Field(None, ge=0)
     """Superseded by `retry`; still read (server_attempts = max_retries + 1) when `retry` is not given."""
     retry: RetryConfig = RetryConfig()
+    prompt_cache: PromptCacheConfig = PromptCacheConfig()
 
     @model_validator(mode="after")
     def _azure(self):
@@ -160,6 +172,9 @@ class ComputeSpec(_M):
     # With lines.status: the status of a value that needs nothing more. A year worked out from any value of another
     # status carries that status (as the words value_words gives it), so the answer can say the figure is not settled.
     settled: str | None = None
+    # The reply when the source gives no years to work from (a cover page, a letter): shown to the user as it is, in
+    # place of the general "could not complete the request", so the answer says why and what to choose instead.
+    none_found: str | None = None
 
     @model_validator(mode="after")
     def _status(self):
@@ -396,13 +411,20 @@ class RouterConfig(_M):
     # (for example a misspelt question with a document chosen): it replaces the clarifying question. It acts after the
     # router's answer and is never sent to the model. The first listed key the context holds applies.
     context_fallbacks: dict[str, str] = {}
+    # A line added to the router's instructions naming the conversation's previous question ({question}), so a short
+    # follow-up ("and last year?") goes to the same use case. Not added when unset, or on a conversation's first question.
+    previous_note: str | None = None
 
 
 class SessionConfig(_M):
     history_token_limit: int = Field(gt=0)
+    """The most the earlier turns sent with a question may take (about four characters a token); the oldest go first."""
     summary_threshold: int = Field(gt=0)
     pending_action_ttl_s: int = Field(gt=0)
     max_message_chars: int = Field(2000, gt=0)
+    history_turns: int = Field(0, ge=0)
+    """Earlier questions and answers of the conversation sent with each new question, after what the lookups returned
+    and before the question; 0 sends none (each question stands alone)."""
 
 
 class GuardsConfig(_M):

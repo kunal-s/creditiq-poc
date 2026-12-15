@@ -985,7 +985,7 @@ flowchart LR
   Every value must be found on its page (F-15.4), and the model call is recorded and replayed like any other. The values are shown under the document in Extracted data.
 - **F-15.9** Such a document is also read for the **gap fields**: a published list of the fields the cross-checks read from any document, whatever its type (`config/ingestion/fields.yaml` `gap_fields`; at first PAN, GSTIN, CIN and legal name). The request is the same for every document (field names and definitions, never another document's value, principle of F-15.1), so it stays context-free. Identifiers are read by their pattern first, the rest by the model. A gap field the person also named is read once, as named; a gap value the model also proposed under the document's own label is reported once, as the gap field, with that label. Extracted data marks a value that fills a field the case has from no other document ("Fills a gap").
 - **F-15.10** **Global fields.** Configuration holds one list of the fields the case needs, whatever document they come from: raw fields, each with a hint, and derived fields, each with its inputs; a field both printed and calculated (such as profit after tax) is marked. After every document is read, the fields still empty form the pending list.
-- **F-15.11** **Leftovers.** The pending fields are asked of the model from the case's leftovers only: unclassified pages, short and unclaimed tables, and unclaimed rows. Files are taken in upload order and pages in page order, so a rerun gives the same result. A pending field still empty afterwards is looked for in the pages of other document types that score highest for it; such a value carries its source document and page, never overwrites a value from the field's own document, and always goes to review.
+- **F-15.11** **Leftovers.** The pending fields are asked of the model from the case's leftovers only: unclassified pages, short and unclaimed tables, and unclaimed rows. Files are taken in upload order and pages in page order, so a rerun gives the same result. A pending field still empty afterwards is looked for in the pages of other document types that score highest for it; such a value carries its source document and page, never overwrites a value from the field's own document, and always goes to review. Each file's pages are asked once for each field under a configuration version (`fill_asked`): a later batch asks a file only for the pending fields it was not asked yet, since the same pages give the same answer; a request the service could not answer is asked again on the next batch, and a newly published configuration asks again.
 - **F-15.12** **Additional information.** Leftover rows that fill no field are kept as key and value pairs, and leftover tables with a one-line description, each with its page. They are not shown on screen; the case summary and the assistant read them.
 - **F-15.13** **Tables.** A table's header is the line where most of its column headings match, fuzzily; each column is anchored by its list of headings (bank statements by role: transaction date, value date, narration, reference, debit, credit, signed amount with a Dr/Cr marker, balance; GST returns by taxable value, IGST, CGST, SGST and cess). The unit is read from the caption or the page; an unknown unit is a review item, never rupees by default. When no header is found, an on-premises table-structure model reads the region, then the model with the page's lines and the table's column roles; every cell is checked against the page's words, and a table read this way counts only when its totals tie out.
 - **F-15.14** **Statement lines.** Each printed row maps to a canonical line by its wording, its section and its place relative to the subtotals; the first match no longer wins. The mapped lines must add up to the printed section totals and grand totals within the rounding allowance, and a difference names the rows and becomes a review item.
@@ -1347,9 +1347,11 @@ recorded once and replayed); screen `e2e/assistant-documents.spec.ts`.
 - **F-23A.4** Answers come only from that document, every figure with its page; a page named in an answer opens the
   document at that page (F-16).
 - **F-23A.5** Ratios from one document (current ratio, quick ratio, debt to equity, debt to EBITDA, return on equity,
-  receivable days) are formulas in the assistant's configuration (`services/copilot/config/tools.yaml`), worked out by
+  receivable days, net profit margin, also asked for as the profit ratio, and EBITDA margin) are formulas in the assistant's configuration (`services/copilot/config/tools.yaml`), worked out by
   its arithmetic, never by the model, with the inputs and working shown for each year. A year that cannot be worked
-  out says what is missing and carries no status.
+  out says what is missing and carries no status. A document with no statement figures at all (a cover page, a
+  letter) is answered in configured words (`tools.yaml`, `compute.none_found`) that say so and to choose the pages that
+  hold the statements.
 - **F-23A.5a** How a document's figures moved is laid out by the assistant's code (`services/copilot/copilot/trend.py`),
   never by the model: a bank statement's credits, debits and closing balance month by month, with the cheques returned
   where the reader may see them; statements' key lines in their earlier and later year, with the change and the
@@ -1376,6 +1378,22 @@ recorded once and replayed); screen `e2e/assistant-documents.spec.ts`.
   answer only (a figure it did not give is refused), with placeholders such as [Name], [Date] and [Document]; sending
   goes through the same confirmation card, and stays blocked while a placeholder is left.
 - **F-23A.7** Model answers are recorded once and replayed (principle 6).
+- **F-23A.8** A question is answered with as few model calls as it needs, and each starts the way the previous one did,
+  so the model provider can reuse what it has already processed (its prompt cache):
+  - a lookup that needs nothing from the model (the chosen document's content, its trend, the case's rejections) is made
+    by the assistant before the model is asked, and given to the model ahead of the question, as that lookup's answer;
+    a lookup that fails ends the turn without a model call;
+  - the model is given, in this order: its instructions (the role and the use case's), what the lookups returned, the
+    conversation's earlier questions and answers (`config/runtime.yaml` `session.history_turns`, 6; capped by
+    `history_token_limit`), then the question; where a lookup's answer stands between them, the use case's
+    instructions are given again next to the question, so a long document does not push them out of the model's
+    attention. Everything before the question is the same on every turn of the use case, so a follow-up such as "and
+    last year?" is understood and the provider reuses that start. An earlier answer is never evidence: every figure in
+    a reply must still come from what this turn's lookups returned;
+  - the question router is told the previous question (`router.previous_note`), so a short follow-up keeps its subject;
+  - every request about one appraisal and chosen document carries the same cache key (`config/llm.yaml`
+    `prompt_cache.key: context`), a hash of their ids, so no name is sent. The key and any retention are not sampling
+    parameters and are not part of a recording's key: they never change an answer.
 
 ### F-24. PD question note
 

@@ -1,10 +1,10 @@
 from pathlib import Path
 
 import httpx
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import ModelRequest, ModelResponse, SystemPromptPart, TextPart, ToolCallPart, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
 
-from copilot.config import load_dir
+from copilot.config import ToolParam, load_dir
 from copilot.identity import Principal
 from copilot.runner import handle_turn
 from copilot.store import Store
@@ -16,6 +16,24 @@ UC = "explain_rejections"
 ROWS = [{"document": "Bank statement", "status": "Rejected", "reason": "Pages are blurred", "rule": "QUAL-02"}]
 ANSWER = {"text": "One document was rejected.", "rows": [{"document": "bank statement", "status": "rejected", "reason": "pages are blurred", "rule": "qual-02"}]}
 NOW = lambda: "2026-10-28T10:00:00"  # noqa: E731
+
+
+def _told(p) -> bool:
+    """An instruction part: a system part, or one the test model is given framed as one (`<system>`)."""
+    return isinstance(p, SystemPromptPart) or (isinstance(p, UserPromptPart) and str(p.content).startswith("<system>"))
+
+
+def kinds(messages):
+    """What each part of a request is, in order: call, result, told (instructions), asked (the user), answered."""
+    names = {ToolCallPart: "call", ToolReturnPart: "result", TextPart: "answered"}
+    return ["told" if _told(p) else "asked" if isinstance(p, UserPromptPart) else names.get(type(p), type(p).__name__)
+            for m in messages for p in m.parts]
+
+
+def system_text(messages):
+    """Everything the model is instructed with in a request: the role and the use case's instructions."""
+    return "\n".join([m.instructions for m in messages if isinstance(m, ModelRequest) and m.instructions]
+                     + [str(p.content) for m in messages if isinstance(m, ModelRequest) for p in m.parts if _told(p)])
 
 
 def router(answer=None):
@@ -47,6 +65,13 @@ def with_steps(n):
                                   "tools": CFG.tools.model_copy(update={"tools": [*CFG.tools.tools, clone]})})
 
 
+def needing_an_argument():
+    """explain_rejections with a tool that takes a value the model chooses: the model must make the lookup itself."""
+    spec = CFG.tool("get_rejection_reasons")
+    spec = spec.model_copy(update={"params": {**spec.params, "status": ToolParam(description="Which status to list", required=False)}})
+    return CFG.model_copy(update={"tools": CFG.tools.model_copy(update={"tools": [spec if t.name == spec.name else t for t in CFG.tools.tools]})})
+
+
 async def turn(runner_model, caller, *, cfg=CFG, router_model=None, store=None, session=None, msg="why rejected?", ctx=None):
     store = store or Store(":memory:")
     session = session or store.create_session("u1", NOW(), ctx if ctx is not None else {"case_id": "1042"})
@@ -75,7 +100,7 @@ async def test_grounded_answer_with_sources_trace_and_state():
 async def test_repeated_call_is_blocked_and_host_called_once():
     hits = []
     again = runner(lambda n: [ToolCallPart("get_rejection_reasons", {})] if n < 3 else [ToolCallPart("final_result", ANSWER)])
-    res, store, s = await turn(again, host(hits=hits))
+    res, store, s = await turn(again, host(hits=hits), cfg=needing_an_argument())
     assert res.terminal == "cannot_do" and CFG.runtime.messages.reasons.repeat_call in res.text and "get_rejection_reasons" in res.text
     assert len(hits) == 1
     assert any(t["detail"].get("reason") == "repeat_call" for t in store.read_trace(s.session_id))
@@ -84,7 +109,7 @@ async def test_repeated_call_is_blocked_and_host_called_once():
 async def test_a_call_repeated_once_is_handed_the_same_answer_and_the_turn_still_answers():
     hits = []
     once_more = runner(lambda n: [ToolCallPart("get_rejection_reasons", {})] if n < 2 else [ToolCallPart("final_result", ANSWER)])
-    res, store, s = await turn(once_more, host(hits=hits))
+    res, store, s = await turn(once_more, host(hits=hits), cfg=needing_an_argument())
     assert res.terminal == "answer" and len(hits) == 1
     assert [(t["detail"]["tool"], t["detail"]["error"]) for t in store.read_trace(s.session_id) if t["event"] == "tool_call"] == [
         ("get_rejection_reasons", None), ("get_rejection_reasons", "REPEATED")]
@@ -104,8 +129,99 @@ async def test_forbidden_from_host_is_cannot_do_with_forbidden_message():
 
 async def test_answer_without_any_lookup_is_refused():
     direct = runner(lambda n: [ToolCallPart("final_result", ANSWER)])
-    res, *_ = await turn(direct, host())
+    res, *_ = await turn(direct, host(), cfg=needing_an_argument())
     assert res.terminal == "cannot_do" and CFG.runtime.messages.reasons.no_data in res.text
+
+
+async def test_a_lookup_that_needs_nothing_from_the_model_is_made_before_it_and_given_ahead_of_the_question():
+    seen, hits = [], []
+
+    def fn(messages, info):
+        seen.append(messages)
+        return ModelResponse(parts=[ToolCallPart("final_result", ANSWER)])
+
+    res, _, s = await turn(FunctionModel(fn), host(hits=hits))
+    assert res.terminal == "answer" and hits == ["/api/cases/1042/rejections"] and len(seen) == 1  # one model call
+    parts = [p for m in seen[0] for p in m.parts]
+    assert kinds(seen[0]) == ["call", "result", "told", "asked"]
+    assert [(p.tool_name, p.tool_call_id) for p in parts[:2]] == [("get_rejection_reasons", "lookup_1")] * 2
+    assert parts[3].content == "why rejected?" and parts[1].content["data"]["rows"] == ROWS  # the tool's answer, as given
+    assert CFG.prompts[CFG.use_case(UC).prompt].strip()[:80] in str(parts[2].content)  # the use case's own instructions
+    assert res.sources == [{"tool": "get_rejection_reasons", "fetched_at": NOW()}]
+
+
+async def test_a_model_given_the_lookup_that_asks_for_it_again_ends_the_turn_without_a_second_host_call():
+    hits = []
+    asks = runner(lambda n: [ToolCallPart("get_rejection_reasons", {})])  # it has no such tool: it was looked up for it
+    res, store, s = await turn(asks, host(hits=hits))
+    assert res.terminal == "cannot_do" and CFG.runtime.messages.reasons.repeat_call in res.text and len(hits) == 1
+
+
+async def test_an_answer_in_the_wrong_shape_is_not_taken_for_a_repeated_lookup():
+    import pytest
+    from pydantic_ai.exceptions import UnexpectedModelBehavior
+
+    shapeless = runner(lambda n: [ToolCallPart("final_result", {"rows": "not a list"})])
+    with pytest.raises(UnexpectedModelBehavior):
+        await turn(shapeless, host())
+
+
+async def test_a_lookup_that_fails_ends_the_turn_without_asking_the_model():
+    def never(messages, info):
+        raise AssertionError("runner called")
+
+    res, *_ = await turn(FunctionModel(never), host(403, {}))
+    assert (res.terminal, res.text) == ("cannot_do", CFG.runtime.messages.forbidden)
+    res, *_ = await turn(FunctionModel(never), host(503, {}))
+    assert res.terminal == "cannot_do" and CFG.runtime.messages.reasons.unavailable in res.text
+
+
+def with_history(turns, limit=None):
+    session = CFG.runtime.session.model_copy(update={"history_turns": turns, **({"history_token_limit": limit} if limit else {})})
+    return CFG.model_copy(update={"runtime": CFG.runtime.model_copy(update={"session": session})})
+
+
+def asked(fn_seen):
+    """The user's words in each request the model was sent, in order."""
+    return [[p.content for m in messages if isinstance(m, ModelRequest) for p in m.parts if isinstance(p, UserPromptPart) and not _told(p)]
+            for messages in fn_seen]
+
+
+async def test_earlier_turns_come_after_the_lookup_and_before_the_question():
+    seen = []
+
+    def fn(messages, info):
+        seen.append(messages)
+        return ModelResponse(parts=[ToolCallPart("final_result", ANSWER)])
+
+    cfg = with_history(6)
+    _, store, s = await turn(FunctionModel(fn), host(), cfg=cfg, msg="why rejected?")
+    await turn(FunctionModel(fn), host(), cfg=cfg, store=store, session=s, msg="and which rule?")
+    assert asked(seen) == [["why rejected?"], ["why rejected?", "and which rule?"]]
+    first, second = ([p for m in messages for p in m.parts] for messages in seen)
+    # The lookup first, then the earlier question and its answer, then the use case's instructions and the new question.
+    assert kinds(seen[1]) == ["call", "result", "asked", "answered", "told", "asked"]
+    assert second[3].content.startswith(ANSWER["text"])
+    # The lookup starts both requests unchanged: the provider can reuse that start.
+    assert [(type(p), getattr(p, "content", None)) for p in second[:2]] == [(type(p), getattr(p, "content", None)) for p in first[:2]]
+
+
+async def test_no_earlier_turns_are_sent_when_none_are_configured_and_the_oldest_go_past_the_limit():
+    seen = []
+
+    def fn(messages, info):
+        seen.append(messages)
+        return ModelResponse(parts=[ToolCallPart("final_result", ANSWER)])
+
+    one, *_ = await turn(FunctionModel(fn), host(), msg="second?")
+    one_turn = -(-(len("second?") + len(one.text)) // 4)  # the limit, in tokens, that one earlier turn fits under
+    for cfg, want in ((with_history(0), ["third?"]), (with_history(1), ["second?", "third?"]),
+                      (with_history(6, limit=one_turn), ["second?", "third?"])):
+        seen.clear()
+        _, store, s = await turn(FunctionModel(fn), host(), cfg=cfg, msg="first?")
+        await turn(FunctionModel(fn), host(), cfg=cfg, store=store, session=s, msg="second?")
+        await turn(FunctionModel(fn), host(), cfg=cfg, store=store, session=s, msg="third?")
+        assert asked(seen)[-1] == want, cfg.runtime.session
 
 
 async def test_table_cell_not_in_tool_results_is_refused_unless_switched_off():
@@ -166,7 +282,7 @@ async def test_the_runner_prompt_does_not_name_the_open_case():
     seen = []
 
     def fn(messages, info):
-        seen.append(messages[0].instructions)
+        seen.append(system_text(messages))
         n = sum(isinstance(p, ToolReturnPart) for m in messages for p in m.parts)
         return ModelResponse(parts=[ToolCallPart("get_rejection_reasons", {})] if n == 0 else [ToolCallPart("final_result", ANSWER)])
 
@@ -238,7 +354,7 @@ DRAFT_UC = "draft_email_from_answer"
 def drafting(text, seen=None):
     def fn(messages, info):
         if seen is not None:
-            seen.append(messages[0].instructions)
+            seen.append(system_text(messages))
         return ModelResponse(parts=[ToolCallPart("final_result", {"text": text})])
     return FunctionModel(fn)
 

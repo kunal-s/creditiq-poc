@@ -12,8 +12,15 @@ router:
   # misspelt question) is answered from that document instead of asking them to say more. Never sent to the model.
   context_fallbacks:
     document_id: ask_document
+  # Names the conversation's previous question, so a short follow-up ("and last year?") goes to the same use case.
+  previous_note: >-
+    The previous question in this conversation was: "{question}". A short follow-up that leaves its subject out
+    continues it.
 session:
+  # The earlier turns sent with each question (history_turns), oldest first, after what was looked up and before the
+  # question: the provider then reuses each turn's prompt as the start of the next. history_token_limit caps them.
   history_token_limit: 6000
+  history_turns: 6
   summary_threshold: 4500
   pending_action_ttl_s: 600
   max_message_chars: 2000
@@ -41,6 +48,6 @@ messages:
   # When the model could not answer after its retries, by the kind of failure.
   model_errors:
     rate_limit_minute: The assistant is busy just now. Try again in a minute.
-    quota: The assistant's usage limit has been reached. Try again later.
+    quota: "The assistant cannot answer just now: the usage allowed on its model account is used up. An administrator needs to restore it."
     content_filter: The assistant could not answer that question.
     default: The assistant could not be reached. Try again in a little while.

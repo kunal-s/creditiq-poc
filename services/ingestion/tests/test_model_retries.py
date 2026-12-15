@@ -14,6 +14,7 @@ import yaml
 from ingestion.config.loader import load_dir
 from ingestion.config.models import LlmConfig
 from ingestion.llm import openai as openai_mod
+from ingestion.llm.errors import http_kind
 from ingestion.llm.openai import OpenAIProvider
 from ingestion.llm.provider import ModelError, ModelRequest
 from ingestion.llm.recorder import ModelClient
@@ -107,6 +108,22 @@ def test_an_exhausted_quota_is_not_retried(cfg, http):
         client(cfg, store, clock).call(REQ)
     assert e.value.kind == "quota" and len(sent) == 1 and clock.slept == []
     assert store.model_log()[0]["kind"] == "quota"
+
+
+def test_an_account_with_no_credit_left_is_a_quota_whatever_code_names_it(cfg, http):
+    # The provider's code for it is not "insufficient_quota" (that is its type): it was read as a per-minute limit,
+    # waited on for a minute and asked again.
+    queue, sent = http
+    body = {"message": "You have no credits remaining. Add credits to continue using the API.",
+            "type": "insufficient_quota", "param": None, "code": "credit_balance_exhausted"}
+    queue.append((429, body, {"retry-after": "60"}))
+    store, clock = Store(), Clock()
+    with pytest.raises(ModelError) as e:
+        client(cfg, store, clock).call(REQ)
+    assert e.value.kind == "quota" and len(sent) == 1 and clock.slept == []
+    assert http_kind(429, {"error": {"code": "x", "type": "insufficient_quota", "message": "y"}}) == "quota"
+    assert http_kind(429, {"error": {"message": "You have no credits remaining."}}) == "quota"
+    assert http_kind(429, {"error": {"code": "rate_limit_exceeded", "message": "Rate limit reached"}}) == "rate_limit_minute"
 
 
 def test_a_server_that_is_down_is_tried_with_backoff_and_never_waited_after_the_last(cfg, http):

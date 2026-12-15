@@ -113,9 +113,9 @@ test("a loan against property case has the Cross-verification tab, with LAP's ar
   }
   // LAP's own words for an area business banking also has.
   await expect(page.getByTestId("xv-area-card-identity")).toContainText(
-    "Whether each applicant's PAN, name, date of birth, Aadhaar and residence agree across their documents and the application.",
+    "Whether each applicant's PAN, name, date of birth, Aadhaar and residence agree across their documents and the application, and the field investigation bears them out.",
   );
   await expect(page.getByTestId("xv-area-card-income")).toContainText(
-    "Whether each applicant's declared income is supported by their returns, salary slips, Form 16, rent agreements and bank credits.",
+    "Whether each applicant's declared income is supported by their returns, salary slips, Form 16, rent agreements, GST returns and bank credits.",
   );
 });

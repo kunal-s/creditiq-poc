@@ -270,14 +270,15 @@ def test_f07a_the_figures_read_are_served_apart_from_the_file_list(client, publi
     assert page.status_code == 200 and page.headers["content-type"] == "image/png"
 
 
-def test_store_migrates_to_version_32(published_data_root):
+def test_store_migrates_to_version_33(published_data_root):
     from engine import db
 
     conn = db.connect(published_data_root)
     try:
-        # Every migration has run, up to 32 (what was read from a verification's report).
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS) == 32
+        # Every migration has run, up to 33 (the fields each file was asked for while filling pending fields).
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS) == 33
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        assert "fill_asked" in tables
         finding_columns = {r["name"] for r in conn.execute("PRAGMA table_info(findings)")}
         case_columns = {r["name"] for r in conn.execute("PRAGMA table_info(cases)")}
         file_columns = {r["name"] for r in conn.execute("PRAGMA table_info(files)")}

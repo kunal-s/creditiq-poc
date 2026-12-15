@@ -202,7 +202,8 @@ class ToolCaller:
         if spec.compute:
             data, cut = compute.run(spec.compute, selected, body), False
             if not data["results"]:
-                return _fail(spec, "NOT_FOUND", "There are no financial statements on file to work it out from.")
+                told = spec.compute.none_found or ""
+                return _fail(spec, "NOT_FOUND", told or "There are no financial statements on file to work it out from.", reply=told)
         elif spec.trend:
             data, cut = trend.run(spec.trend, body), False
             if not data["results"]:
@@ -216,6 +217,43 @@ class ToolCaller:
         return ToolResult(spec.name, True, data, truncated=cut, fetched_at=self._now(), charts=charts)
 
 
+async def invoke(spec: ToolSpec, d: ToolDeps, args: dict) -> dict:
+    """One lookup under the turn's guards, whoever asks for it: the model through its tool, or the runner before the
+    model is asked (`needs_no_arguments`). Returns what the model is given; the turn's record (calls, results, charts)
+    is kept in `d`. Raises ToolBlocked when a guard or the host's answer ends the turn."""
+    key = (spec.name, json.dumps(args, sort_keys=True, default=str))
+    if d.block_repeat and key in d.answered and key not in d.handed_again and d.steps < d.max_steps:
+        # Asked again for what it already has: the host is not asked twice. The same answer is handed back
+        # once, with the instruction to answer from it; a third ask is blocked and ends the turn.
+        d.steps += 1
+        d.handed_again.add(key)
+        d.calls.append({"tool": spec.name, "args": args, "ok": False, "error": "REPEATED", "at": ""})
+        return d.answered[key] | {"next": _HANDED_AGAIN}
+    blocked = "repeat_call" if d.block_repeat and key in d.seen else "step_limit" if d.steps >= d.max_steps else None
+    if blocked:
+        d.calls.append({"tool": spec.name, "args": args, "ok": False, "error": "BLOCKED", "reason": blocked, "at": ""})
+        raise ToolBlocked(blocked)
+    d.steps += 1
+    d.seen.add(key)
+    res = await d.caller.call(spec, d.principal, d.slots, args)
+    if res.ok:
+        d.results.append(res.data)
+        d.answered[key] = res.for_model()
+        d.charts.extend(res.charts)  # two ratios asked in one question: each has its own picture
+    call = {"tool": spec.name, "args": args, "ok": res.ok, "error": res.error, "at": res.fetched_at}
+    d.calls.append(call | ({"reply": res.reply} if res.reply else {}))
+    if res.error in ("FORBIDDEN", "NOT_FOUND"):
+        # Asking again cannot change the answer: the turn ends here, rather than trusting the model not to retry.
+        raise ToolBlocked("no_data")
+    return res.for_model()
+
+
+def needs_no_arguments(cfg: CopilotConfig, names: list[str]) -> bool:
+    """True when every named tool takes all its parameters from the open screen: the model has nothing to choose, so
+    the runner makes the lookups itself before asking the model, and gives it their answers ahead of the question."""
+    return bool(names) and all(not _json_schema(cfg.tool(n))["properties"] for n in names)
+
+
 def build_tools(cfg: CopilotConfig, names: list[str]) -> list[Tool]:
     """Pydantic AI tools for the named specs. The model sees name, description and visible parameters only."""
     tools = []
@@ -223,32 +261,7 @@ def build_tools(cfg: CopilotConfig, names: list[str]) -> list[Tool]:
         spec = cfg.tool(name)
 
         async def run(ctx: RunContext[ToolDeps], _spec: ToolSpec = spec, **args: Any) -> dict:
-            d = ctx.deps
-            key = (_spec.name, json.dumps(args, sort_keys=True, default=str))
-            if d.block_repeat and key in d.answered and key not in d.handed_again and d.steps < d.max_steps:
-                # Asked again for what it already has: the host is not asked twice. The same answer is handed back
-                # once, with the instruction to answer from it; a third ask is blocked and ends the turn.
-                d.steps += 1
-                d.handed_again.add(key)
-                d.calls.append({"tool": _spec.name, "args": args, "ok": False, "error": "REPEATED", "at": ""})
-                return d.answered[key] | {"next": _HANDED_AGAIN}
-            blocked = "repeat_call" if d.block_repeat and key in d.seen else "step_limit" if d.steps >= d.max_steps else None
-            if blocked:
-                d.calls.append({"tool": _spec.name, "args": args, "ok": False, "error": "BLOCKED", "reason": blocked, "at": ""})
-                raise ToolBlocked(blocked)
-            d.steps += 1
-            d.seen.add(key)
-            res = await d.caller.call(_spec, d.principal, d.slots, args)
-            if res.ok:
-                d.results.append(res.data)
-                d.answered[key] = res.for_model()
-                d.charts.extend(res.charts)  # two ratios asked in one question: each has its own picture
-            call = {"tool": _spec.name, "args": args, "ok": res.ok, "error": res.error, "at": res.fetched_at}
-            d.calls.append(call | ({"reply": res.reply} if res.reply else {}))
-            if res.error in ("FORBIDDEN", "NOT_FOUND"):
-                # Asking again cannot change the answer: the turn ends here, rather than trusting the model not to retry.
-                raise ToolBlocked("no_data")
-            return res.for_model()
+            return await invoke(_spec, ctx.deps, args)
 
         tools.append(Tool.from_schema(run, name=spec.name, description=spec.description, json_schema=_json_schema(spec), takes_ctx=True))
     return tools

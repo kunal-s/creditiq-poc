@@ -178,6 +178,11 @@ def fill(conn: sqlite3.Connection, root: Path, case_id: str, as_of: date, client
                 own = {r["id"]: set(effective_types(r)) for r in rows}
                 pages = sorted({n for r in rows if r["status"] != "unclassified" for n in _pages(r)})
                 asked = [p for p in for_stage if not any(own[r["id"]] & p.source_types for r in rows)]
+            # A file is asked once for each field under a configuration version: the same pages asked again for a field
+            # they did not give the first time give the same answer, so a later batch asks only for the fields new to it.
+            pages_key = ",".join(map(str, pages))
+            asked_before = _asked(conn, case_id, file_id, stage, pages_key, config_version)
+            asked = [p for p in asked if (p.name, p.period_end or "") not in asked_before]
             if not pages or not asked:
                 continue
             first = rows[0]
@@ -190,6 +195,11 @@ def fill(conn: sqlite3.Connection, root: Path, case_id: str, as_of: date, client
                 answer = client.fill(request, (case_files_dir(case_id, root) / first["stored_name"]).read_bytes())
             except (IngestError, OSError):
                 continue          # the service is unavailable: the fields stay pending for the next batch
+            with transaction(conn):
+                conn.executemany(
+                    "INSERT OR IGNORE INTO fill_asked (case_id, file_id, stage, pages, field, period_end, config_version, asked_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [(case_id, file_id, stage, pages_key, p.name, p.period_end or "", config_version, now_iso()) for p in asked])
             wanted = {(p.name, p.period_end): p for p in asked}
             for v in answer.get("found") or []:
                 p = wanted.pop((v.get("field"), v.get("period_end")), None)
@@ -209,6 +219,14 @@ def fill(conn: sqlite3.Connection, root: Path, case_id: str, as_of: date, client
                      detail=dumps({"filled": [{"field": s["field"], "document_id": s["document_id"], "page": s["page"],
                                                "origin": s["origin"]} for s in stored]}))
     return stored
+
+
+def _asked(conn: sqlite3.Connection, case_id: str, file_id: str, stage: str, pages: str, config_version: str) -> set[tuple[str, str]]:
+    """The (field, period_end) pairs these pages of the file were already asked for in this stage under this
+    configuration version ('' for a field read once a case)."""
+    return {(r["field"], r["period_end"]) for r in conn.execute(
+        "SELECT field, period_end FROM fill_asked WHERE case_id = ? AND file_id = ? AND stage = ? AND pages = ?"
+        " AND config_version = ?", (case_id, file_id, stage, pages, config_version))}
 
 
 def _year_hosts(conn: sqlite3.Connection, root: Path, case_id: str) -> dict[tuple[frozenset, str], str]:

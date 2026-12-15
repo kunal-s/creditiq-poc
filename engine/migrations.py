@@ -737,7 +737,33 @@ MIGRATIONS: list[str | Callable[[sqlite3.Connection], None]] = [
     # And the documents fixed for risk containment when it is initiated (L-15.2). Additive and idempotent, and
     # guarded like 31.
     lambda conn: _lap_verification_reading(conn),
+    # 33: the fields each file's pages were asked for while filling the case's pending fields (Epic 6, engine/pending.py),
+    # per stage and configuration version. A later batch asks a file only for the fields it was not asked yet under that
+    # version: asking the same pages again for the same field gives the same answer. Additive, and guarded like 31.
+    lambda conn: _fill_asked(conn),
 ]
+
+_FILL_ASKED = """
+    CREATE TABLE IF NOT EXISTS fill_asked (
+        case_id TEXT NOT NULL,
+        file_id TEXT NOT NULL,
+        stage TEXT NOT NULL,               -- leftover | sweep
+        pages TEXT NOT NULL,               -- the pages asked, as sent: "3,4,5"
+        field TEXT NOT NULL,
+        period_end TEXT NOT NULL,          -- '' for a field read once a case
+        config_version TEXT NOT NULL,
+        asked_at TEXT NOT NULL,
+        PRIMARY KEY (case_id, file_id, stage, pages, field, period_end, config_version)
+    )
+"""
+
+
+def _fill_asked(conn: sqlite3.Connection) -> None:
+    conn.execute(_FILL_ASKED)
+
+
+def _has_fill_asked(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fill_asked'").fetchone() is not None
 
 _LAP_VERIFICATIONS = """
     CREATE TABLE IF NOT EXISTS lap_verifications (
@@ -951,7 +977,7 @@ def ensure_guarded(conn: sqlite3.Connection) -> None:
     if "cases" not in {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}:
         return
     if (_has_case_numbers_and_intake(conn) and _has_lap_verifications(conn)
-            and _has_lap_verification_reading(conn)):
+            and _has_lap_verification_reading(conn) and _has_fill_asked(conn)):
         return
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -961,6 +987,8 @@ def ensure_guarded(conn: sqlite3.Connection) -> None:
             _lap_verifications(conn)
         if _has_lap_verifications(conn) and not _has_lap_verification_reading(conn):
             _lap_verification_reading(conn)
+        if not _has_fill_asked(conn):
+            _fill_asked(conn)
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:

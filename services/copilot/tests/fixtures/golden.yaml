@@ -668,6 +668,18 @@ cases:
     context: { case_id: "1042", document_id: DOC-12 }
     host: { rows: doc_itr }
     expect: { terminal: answer, use_case: document_ratio, tools: [calculate_document_ratio], rows: 2, text_includes: ["2.00x"] }
+  # "Profit ratio" is the net profit margin: profit after tax over revenue, worked out by the tool.
+  - id: doc_profit_ratio
+    say: do the profit ratio for this
+    context: { case_id: "1042", document_id: DOC-7 }
+    host: { rows: doc_afs }
+    expect: { terminal: answer, use_case: document_ratio, tools: [calculate_document_ratio], rows: 2 }
+  # A document with no statement figures (here a slip) says why there is no ratio and what to choose instead.
+  - id: doc_ratio_with_no_figures
+    say: What is the current ratio in this document?
+    context: { case_id: "1042", document_id: DOC-15 }
+    host: { rows: doc_salary }
+    expect: { terminal: cannot_do, use_case: document_ratio, tools: [calculate_document_ratio], text_includes: ["no statement figures"] }
   - id: suggest_afs_year_on_year
     say: How did revenue, profit and net worth change from the year before?
     context: { case_id: "1042", document_id: DOC-7 }

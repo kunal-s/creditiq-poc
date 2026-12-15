@@ -25,33 +25,37 @@ from dataclasses import dataclass, field
 from typing import Any
 
 SERVER = {"server_unavailable", "timeout"}
-_DAILY = re.compile(r"per\s*day|\bTPD\b|\bRPD\b|daily|\bquota\b", re.I)
+_DAILY = re.compile(r"per\s*day|\bTPD\b|\bRPD\b|daily|\bquota\b|no credits? (?:remaining|left)|credit balance", re.I)
+# What an account with nothing left to spend is answered with, as the error's code or its type (429 as well). None of
+# it clears by waiting a minute, so it is never retried as a per-minute limit.
+_EXHAUSTED = frozenset({"insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached", "billing_not_active"})
 _LINK = re.compile(r"https?://\S+")   # Azure's per-minute message links to a "quotaincrease" page
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
 
 
-def _error(body: Any) -> tuple[str | None, str]:
-    """The provider's error code and message from an error body (OpenAI and Azure shapes)."""
-    if isinstance(body, (str, bytes)):
+def _error(body: Any) -> tuple[str | None, str | None, str]:
+    """The provider's error code, its type and its message from an error body (OpenAI and Azure shapes)."""
+    if isinstance(body, bytes):
+        body = body.decode("utf-8", "replace")
+    if isinstance(body, str):
         try:
             body = json.loads(body)
-        except (ValueError, TypeError):
-            return None, body.decode("utf-8", "replace") if isinstance(body, bytes) else body
+        except ValueError:
+            return None, None, body
     if isinstance(body, dict):
         err = body.get("error") if isinstance(body.get("error"), dict) else body
-        code = err.get("code") if isinstance(err, dict) else None
-        message = err.get("message") if isinstance(err, dict) else None
-        return (str(code) if code is not None else None), str(message or "")
-    return None, ""
+        code, kind = err.get("code"), err.get("type")
+        return (str(code) if code is not None else None), (str(kind) if kind is not None else None), str(err.get("message") or "")
+    return None, None, ""
 
 
 def http_kind(status: int, body: Any = None, provider_code: str | None = None) -> str:
     """The kind of an HTTP error answer."""
-    code, message = _error(body)
+    code, error_type, message = _error(body)
     code = provider_code or code
     if status == 429:
         # A daily limit or an exhausted quota will not clear in a minute: not worth a retry.
-        if code == "insufficient_quota" or _DAILY.search(_LINK.sub("", message)):
+        if code in _EXHAUSTED or error_type in _EXHAUSTED or _DAILY.search(_LINK.sub("", message)):
             return "quota"
         return "rate_limit_minute"   # rate_limit_exceeded, a per-minute limit named, or none named
     if status in (500, 502, 503, 504, 409):

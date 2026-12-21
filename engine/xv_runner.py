@@ -10,6 +10,8 @@ Entry point: evaluate(root, case, facts, docs) → list[Finding]
 
 from __future__ import annotations
 
+import logging
+
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -413,6 +415,13 @@ def _conflict_text(result: "CompareResult", type_names: dict[str, str]) -> str:
     return " ".join(out)
 
 
+def _stated(value: object) -> str:
+    try:
+        return f"INR {float(str(value).replace(',', '')):,.0f}"
+    except ValueError:
+        return f'"{value}"'
+
+
 def _explanation(
     vf: "VerificationField",
     result: "CompareResult",
@@ -425,7 +434,7 @@ def _explanation(
     if scope:
         out += f" ({scope})"
     if result.outcome == "pass":
-        return "Values are consistent."
+        return "Nothing adverse is stated." if result.note == "nil" else "Values are consistent."
     if result.outcome == "skip":
         return "Window shown for reference; comparison not performed."
     if result.outcome == "missing":
@@ -434,6 +443,10 @@ def _explanation(
         if result.conflicts:
             return _conflict_text(result, type_names or {})
         return f"{out}: one or more values are awaiting review."
+    if result.note == "adverse":   # a nil comparison: each source that states something other than nil
+        parts = [f"{_source_label(s.doc_type, s.label, type_names or {})} states {_stated(s.value)}"
+                 for s in result.sides if s.differs]
+        return f"{out}: {'; '.join(parts)}, where nil is expected."
     breached = [leg for leg in result.legs if leg.breached]
     if breached:
         parts = []
@@ -570,7 +583,8 @@ def _member_table(sr: "SetResult", vf: "VerificationField", type_names: dict[str
     for mr in sr.members:
         m = mr.member
         failed = {a.attribute for a in mr.attributes if a.outcome == "fail"}
-        flags = (["missing from a list"] if mr.is_gap else []) + [f"{a} differs" for a in sorted(failed)]
+        flags = (["missing from a list"] if mr.is_gap else []) + [
+            f"{a} reported" if vf.attributes[a].compare.method == "nil" else f"{a} differs" for a in sorted(failed)]
         flagged = [i for i, k in enumerate(keys) if k in failed]
         flagged += [len(keys) + j for j, i in enumerate(lists) if mr.is_gap and i not in m.list_sources]
         rows.append(FindingDetailRow(
@@ -785,7 +799,7 @@ def evaluate(
     crosschecks.yaml, which run beside them only when the section's legacy_rules is true.
     """
     from .configstore import reader
-    from .xv_evaluate import evaluate_all_scalar
+    from .xv_evaluate import evaluate_scalar
     from .xv_sets import evaluate_set
 
     vf_config = config or reader.load_verification_fields(root)
@@ -814,43 +828,47 @@ def evaluate(
     as_of = date.fromisoformat(case.as_of)
     extra_by_field = _extra_by_field(vf_config, facts)
 
-    # --- Scalar fields -------------------------------------------------
-    scalar_results = evaluate_all_scalar(
-        vf_config, docs, cfg, tolerances,
-        fy_start_month=fy_start, as_of=as_of,
-        extra_by_field=extra_by_field,
-    )
-
-    from .xv_evaluate import line_labels
-    expanded = {(vf.id, vf.line): vf for f in vf_config.enabled_fields if f.kind == "scalar"
-                for vf in f.expand(line_labels(cfg))}
-    findings: list[Finding] = []
-    for fr in scalar_results:
-        vf = expanded.get((fr.field_id, fr.line))
-        if vf is None:
-            continue
-        findings.extend(
-            _field_result_to_findings(fr, vf, case.id, cfg_version, type_names, tolerances, exp, provenance,
-                                      [e for a in getattr(facts, "credits", []) or [] for e in a.exclusions])
-        )
-
-    # --- Set fields ----------------------------------------------------
     from .facts import same_lender
+    from .xv_evaluate import line_labels
 
+    labels = line_labels(cfg)
+    exclusions = [e for a in getattr(facts, "credits", []) or [] for e in a.exclusions]
     noise = [w.lower() for w in alignment.name_noise_words]
     same = {"lender": lambda a, b: same_lender(a, b, noise, name_threshold)}
-    for vf in vf_config.enabled_fields:
-        if vf.kind != "set":
-            continue
-        sr = evaluate_set(vf, docs, cfg, tolerances, name_threshold=name_threshold,
-                          injected=_injected_rows(vf, facts), same=same,
-                          filters=vf_config.filters, keys=vf_config.keys)
-        if vf.members and vf.members.per_member and sr.outcome != "missing":
-            findings += _member_findings(sr, vf, case.id, cfg_version, type_names, tolerances, provenance)
-        else:
-            findings.append(_set_result_to_finding(sr, vf, case.id, cfg_version, exp, type_names))
-
+    findings: list[Finding] = []
+    # Each field on its own: one that fails to evaluate records its error and the others still run.
+    for field_ in vf_config.enabled_fields:
+        try:
+            if field_.kind == "scalar":
+                for vf in field_.expand(labels):
+                    fr = evaluate_scalar(vf, docs, cfg, tolerances, fy_start, as_of, extra_by_field.get(vf.id),
+                                         vf_config.filters)
+                    findings += _field_result_to_findings(fr, vf, case.id, cfg_version, type_names, tolerances, exp,
+                                                          provenance, exclusions)
+                continue
+            sr = evaluate_set(field_, docs, cfg, tolerances, name_threshold=name_threshold,
+                              injected=_injected_rows(field_, facts), same=same,
+                              filters=vf_config.filters, keys=vf_config.keys)
+            if field_.members and field_.members.per_member and sr.outcome != "missing":
+                findings += _member_findings(sr, field_, case.id, cfg_version, type_names, tolerances, provenance)
+            else:
+                findings.append(_set_result_to_finding(sr, field_, case.id, cfg_version, exp, type_names))
+        except Exception as e:  # noqa: BLE001 - one check's failure is its own finding, not the run's
+            findings = [f for f in findings if f.rule_id != field_.id]
+            findings.append(_error_finding(field_, case.id, cfg_version, e))
     return findings
+
+
+def _error_finding(vf: "VerificationField", case_id: str, cfg_version: str, error: Exception) -> Finding:
+    """The finding of a check that could not run: its error, in place of any finding it would have given."""
+    logging.getLogger(__name__).exception("case %s: %s could not be evaluated", case_id, vf.id)
+    return Finding(
+        id=stable_id("FND", case_id, vf.id, ""), case_id=case_id, rule_id=vf.id, title=vf.title,
+        area=vf.area,  # type: ignore[arg-type]
+        scope=None, outcome="error", severity=vf.severity,  # type: ignore[arg-type]
+        blocking=vf.blocking, explanation=f"{vf.title}: the check could not run ({type(error).__name__}: {error}).",
+        sides=[], config_version=cfg_version, compares=vf.title,
+    )
 
 
 # ---------------------------------------------------------------------------

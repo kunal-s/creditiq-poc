@@ -59,6 +59,8 @@ counterparty:
     - '\b(?:DR|CR|DEBIT|CREDIT|TFR|TRF|TRANSFER|PAYMENT|PMT)\b'
     - '\b(?:UTR|REF|ACH|NEFT|RTGS|IMPS|GST|INB)\s*[/:-]\s*\S+'
     - '\b\d{4,}\b'
+    - '\bX{3,}\d*\b'
+    - '^\W*[DC]-'      # the debit or credit marker an ACH narration starts with, once ACH is stripped ("ACH D- BAJAJFIN")
     - '\bEMI\b'
     - '\b(?:UMRN|MANDATE|MNDT)\w*'
     - '\b(?:SUPPLIER|VENDOR|CREDITOR|DEBTOR|CUSTOMER|SALES?|PURCHASE|INVOICE|INV)\b'
@@ -146,7 +148,8 @@ rules:
     tier: 1
     direction: debit
     any: ['\bemi\b', '\binstal+ment\b', '\bloan\s+(?:repay|recovery|a/c)', '\bloan\s+repayment\b', '\bnach\b[^\n]*\b(?:loan|ln)\b']
-    counterparty: '(?i)^(?:NACH|ACH|ECS|SI)?\W*(?:DR\W+)?(.+?)\W+(?:\d{4,}\W+)?(?:EMI|LOAN|INSTAL)'
+    # The lender before the cue ("NACH DR LOTUSCREST FIN EMI") or after it ("EMI 12/36 HDFC BANK"): the first group that matched.
+    counterparty: '(?i)^(?:NACH|ACH|ECS|SI)?\W*(?:DR\W+)?(.+?)\W+(?:\d{4,}\W+)?(?:EMI|LOAN|INSTAL)|\bEMI\b[\W\d/]*([A-Z][A-Z .&]+?)\W*$'
     confidence: 0.95
 
   - id: loan_interest
@@ -182,15 +185,16 @@ rules:
     category: cheque_return
     tier: 1
     direction: debit
-    any: ['\bchq\s+ret', '\bcheque\s+return', '\binward\s+return', '\bchq\s+bounce', '\bcheque\s+bounce', '\bunpaid\s+chq', '\binsufficient\s+funds?\b', '\bretd?\s+chq\b']
-    none: ['\breversal\b', '\brefund\b']
+    any: ['\bchq\s+ret', '\bcheque\s+return', '\binward\s+return', '\bchq\s+bounce', '\bcheque\s+bounce', '\bunpaid\s+chq', '\binsufficient\s+funds?\b', '\bretd?\s+chq\b',
+          '\b(?:chq|ecs|n?ach|si)\s+rtn\b', '\brtn\s+(?:chq|ecs|n?ach)\b']
+    none: ['\breversal\b', '\brefund\b', '\bchg?s\b', '\bcharges?\b']
     confidence: 0.9
 
   - id: failed_debit_reversal
     category: failed_debit_reversal
     tier: 1
     direction: credit
-    any: ['\bchq\s+ret', '\bcheque\s+return', '\breturned\b', '\bnach\s+return', '\bfailed\s+debit\b', '\bunpaid\b', '\bbounce']
+    any: ['\bchq\s+ret', '\bcheque\s+return', '\breturned\b', '\bnach\s+return', '\bfailed\s+debit\b', '\bunpaid\b', '\bbounce', '\brtn\b']
     confidence: 0.85
 
   - id: reversal_refund
@@ -198,6 +202,7 @@ rules:
     tier: 1
     direction: credit
     any: ['\breversal\b', '\breversed\b', '\brefund\b', '\brev\b', '\bchargeback\b', '\bcancelled\b']
+    none: ['\b(?:it|itd|cbdt|gst|tax|income\s*-?\s*tax)\s+refund\b', '\bcbdt\b']
     confidence: 0.85
 
   - id: interest_credit
@@ -211,14 +216,15 @@ rules:
     category: tax_refund
     tier: 1
     direction: credit
-    any: ['\bit\s+refund\b', '\bincome\s*-?\s*tax\s+refund\b', '\bgst\s+refund\b', '\bitd\s+refund\b', '\btax\s+refund\b']
+    any: ['\bit\s+refund\b', '\bincome\s*-?\s*tax\s+refund\b', '\bgst\s+refund\b', '\bitd\s+refund\b', '\btax\s+refund\b', '\bcbdt\b']
     confidence: 0.9
 
   - id: bank_charges
     category: bank_charges
     tier: 1
     direction: debit
-    any: ['\bbank\s+charges?\b', '\bservice\s+charges?\b', '\bsms\s+charges?\b', '\bamc\b', '\bprocessing\s+fee\b', '\bpenal(?:ty)?\b', '\bmin(?:imum)?\s+bal(?:ance)?\s+charges?\b', '\bcharges?\b[^\n]{0,10}\+\s*gst\b']
+    any: ['\bbank\s+charges?\b', '\bservice\s+charges?\b', '\bsms\s+charges?\b', '\bamc\b', '\bprocessing\s+fee\b', '\bpenal(?:ty)?\b', '\bmin(?:imum)?\s+bal(?:ance)?\s+charges?\b', '\bcharges?\b[^\n]{0,10}\+\s*gst\b',
+          '\brtn\s+chg?s\b', '\breturn\s+charges?\b']
     confidence: 0.9
 
   - id: rent_utilities

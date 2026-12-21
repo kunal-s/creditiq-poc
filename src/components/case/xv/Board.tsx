@@ -85,6 +85,8 @@ import { BoardHeader } from "./BoardHeader";
 //   xv-recorded-decision     an accepted or dismissed discrepancy (data-decision), with
 //                            xv-no-comment when it was recorded without one
 //   xv-escalation-note       who escalated it, when and why
+//   xv-reopened-note         a decided discrepancy reopened because its figures changed: the
+//                            earlier decision and what changed
 //   xv-incomplete            an area's checks that could not run and have no row in a table: an
 //                            xv-incomplete-row each (data-rule; element id xv-check-<finding id>),
 //                            with xv-request, xv-add-query or xv-on-query-list,
@@ -92,6 +94,8 @@ import { BoardHeader } from "./BoardHeader";
 //   xv-passed                an area's passed checks with no row in a table (a closed details
 //                            element): xv-passed-row and xv-not-applicable-row (data-rule;
 //                            element id xv-check-<finding id>)
+//   xv-agreed-members        a set check that agrees, shown in the area with its members' table
+//                            (data-rule; element id xv-check-<finding id>)
 //
 // One area's section shows at a time: the area of the board's top discrepancy at first, or of the
 // finding a link names. Review, a key figure and a link switch to their finding's area before

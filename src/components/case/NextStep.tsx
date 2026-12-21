@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Lock } from "lucide-react";
 import type { CaseDetail, CaseProgress } from "@/api/types";
 import { caseTabPath, nextStepOf, type CaseTab } from "@/components/shell/nav";
+import { useProductTabs } from "@/domain/productTabs";
 import { t } from "@/config/terminology";
 import { caseCreated, stageDetail } from "@/domain/progress";
 import { useSession } from "@/domain/session";
@@ -25,12 +26,16 @@ export function NextStepBar({
   active: CaseTab | undefined;
 }) {
   const permissions = useSession()?.user.permissions ?? [];
+  const tabs = useProductTabs(c.product);
   if (!active || active.key === "comparison") return null;
   // The Overview's case progress names the next thing to do itself.
   if (active.key === "overview") return null;
   const stage = active.stage ? progress?.stages.find((s) => s.key === active.stage) : undefined;
-  const next = nextStepOf(active.key);
-  const createFirst = active.key === "completeness" && progress && !caseCreated(progress);
+  const next = nextStepOf(active.key, tabs);
+  // A product that hides the assessment steps has no case to create and no step after its last.
+  const lastOfProduct = tabs !== undefined && !next;
+  const createFirst =
+    active.key === "completeness" && progress && !caseCreated(progress) && tabs === undefined;
   const link =
     "inline-flex h-9 items-center gap-1.5 rounded bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -76,7 +81,7 @@ export function NextStepBar({
             {t("nextStep.next", { step: t(`caseTab.${next.key}`) })}
           </span>
         )
-      ) : (
+      ) : lastOfProduct ? null : (
         <Link to="/memos" className={link} data-testid="next-step-link" data-to="memos">
           {t("nextStep.library")} <ArrowRight className="size-3.5" aria-hidden />
         </Link>

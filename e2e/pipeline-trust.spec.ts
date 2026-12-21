@@ -227,6 +227,31 @@ test("Extracted data with nothing to check is one folded row a document, opened 
   await expect(groups.first().getByTestId("field-row").first()).toBeVisible();
 });
 
+test("a document's extra data is folded under it: its loose lines, then each table on its own", async ({
+  page,
+}) => {
+  const api = new MockApi();
+  await signedIn(page, api);
+  await page.goto(`/appraisals/${KESTREL}/extraction?field=fv-networth`);
+  const extra = page.getByTestId("extra-data");
+  await expect(extra).toHaveCount(1);
+  await expect(extra.getByTestId("extra-data-toggle")).toHaveText("Extra data (3)");
+  await expect(extra.getByTestId("extra-data-table")).toHaveCount(0);
+  await extra.getByTestId("extra-data-toggle").click();
+  await expect(extra.getByTestId("extra-data-lines")).toContainText("Other printed lines (1)");
+  const tables = extra.getByTestId("extra-data-table");
+  await expect(tables).toHaveCount(2);
+  await expect(tables.nth(0)).toContainText("Earnings per equity share (3 rows)");
+  await expect(tables.nth(1)).toContainText("Table without a heading (3 rows)");
+  await expect(tables.nth(0).getByTestId("extra-data-row")).toHaveCount(0);
+  await tables.nth(0).getByTestId("extra-data-table-toggle").click();
+  await expect(tables.nth(0).getByRole("columnheader", { name: "31 March 2025" })).toBeVisible();
+  await expect(tables.nth(0).getByTestId("extra-data-row").nth(1)).toContainText("Diluted EPS");
+  await expect(tables.nth(0).getByTestId("extra-data-row").nth(1)).toContainText("7.90");
+  await extra.getByTestId("extra-data-lines-toggle").click();
+  await expect(extra.getByTestId("extra-data-lines")).toContainText("12,34,567 · 10,20,000");
+});
+
 test("Financials and Policy leads with the lending answer, and says the gap when it falls short", async ({
   page,
 }) => {

@@ -6,9 +6,11 @@ import {
   blockRank,
   comparisonTables,
   inComparison,
+  useAreaPurpose,
   withOutcome,
 } from "@/domain/crossVerification";
 import { cn } from "@/lib/utils";
+import { AgreedMembers } from "./AgreedMembers";
 import { AgreementTable, CheckTable, FigureBlocks } from "./ComparisonTable";
 import { DiscrepancyCard } from "./DiscrepancyCard";
 import { IncompleteList } from "./IncompleteList";
@@ -17,8 +19,8 @@ import { AREA_STATUS } from "./styles";
 
 /** One area of the board: its checks side by side in comparison tables (each row opening its
  * evidence, and a discrepancy's decision, under it), then what the tables cannot hold: a
- * discrepancy with no figures to set side by side (a set of people), and a check that could not
- * run or passed without any figure. */
+ * discrepancy with no figures to set side by side (a set of people), a set that agrees (with its
+ * members), and a check that could not run or passed without any figure. */
 export function AreaSection({
   caseId,
   area,
@@ -36,8 +38,14 @@ export function AreaSection({
 }) {
   const status = AREA_STATUS[area.status];
   const Icon = status.icon;
+  const purposeOf = useAreaPurpose(caseId);
   // What the tables hold is not listed again below them.
-  const rest = items.filter((i) => !inComparison(i));
+  const outside = items.filter((i) => !inComparison(i));
+  // A set that agrees shows its members in the area; it is not folded into the passed list.
+  const agreedSets = withOutcome(outside, "pass").filter(
+    (i) => (i.finding.detail?.rows.length ?? 0) > 0,
+  );
+  const rest = outside.filter((i) => !agreedSets.includes(i));
   const props = { caseId, expanded, onToggle };
   const { tables, agreement } = comparisonTables(items);
   // The tables and the cards of discrepancies with nothing to tabulate, each placed by its most
@@ -73,6 +81,11 @@ export function AreaSection({
         />
       ),
     })),
+    ...agreedSets.map((item) => ({
+      key: item.finding.id,
+      rank: blockRank([item]),
+      node: <AgreedMembers caseId={caseId} item={item} />,
+    })),
   ].sort((a, b) => a.rank - b.rank);
   return (
     <section
@@ -96,7 +109,7 @@ export function AreaSection({
             </span>
           </h2>
           <p className="mt-0.5 break-words text-[12px] text-muted-foreground">
-            {t(`crossVerification.area.${area.area}.purpose`)}
+            {purposeOf(area.area)}
           </p>
         </div>
       </header>
@@ -114,8 +127,8 @@ export function AreaSection({
 
       <IncompleteList
         caseId={caseId}
-        items={withOutcome(rest, "incomplete")}
-        count={withOutcome(rest, "incomplete").length}
+        items={[...withOutcome(rest, "error"), ...withOutcome(rest, "incomplete")]}
+        count={withOutcome(rest, "error").length + withOutcome(rest, "incomplete").length}
       />
       <PassedList
         caseId={caseId}

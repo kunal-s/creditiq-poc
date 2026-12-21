@@ -102,9 +102,9 @@ def ingestor(cfg):
 
 @pytest.fixture(scope="session")
 def results(cfg):
-    """Every in-scope sample processed once with signals only (no model, no OCR)."""
+    """Every in-scope sample processed once with signals only (no model, no OCR), as a business banking case's."""
     ing = Ingestor(cfg, Store(), None, None)
-    return {n: ing.process_file("CASE", spec(n, fixture_doc(n)), fixture_doc(n)) for n in [*IN_SCOPE, *OUT_OF_SCOPE]}
+    return {n: ing.process_file("CASE", spec(n, fixture_doc(n)), fixture_doc(n), "bbg") for n in [*IN_SCOPE, *OUT_OF_SCOPE]}
 
 
 def values(doc) -> dict:

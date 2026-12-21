@@ -42,8 +42,10 @@ from .contracts import (
     XvCounts,
     XvDecision,
     XvArea,
+    XvChange,
     XvDecisionRequest,
     XvItem,
+    XvReopened,
     XvRun,
 )
 from .db import log_decision, transaction
@@ -55,7 +57,7 @@ BoardRule = CrossCheckRule | VerificationField
 """Either kind of check the board lists: both carry an id and an area."""
 
 SEVERITY_ORDER = {"serious": 0, "moderate": 1, "mild": 2}
-OUTCOME_ORDER = {"fail": 0, "incomplete": 1, "pass": 2, "not_applicable": 3}
+OUTCOME_ORDER = {"fail": 0, "error": 1, "incomplete": 1, "pass": 2, "not_applicable": 3}
 ESCALATION_PERMISSION = "finding.escalation"
 DECIDED = "this discrepancy has already been decided"
 ESCALATED = "this discrepancy has already been escalated to the Credit Manager"
@@ -75,11 +77,22 @@ def case_number(case_id: str) -> str:
     return found[-1] if found else case_id
 
 
-def active_rules(root: Path) -> list[BoardRule]:
-    """The checks a run evaluates and the board lists, in configured order: the verification
-    fields switched on, after the rules in crosschecks.yaml when legacy_rules is true."""
+def cross_verification_runs(product: str | None) -> bool:
+    """Whether a case of this product is cross-verified: business banking's, and a case made before
+    products existed (which is business banking's, as CrossChecksSection.rules_for reads it). A loan
+    against property case is not cross-verified for now: it runs no check, so it has no finding,
+    review item or query from one."""
+    return (product or "bbg") == "bbg"
+
+
+def active_rules(root: Path, product: str | None = None) -> list[BoardRule]:
+    """The checks a run evaluates and the board lists for a case of this product, in configured
+    order: the verification fields switched on, after business banking's rules in crosschecks.yaml
+    when legacy_rules is true; none for a product that is not cross-verified."""
+    if not cross_verification_runs(product):
+        return []
     fields = reader.load_verification_fields(root)
-    legacy: list[BoardRule] = list(reader.load_crosschecks(root).enabled_rules) if fields.legacy_rules else []
+    legacy: list[BoardRule] = list(reader.load_crosschecks(root).rules_for(product)) if fields.legacy_rules else []
     return legacy + list(fields.enabled_fields)
 
 
@@ -156,18 +169,28 @@ def _additions(conn: sqlite3.Connection, case_id: str) -> dict[tuple[str, str], 
 
 
 def _item(f: Finding, review: sqlite3.Row | None, added: bool) -> XvItem:
-    decision = escalation = None
+    decision = escalation = reopened = None
     if review is not None:
         if review["status"] == "decided" and review["decision"] in ("confirm", "waive"):
             decision = XvDecision(decision="accept" if review["decision"] == "confirm" else "dismiss",
                                   comment=review["reason"] or "", by=review["decided_by"] or "",
                                   by_name=_name(review["decided_by"]), at=review["decided_at"] or "")
-        raised = json.loads(review["detail"] or "{}").get("escalation")
+        held = json.loads(review["detail"] or "{}")
+        raised = held.get("escalation")
         if raised:
             escalation = XvDecision(decision="escalate", comment=raised["comment"], by=raised["by"],
                                     by_name=_name(raised["by"]), at=raised["at"])
+        # Reopened by changed evidence (engine/crosschecks.keep_evidence): shown until it is decided again.
+        if review["status"] == "open" and held.get("reopened"):
+            r = held["reopened"]
+            p = r["previous"]
+            reopened = XvReopened(
+                at=r["at"], changed=[XvChange(**c) for c in r.get("changed") or []],
+                previous=XvDecision(decision="accept" if p["decision"] == "confirm" else "dismiss",
+                                    comment=p.get("comment") or "", by=p.get("by") or "",
+                                    by_name=_name(p.get("by")), at=p.get("at") or ""))
     return XvItem(finding=f, review_item_id=review["id"] if review is not None else None, decision=decision,
-                  escalation=escalation, adjudicated=decision is not None, in_query_list=added)
+                  escalation=escalation, adjudicated=decision is not None, in_query_list=added, reopened=reopened)
 
 
 def view(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> CrossVerificationView:
@@ -176,7 +199,7 @@ def view(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> CrossVerific
     checks that could not run, the passed ones and those that did not apply."""
     from . import reads
 
-    rules = active_rules(root)
+    rules = active_rules(root, case.product)
     order = {r.id: i for i, r in enumerate(rules)}
     area_of = {r.id: r.area for r in rules}
     # A switched-off rule's last findings stay until the next run; the board leaves them out.
@@ -229,7 +252,8 @@ def view(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> CrossVerific
 def _area(area: str, rules: int, ranked: list[XvItem], rest: list[XvItem]) -> XvArea:
     """An area's overview card: its discrepancies (ranked) and the rest of its findings."""
     open_ = [i for i in ranked if not i.adjudicated]
-    outcomes = [i.finding.outcome for i in rest]
+    # A check whose evaluator failed could not run, as an incomplete one could not: counted with them.
+    outcomes = ["incomplete" if i.finding.outcome == "error" else i.finding.outcome for i in rest]
     top = (open_ or ranked)[0].finding.id if ranked else None
     status = "open" if open_ else "decided" if ranked else "incomplete" if "incomplete" in outcomes else "clear"
     # Key figures: open discrepancies by rank, then decided ones, then the checks that could not run

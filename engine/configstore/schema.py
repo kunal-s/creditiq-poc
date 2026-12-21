@@ -10,12 +10,16 @@ from __future__ import annotations
 
 import ast
 import re
+import string
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
 from ..units import DEFAULT_UNIT, DisplayUnit
 from ..xv_config import VerificationFieldsConfig
+from .lap_grids_schema import LapGridsSection
+from .lap_income_schema import LapIncomeSection
+from .lap_policy_schema import LapNormsConfig, lap_problems
 
 # Provenance tag: where a value comes from. "provisional" marks an interim
 # value awaiting RBL's own artefact; "rbl_supplied" a value RBL supplied.
@@ -128,11 +132,24 @@ class PolicySection(BaseModel):
     available_ratios: list[PolicyRatio] = Field(default_factory=list)
     deviation_categories: list[DeviationCategory] = Field(default_factory=list)
     norms: list[PolicyNorm] = Field(default_factory=list)
+    lap: LapNormsConfig | None = None
+    """The loan against property norms (L-25); a version published before it existed reads as None."""
     pd_questions: dict[str, str] = Field(default_factory=dict)
     """Per norm family, what to ask the promoter about a deviation, and per reason, about a norm that
     could not be evaluated (F-24.1); may use {label}, {subject} (the label as it reads inside a
     sentence), {actual}, {required}, {period}, {missing}, {inputs} and, for a norm that could not be
     evaluated, {reason} (the memo's sentence saying why)."""
+
+
+def _authored_keys(model: type[BaseModel], data: object, info: ValidationInfo, where: str) -> None:
+    """A key the model does not define, refused only when the files are validated for a publish (the
+    writer passes the context `authored`): a misspelt rule would otherwise be dropped and the item would
+    apply to every case. A version published earlier is read as it is."""
+    if not (info.context or {}).get("authored") or not isinstance(data, dict):
+        return
+    unknown = sorted(set(data) - set(model.model_fields))
+    if unknown:
+        raise ValueError(f"{where}: unknown keys {unknown}")
 
 
 class CoverageRule(BaseModel):
@@ -153,6 +170,38 @@ class CoverageRule(BaseModel):
     statements: list[str] = Field(default_factory=list)
     """statements (and financial_year): sections that must be present, e.g.
     balance_sheet, profit_and_loss."""
+    named_in: list[str] = Field(default_factory=list)
+    """parties: only the people a field of the intake form names (`<section>.<field>`, a `parties`
+    field of a repeating section, e.g. properties.owners, whose names are joined by "; "). Empty means
+    every person on the case."""
+    what: str | None = None
+    """parties: what each person's document is, as the gap names it ("signature proof": "Signature proof
+    missing for 1 of 2: ..."). None names it KYC (PAN and address proof)."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _known_keys(cls, data: object, info: ValidationInfo) -> object:
+        _authored_keys(cls, data, info, "checklist_taxonomy coverage")
+        return data
+
+
+class ChecklistCondition(BaseModel):
+    """When an item applies beyond its product, customer type and case type: ANY one part is enough
+    (plan 2026-11-27 section 7.3). Each id is checked against config/app.yaml and the product's form in
+    config/intake.yaml when the configuration is published."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_types: list[str] = Field(default_factory=list)
+    """The case's confirmed case type is one of these."""
+    declared: list[str] = Field(default_factory=list)
+    """The intake form declares a value for one of these single fields (an identifier such as gstin, or a
+    declared figure): anything but empty, zero or "no"."""
+    rows: list[str] = Field(default_factory=list)
+    """The intake form has a row in one of these repeating sections (existing_loans)."""
+
+    def is_empty(self) -> bool:
+        return not (self.case_types or self.declared or self.rows)
 
 
 class ChecklistItemDef(BaseModel):
@@ -160,11 +209,26 @@ class ChecklistItemDef(BaseModel):
     name: str
     category: str
     constitutions: list[Literal["private_limited", "proprietorship", "partnership"]]
+    """The constitutions whose cases it applies to, for a product whose customers are businesses
+    (business banking). A product keyed by its own customer types (a loan against property) reads
+    `customer_types` instead."""
     why: str
     basis: str
     source: Source
     blocking: bool
     weight: int
+    products: list[str] = Field(default_factory=list)
+    """The products (config/app.yaml) whose cases the item applies to. Empty means the default product
+    only: a version published before products were named still loads, and gives no other product its
+    business items."""
+    customer_types: list[str] = Field(default_factory=list)
+    """Only for cases of these customer types (config/app.yaml, the item's products' lists). Empty means
+    every customer type; a case whose customer type is not yet known gets only such items."""
+    case_types: list[str] = Field(default_factory=list)
+    """Only for cases of these confirmed case types. Empty means every case type."""
+    when_any: ChecklistCondition | None = None
+    """Only when one of these holds of the case (a case type, a value declared, a repeating section
+    with rows). None means always."""
     requires_attributes: list[str] = Field(default_factory=list)
     """Only applies when the case sets all of these attributes true
     (e.g. `collateral_present`). Empty means it always applies to its listed
@@ -173,6 +237,115 @@ class ChecklistItemDef(BaseModel):
     """Completeness rule; None means one valid document suffices."""
     request: str | None = None
     """How to ask for it when missing, in plain language (F-14.2)."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _known_keys(cls, data: object, info: ValidationInfo) -> object:
+        where = f"checklist_taxonomy.{data.get('id')}" if isinstance(data, dict) else "checklist_taxonomy item"
+        _authored_keys(cls, data, info, where)
+        return data
+
+
+LapScope = Literal["case", "applicant", "property", "owner"]
+
+# What an item's `applies_to` may test, by its scope: a case item tests the case alone; an applicant
+# item the applicant's row and the case; a property item the property's row and the case.
+LAP_APPLIES_TO_KEYS: dict[str, set[str]] = {
+    "case": {"case_types"},
+    "applicant": {"case_types", "profiles", "roles", "other_income", "has"},
+    "property": {"case_types", "property_types", "has"},
+    "owner": {"case_types"},
+}
+LAP_PLACEHOLDERS: dict[str, set[str]] = {"case": set(), "applicant": {"applicant"}, "property": {"property"},
+                                    "owner": {"owner", "property"}}
+# Coverage rules that read only the documents given to them, so they work on one applicant's documents.
+LAP_COVERAGE_KINDS = {"financial_year", "assessment_years", "monthly_periods", "account_months", "statements"}
+
+
+class LapStage(BaseModel):
+    """A bank stage a loan against property document is needed by (L-06.4)."""
+
+    id: str
+    label: str
+
+
+class LapPendingType(BaseModel):
+    """A document type the checklist names that the document types do not hold yet. Its items are
+    satisfied once the type is published and documents are recognised as it (L-07)."""
+
+    id: str
+    name: str
+
+
+class LapAppliesTo(BaseModel):
+    """When an item applies (L-06.1, L-06.2). Every key given must match; a key left out matches
+    everything. Values are ids of config/lap_intake.yaml's option lists."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_types: list[str] | None = None
+    profiles: list[str] | None = None
+    roles: list[str] | None = None
+    other_income: list[str] | None = None
+    """Any one of these declared on the applicant's row."""
+    property_types: list[str] | None = None
+    has: list[str] | None = None
+    """Fields of the row that must be given (for example gstin)."""
+
+    def keys(self) -> list[str]:
+        return [k for k in type(self).model_fields if getattr(self, k) is not None]
+
+
+class LapItemDef(BaseModel):
+    """A loan against property checklist item (L-06.2), repeated per applicant or per property by
+    its scope (L-06.3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    section: str
+    scope: LapScope
+    applies_to: LapAppliesTo = Field(default_factory=LapAppliesTo)
+    stage: str
+    satisfied_by: list[str] = Field(min_length=1)
+    """Document type ids; any one of them satisfies the item (L-06.6)."""
+    coverage: CoverageRule | None = None
+    """Completeness rule over the instance's own documents; None means one valid document suffices."""
+    blocking: bool
+    weight: int = Field(gt=0)
+    why: str
+    basis: str
+    request: str
+    """How to ask for it; {applicant} or {property} name whom it is for."""
+    source: Source
+
+    @model_validator(mode="after")
+    def _scope(self) -> "LapItemDef":
+        wrong = sorted(set(self.applies_to.keys()) - LAP_APPLIES_TO_KEYS[self.scope])
+        if wrong:
+            raise ValueError(f"{self.id}: a {self.scope} item cannot test {', '.join(wrong)}")
+        names = {f for _, f, _, _ in string.Formatter().parse(self.request) if f is not None}
+        if names - LAP_PLACEHOLDERS[self.scope]:
+            raise ValueError(f"{self.id}: request may name only {sorted(LAP_PLACEHOLDERS[self.scope]) or 'nothing'}")
+        if self.coverage is not None and self.coverage.kind not in LAP_COVERAGE_KINDS:
+            raise ValueError(f"{self.id}: coverage {self.coverage.kind!r} needs the case's parties, "
+                             "not one applicant's")
+        return self
+
+
+class LapChecklist(BaseModel):
+    """The loan against property checklist (docs/lap-functional-requirements.md L-06), derived after a
+    case is created from its applicants, properties and case type (engine/lap/checklist.py)."""
+
+    review_gate_threshold: int
+    review_gate_stages: list[str] = Field(min_length=1)
+    """The stages the review gate counts (L-06.4); later stages are listed and do not block."""
+    stages: list[LapStage] = Field(min_length=1)
+    sections: list[str]
+    """Order of the items within each applicant, property and the case."""
+    pending_document_types: list[LapPendingType] = Field(default_factory=list)
+    items: list[LapItemDef]
 
 
 class ChecklistTaxonomySection(BaseModel):
@@ -183,6 +356,34 @@ class ChecklistTaxonomySection(BaseModel):
     review_gate_threshold: int
     disbursement_gate_threshold: int
     items: list[ChecklistItemDef]
+    lap: LapChecklist | None = None
+    """Loan against property: its own checklist. A version published before it existed has none."""
+
+
+def lap_checklist_problems(lap: LapChecklist, type_ids: set[str], bbg_item_ids: set[str]) -> list[str]:
+    """What is wrong with the loan against property checklist, one problem per line."""
+    where = "checklist_taxonomy.lap"
+    problems: list[str] = []
+    stage_ids = [s.id for s in lap.stages]
+    pending = [p.id for p in lap.pending_document_types]
+    item_ids = [i.id for i in lap.items]
+    for label, ids in (("stage", stage_ids), ("pending document type", pending), ("item", item_ids),
+                       ("section", lap.sections)):
+        problems += [f"{where}: {label} {i!r} listed twice" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    problems += [f"{where}: review_gate_stages names unknown stage {s!r}" for s in lap.review_gate_stages
+                 if s not in stage_ids]
+    problems += [f"{where}.pending_document_types: {p!r} is a published document type; remove it here"
+                 for p in pending if p in type_ids]
+    problems += [f"{where}.items: {i!r} is also a business-banking item id" for i in item_ids if i in bbg_item_ids]
+    known = type_ids | set(pending)
+    for item in lap.items:
+        at = f"{where}.items.{item.id}"
+        if item.stage not in stage_ids:
+            problems.append(f"{at}: unknown stage {item.stage!r}")
+        if item.section not in lap.sections:
+            problems.append(f"{at}: section {item.section!r} is not in lap.sections")
+        problems += [f"{at}: satisfied_by unknown document type {t!r}" for t in item.satisfied_by if t not in known]
+    return problems
 
 
 DocumentGroup = Literal[
@@ -246,6 +447,64 @@ class DocumentTypesSection(BaseModel):
     types: list[DocumentTypeDef]
     """The closed list. Signals, fields and tables of each type are in the ingestion sections
     (config/ingestion/), published in the same version (FRD AD-2a)."""
+
+
+USER_TYPE_FIELD = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+USER_TYPE_MAX_FIELDS = 20
+
+
+class UserDocumentTypeField(BaseModel):
+    name: str
+    """Dictionary name (lower case, underscores), as a case document type's (F-09.8)."""
+    hint: str | None = None
+
+
+class UserDocumentTypeDef(BaseModel):
+    """A document type saved for every appraisal of one product when a person makes one on the Files page (F-09.11).
+    Never offered to the classifier: a person assigns it to a document the classifier could not identify. It names
+    no person: who made it is in the decision log. A version published with `saved_by` and `saved_by_name` still
+    reads (keys the model does not define are ignored)."""
+
+    id: str
+    product: str
+    """An app.yaml product id (bbg, lap): the type is offered on that product's appraisals only."""
+    name: str
+    description: str | None = None
+    made_from_file: str | None = None
+    """The name of the file the type was first made from (the last part of a path inside an archive). Empty when it
+    was made without a document, and in a version saved before the name was kept. Kept in the published version
+    only, never written to config/user_document_types.yaml (`writer.write_user_types_file`)."""
+    fields: list[UserDocumentTypeField] = Field(default_factory=list)
+    """Empty: the model proposes the fields, as for a case document type (F-15.8)."""
+    saved_at: str
+
+
+class UserDocumentTypesSection(BaseModel):
+    """config/user_document_types.yaml (F-09.11): saved automatically when a document type is made on the Files
+    page, as a new published version, and the file rewritten to match. The document service never reads it (it
+    loads only the `ingestion.*` sections)."""
+
+    types: list[UserDocumentTypeDef] = Field(default_factory=list)
+
+    def problems(self) -> list[str]:
+        out: list[str] = []
+        ids = [t.id for t in self.types]
+        if len(ids) != len(set(ids)):
+            out.append("user_document_types: duplicate type ids")
+        seen: set[tuple[str, str]] = set()
+        for t in self.types:
+            key = (t.product, " ".join(t.name.split()).casefold())
+            if key in seen:
+                out.append(f"user_document_types.{t.id}: {t.name!r} is saved twice for {t.product}")
+            seen.add(key)
+            names = [f.name for f in t.fields]
+            if len(names) != len(set(names)):
+                out.append(f"user_document_types.{t.id}: a field is named twice")
+            if len(names) > USER_TYPE_MAX_FIELDS:
+                out.append(f"user_document_types.{t.id}: at most {USER_TYPE_MAX_FIELDS} fields")
+            out += [f"user_document_types.{t.id}: {n!r} is not a usable field name"
+                    for n in names if not USER_TYPE_FIELD.match(n)]
+        return out
 
 
 class DocumentAge(BaseModel):
@@ -417,7 +676,8 @@ class TxnRule(BaseModel):
     none: list[str] = Field(default_factory=list)
     lookup: TxnLookup | None = None
     counterparty: str = "none"
-    """`none`, `auto` (what is left after the strip patterns), or a pattern with one capture group."""
+    """`none`, `auto` (what is left after the strip patterns), or a pattern with a capture group: with several
+    alternatives (the party before the cue or after it), the first group that matched is the party."""
     confidence: float = Field(gt=0, le=1)
 
 
@@ -456,8 +716,8 @@ class TxnClassificationSection(BaseModel):
             except re.error as e:
                 out.append(f"{where}: bad pattern {pattern!r} ({e})")
                 return
-            if groups is not None and rx.groups != groups:
-                out.append(f"{where}: pattern {pattern!r} needs exactly {groups} capture group(s)")
+            if groups is not None and rx.groups < groups:
+                out.append(f"{where}: pattern {pattern!r} needs at least {groups} capture group(s)")
 
         for ch in self.channels:
             compiles(f"txn_classification.channels.{ch.id}", ch.pattern)
@@ -557,10 +817,36 @@ CrossCheckVariable = Literal[
     "facilities_reconcile",
     "emis_to_declared_lenders",
     "borrowings_serviced",
+    # Loan against property (engine/lap/crosschecks/): each applicant's and each property's own checks.
+    "lap_applicant_pan",
+    "lap_applicant_name",
+    "lap_applicant_aadhaar",
+    "lap_files_named_others",
+    "lap_itr_income",
+    "lap_bank_holders",
+    "lap_salary_vs_bank",
+    "lap_bureau_obligations",
+    "lap_deed_owners",
+    "lap_property_address",
+    "lap_applicant_dob",
+    "lap_residence_pin",
+    "lap_form16_vs_slips",
+    "lap_employer_name",
+    "lap_itr_turnover_vs_bank",
+    "lap_rent_vs_credits",
+    "lap_bureau_vs_bank_emis",
+    "lap_bt_outstanding",
+    "lap_property_owner_names",
+    "lap_gst_turnover",
+    "lap_valuation_variance",
+    "lap_property_on_other_case",
+    "lap_charges",
+    "lap_field_visit",
 ]
 
 # Where a rule's outcome is shown and reported (the Cross-verification tab, the CAM).
-CheckArea = Literal["identity", "authority", "turnover", "tax", "financials", "accounts", "obligations"]
+CheckArea = Literal["identity", "authority", "turnover", "tax", "financials", "accounts", "obligations", "income",
+                    "property"]
 
 
 class CrossCheckRule(BaseModel):
@@ -595,12 +881,19 @@ class CrossCheckRule(BaseModel):
     """A switched-off rule stays in configuration, and is still validated, but is not run: it gives
     no finding, so no review item, query, CAM or PD-note entry, and blocks nothing. A version
     published before the switch existed reads every rule as enabled."""
+    products: list[str] | None = None
+    """The products (config/app.yaml `products`) the rule runs for; None runs it for every product. A
+    rule that does not run for a case's product gives it no finding, review item, query, CAM or
+    PD-note entry. A version published before it existed reads every rule as running for every product."""
 
 
 class CrossChecksSection(BaseModel):
     """config/crosschecks.yaml (F-19)."""
 
     rules: list[CrossCheckRule]
+    lap_rules: list[CrossCheckRule] = Field(default_factory=list)
+    """Loan against property's own checks (engine/lap/crosschecks/), apart from business banking's `rules`
+    so that list reads as it always did; rules_for('lap') returns them."""
     pd_incomplete: str = "{title}: {explanation}"
     """The personal-discussion question for a check left incomplete (F-24.1); may use {title},
     {explanation} and {request} (what would complete the check)."""
@@ -613,6 +906,14 @@ class CrossChecksSection(BaseModel):
     def enabled_rules(self) -> list[CrossCheckRule]:
         """The rules that run, in their configured order."""
         return [r for r in self.rules if r.enabled]
+
+    def rules_for(self, product: str | None) -> list[CrossCheckRule]:
+        """The enabled rules that run for a case of this product, in their configured order. A case
+        with no product is one made before products existed: business banking's, so it runs business
+        banking's rules (those for every product and those naming bbg), never another product's."""
+        product = product or "bbg"
+        every = [*self.enabled_rules, *(r for r in self.lap_rules if r.enabled)]
+        return [r for r in every if r.products is None or product in r.products]
 
 
 CamKind = Literal[
@@ -691,7 +992,7 @@ class CamCopilotConfig(BaseModel):
         return self
 
 
-PdTopicArea = Literal["identity", "turnover", "accounts", "obligations", "policy"]
+PdTopicArea = Literal["identity", "income", "property", "turnover", "accounts", "obligations", "policy"]
 
 
 class PdNoteConfig(BaseModel):
@@ -702,8 +1003,9 @@ class PdNoteConfig(BaseModel):
     title: str = "Personal discussion — question note"
     record_fields: list[str] = Field(default_factory=list)
     topics: dict[PdTopicArea, str] = Field(default_factory=lambda: {
-        "identity": "Identity and KYC", "turnover": "Turnover, tax and sales", "accounts": "Bank accounts",
-        "obligations": "Existing borrowings", "policy": "Policy norms"})
+        "identity": "Identity and KYC", "income": "Income", "property": "Property",
+        "turnover": "Turnover, tax and sales", "accounts": "Bank accounts", "obligations": "Existing borrowings",
+        "policy": "Policy norms"})
     """Each topic's title, by area. The note asks the topics in the order of PdTopicArea: a published
     version keeps no order of keys."""
     sign_off: list[str] = Field(default_factory=lambda: ["Discussion held by"])
@@ -711,6 +1013,62 @@ class PdNoteConfig(BaseModel):
     labels: dict[str, str] = Field(default_factory=dict)
     """The headings and labels inside the downloaded note, by key (people_to_meet, why_we_ask, …); a
     key not given keeps the download's own wording."""
+
+
+LapCamKind = Literal[
+    "lap_glance", "lap_applicants", "lap_business", "lap_bureau", "lap_banking", "lap_income", "lap_obligations",
+    "lap_property", "lap_valuation", "lap_eligibility", "lap_cross_verification", "lap_policy", "lap_verification",
+    "lap_documentation", "lap_conditions",
+]
+"""What a loan against property memo's part is drafted from (docs/lap-functional-requirements.md L-29)."""
+
+
+class LapCamPartDef(BaseModel):
+    id: str
+    kind: LapCamKind
+    title: str
+
+
+class LapCamSectionDef(BaseModel):
+    """A loan against property memo section: drafted from its parts in order, or (no parts) left for the analyst."""
+
+    id: str
+    title: str
+    purpose: str | None = None
+    parts: list[LapCamPartDef] = Field(default_factory=list)
+
+    def drafted_from(self) -> list[LapCamPartDef]:
+        return self.parts
+
+
+class LapCamLayout(BaseModel):
+    """config/cam.yaml `lap`: the loan against property memo's own layout (L-29.1). The risks close the memo as
+    business banking's summary does, then the recommendation and the sign-off."""
+
+    title: str
+    product_label: str = "Loan against property"
+    template_note: str | None = None
+    interim_template: bool = True
+    sections: list[LapCamSectionDef] = Field(min_length=1)
+    summary_title: str
+    summary_purpose: str | None = None
+    recommendation_title: str
+    recommendation_purpose: str | None = None
+    recommendation_prompts: list[str] = Field(default_factory=list)
+    sign_off: list[str] = Field(default_factory=list)
+    labels: dict[str, str] = Field(default_factory=dict)
+    """Labels of the memo's header lines and the downloads, by key; a key not given keeps the engine's wording."""
+
+    @model_validator(mode="after")
+    def _unique(self) -> "LapCamLayout":
+        sections = [s.id for s in self.sections]
+        parts = [p.id for s in self.sections for p in s.parts]
+        kinds = [p.kind for s in self.sections for p in s.parts]
+        for what, seen in (("section id", sections), ("part id", parts), ("kind", kinds)):
+            twice = sorted({x for x in seen if seen.count(x) > 1})
+            if twice:
+                raise ValueError(f"cam.yaml lap: each {what} is used once; twice: {', '.join(twice)}")
+        return self
 
 
 class CamSectionConfig(BaseModel):
@@ -738,6 +1096,8 @@ class CamSectionConfig(BaseModel):
     """The headings and labels inside the downloaded memo, by key (case_id, sources, summary_findings,
     …); a key not given keeps the download's own wording."""
     pd_note: PdNoteConfig = Field(default_factory=PdNoteConfig)
+    lap: LapCamLayout | None = None
+    """The loan against property memo (L-29); None in a version published before it."""
 
 
 class StatementLine(BaseModel):
@@ -763,6 +1123,9 @@ class StatementLine(BaseModel):
     """Overrides the section's column (for example `previous_period`)."""
     label: str = "particulars"
     """The column that holds the row's printed label."""
+    excluding: list[str] = Field(default_factory=list)
+    """Wordings a label must not hold to be the line: "Profit before extraordinary items and tax" holds "extraordinary
+    items" but is not the line. Matched like the wordings, after numbering, case and punctuation are folded."""
 
     @model_validator(mode="after")
     def _one(self):
@@ -787,6 +1150,35 @@ class GstLine(BaseModel):
     label: str = "description"
 
 
+class AnalysisRatio(BaseModel):
+    """A ratio the spread works out for every year from the statement lines, with no policy norm behind it
+    (the bank's spread template): its row shows the figure and its working, and nothing is assessed against it."""
+
+    key: str = Field(pattern=r"^[a-z][a-z0-9-]*$")
+    label: str
+    unit: Literal["x", "%", "days"]
+    expression: str
+    """Over statement lines and derived lines; + - * / and numbers."""
+    formula: str
+    """The working, in words, shown beside the ratio."""
+
+    @model_validator(mode="after")
+    def _parses(self):
+        try:
+            tree = ast.parse(self.expression, mode="eval")
+        except SyntaxError as exc:
+            raise ValueError(f"analysis ratio {self.key}: the expression does not parse: {exc.msg}") from exc
+        allowed = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.USub, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Name,
+                   ast.Load, ast.Constant)
+        bad = [type(n).__name__ for n in ast.walk(tree) if not isinstance(n, allowed)]
+        if bad:
+            raise ValueError(f"analysis ratio {self.key}: only lines, numbers and + - * / are allowed, not {bad[0]}")
+        return self
+
+    def names(self) -> list[str]:
+        return [n.id for n in ast.walk(ast.parse(self.expression, mode="eval")) if isinstance(n, ast.Name)]
+
+
 class StatementsSection(BaseModel):
     """config/statements.yaml: where the canonical financial lines are printed (F-18, F-20, F-22).
 
@@ -808,8 +1200,11 @@ class StatementsSection(BaseModel):
     not printed; a line not listed here stays missing and blocks whatever is derived from it."""
     gst_outward: GstLine
     """GST turnover: every row of the return's table that matches is summed."""
-    itr_lines: dict[str, StatementLine] = Field(default_factory=dict)
-    """Lines of an income tax return's computation, compared with the books (TX-02, TX-03)."""
+    itr_lines: dict[str, StatementLine | list[StatementLine]] = Field(default_factory=dict)
+    """Lines of an income tax return, compared with the books and the other sources (TX-02 to TX-05): from its
+    computation, and from the balance sheet and profit and loss account the forms for businesses print. A list names
+    the places a line may be printed, in order: the first the return prints is the one used. A line `derived` names
+    whose parts the return prints is derived the same way, when the return does not print it."""
     groups: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
     """Per statement table, its top-level groups (equity and liabilities, assets) and the headings that open each."""
     sections: dict[str, dict[str, StatementSection]] = Field(default_factory=dict)
@@ -823,6 +1218,21 @@ class StatementsSection(BaseModel):
         default_factory=lambda: {"audited_financial_statements": "audited"})
     """Document type to the spread column it fills (F-22). A version published before this setting existed
     reads as audited statements only, which is what the spread filled then."""
+    analysis: list[AnalysisRatio] = Field(default_factory=list)
+    """Ratios the spread shows each year with no norm behind them (the bank's spread template). A version published
+    before this setting existed shows none."""
+
+    @model_validator(mode="after")
+    def _analysis_names_known_lines(self):
+        known = set(self.lines) | set(self.derived)
+        keys = [r.key for r in self.analysis]
+        if len(keys) != len(set(keys)):
+            raise ValueError("statements.analysis: each ratio needs a key of its own")
+        for ratio in self.analysis:
+            unknown = [n for n in ratio.names() if n not in known]
+            if unknown:
+                raise ValueError(f"analysis ratio {ratio.key} names {', '.join(unknown)}, which is not a statement line")
+        return self
 
 
 class MatrixAuthority(BaseModel):
@@ -837,7 +1247,17 @@ class MatrixAuthority(BaseModel):
 class ProductGroup(BaseModel):
     key: str
     label: str
-    facilities: list[str] = Field(min_length=1)
+    facilities: list[str] = Field(default_factory=list)
+    """The facilities (config/app.yaml) this product takes; a product with a `case_product` takes none."""
+    case_product: str | None = None
+    """A product of its own (config/app.yaml `products`, e.g. lap) whose cases are matched by it and not by their
+    facilities (a loan against property case has none); None for a product matched by its facilities."""
+
+    @model_validator(mode="after")
+    def _one_way_in(self) -> "ProductGroup":
+        if bool(self.facilities) == bool(self.case_product):
+            raise ValueError(f"product {self.key}: give its facilities, or the case product it is for, not both")
+        return self
 
 
 class AmountBand(BaseModel):
@@ -849,6 +1269,9 @@ class AmountBand(BaseModel):
 
 class DeviationRule(BaseModel):
     category: str
+    case_product: str | None = None
+    """The product whose cases this rule is for; None for the products matched by their facilities (business
+    banking). A product has a rule for each of its own deviation categories."""
     levels_above: int = Field(default=1, ge=0)
     at_least: str | None = None
     status: Status
@@ -868,8 +1291,11 @@ class ApprovalMatrixSection(BaseModel):
     deviations: list[DeviationRule]
 
 
-def matrix_problems(matrix: ApprovalMatrixSection, categories: set[str], facilities: set[str] | None = None) -> list[str]:
-    """What is wrong with an approval matrix, one problem per line."""
+def matrix_problems(matrix: ApprovalMatrixSection, categories: set[str], facilities: set[str] | None = None,
+                    product_categories: dict[str, set[str]] | None = None) -> list[str]:
+    """What is wrong with an approval matrix, one problem per line. `categories`: the deviation categories of
+    the products matched by their facilities; `product_categories`: those of each product of its own, by its id
+    (config/app.yaml `products`): each has exactly one rule per category."""
     problems: list[str] = []
     where = "approval_matrix"
     keys = [a.key for a in matrix.authorities]
@@ -902,16 +1328,29 @@ def matrix_problems(matrix: ApprovalMatrixSection, categories: set[str], facilit
         band_levels = [level_of.get(b.authority, 0) for b in bands]
         if band_levels != sorted(band_levels):
             problems.append(f"{where}.bands.{product}: the authority must not fall as the amount rises")
-    rule_categories = [r.category for r in matrix.deviations]
-    if len(rule_categories) != len(set(rule_categories)):
-        problems.append(f"{where}: duplicate deviation rule category")
+    own = product_categories or {}
+    own_products = {p.case_product for p in matrix.products if p.case_product}
+    if len(own_products) != len([p for p in matrix.products if p.case_product]):
+        problems.append(f"{where}: two products are for the same case product")
+    for case_product in sorted(own_products | {r.case_product for r in matrix.deviations if r.case_product}):
+        if case_product not in own_products:
+            problems.append(f"{where}: deviation rule for {case_product!r}, which has no product")
+        elif case_product not in own:
+            problems.append(f"{where}: product for {case_product!r}, which has no deviation categories")
+    for case_product, wanted in [(None, categories), *[(k, v) for k, v in own.items() if k in own_products]]:
+        rules = [r for r in matrix.deviations if r.case_product == case_product]
+        rule_categories = [r.category for r in rules]
+        suffix = f" for {case_product}" if case_product else ""
+        if len(rule_categories) != len(set(rule_categories)):
+            problems.append(f"{where}: duplicate deviation rule category{suffix}")
+        for rule in rules:
+            if rule.category not in wanted:
+                problems.append(f"{where}: deviation rule{suffix} for unknown category {rule.category!r}")
+        for category in sorted(wanted - set(rule_categories)):
+            problems.append(f"{where}: deviation category {category!r} has no rule{suffix}")
     for rule in matrix.deviations:
-        if rule.category not in categories:
-            problems.append(f"{where}: deviation rule for unknown category {rule.category!r}")
         if rule.at_least and rule.at_least not in level_of:
             problems.append(f"{where}: deviation rule {rule.category!r} names unknown authority {rule.at_least!r}")
-    for category in sorted(categories - set(rule_categories)):
-        problems.append(f"{where}: deviation category {category!r} has no rule")
     if facilities is not None:
         seen: dict[str, int] = {}
         for p in matrix.products:
@@ -943,12 +1382,54 @@ SECTION_MODELS: dict[str, type[BaseModel]] = {
     "statements": StatementsSection,
     "approval_matrix": ApprovalMatrixSection,
     "verification_fields": VerificationFieldsConfig,
+    "lap_grids": LapGridsSection,
+    "lap_income_programs": LapIncomeSection,
+    "user_document_types": UserDocumentTypesSection,
 }
 
 
+#: What a checklist item of each product may name, by product id (engine/intake.py `checklist_terms`):
+#: its customer_types, case_types, declared (the form's single fields), rows (its repeating sections) and
+#: named_in (its `parties` fields, as `<section>.<field>`).
+ChecklistTerms = dict[str, dict[str, set[str]]]
+
+
+def checklist_problems(checklist: ChecklistTaxonomySection, terms: ChecklistTerms | None) -> list[str]:
+    """Each item's section is one of the checklist's, and every id its applicability names is one its
+    products define (config/app.yaml and config/intake.yaml), when the caller has `terms`."""
+    problems = [f"checklist_taxonomy.{item.id}: category {item.category!r} is not one of the sections"
+                for item in checklist.items if item.category not in checklist.sections]
+    if terms is None:
+        return problems
+    for item in checklist.items:
+        where = f"checklist_taxonomy.{item.id}"
+        owners = [terms[p] for p in item.products if p in terms] or list(terms.values())
+
+        def known(kind: str) -> set[str]:
+            return set().union(*(o.get(kind, set()) for o in owners))
+
+        cond = item.when_any
+        named = item.coverage.named_in if item.coverage else []
+        checks = [("customer_types", item.customer_types, "unknown customer type"),
+                  ("case_types", [*item.case_types, *(cond.case_types if cond else [])], "unknown case type"),
+                  ("declared", cond.declared if cond else [], "declares unknown value"),
+                  ("rows", cond.rows if cond else [], "unknown repeating section"),
+                  ("named_in", named, "unknown parties field")]
+        for kind, ids, what in checks:
+            problems += [f"{where}: {what} {i!r}" for i in ids if i not in known(kind)]
+        if cond is not None and cond.is_empty():
+            problems.append(f"{where}: when_any names no condition")
+        if named and item.coverage.kind != "parties":
+            problems.append(f"{where}: named_in is for a parties coverage")
+    return problems
+
+
 def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | None = None,
-                facilities: set[str] | None = None) -> list[str]:
-    """References between sections that must resolve. Returns problems."""
+                facilities: set[str] | None = None, products: set[str] | None = None,
+                checklist_terms: ChecklistTerms | None = None) -> list[str]:
+    """References between sections that must resolve. Returns problems. `facilities` and `products` are
+    the ids config/app.yaml defines, and `checklist_terms` what each product's checklist items may name,
+    when the caller has them."""
     problems: list[str] = []
     txn = sections.get("txn_classification")
     if isinstance(txn, TxnClassificationSection):
@@ -967,6 +1448,10 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
     types = sections["document_types"]
     assert isinstance(checklist, ChecklistTaxonomySection) and isinstance(types, DocumentTypesSection)
     item_ids = {item.id for item in checklist.items}
+    if products is not None:
+        problems += [f"checklist_taxonomy.{item.id}: unknown product {pid!r}"
+                     for item in checklist.items for pid in item.products if pid not in products]
+    problems += checklist_problems(checklist, checklist_terms)
     type_ids = [t.id for t in types.types]
     if len(type_ids) != len(set(type_ids)):
         problems.append("document_types: duplicate type ids")
@@ -976,12 +1461,26 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
                 problems.append(f"document_types.{t.id}: satisfies unknown checklist item {item!r}")
         if t.provenance is None:
             problems.append(f"document_types.{t.id}: needs a provenance")
+    user_types = sections.get("user_document_types")
+    if isinstance(user_types, UserDocumentTypesSection):
+        problems += user_types.problems()
+        configured = {" ".join(t.name.split()).casefold() for t in types.types}
+        for t in user_types.types:
+            if products is not None and t.product not in products:
+                problems.append(f"user_document_types.{t.id}: unknown product {t.product!r}")
+            if " ".join(t.name.split()).casefold() in configured:
+                problems.append(f"user_document_types.{t.id}: {t.name!r} is a configured document type")
     if ingestion is not None:
         ingest_ids = [d["document_type"] for d in ingestion["document_types"]["documents"]]
         engine_only = {t.id for t in types.types if t.group == "origination"}
         if sorted(ingest_ids) != sorted(set(type_ids) - engine_only):
             problems.append(f"document_types: ids differ from config/ingestion/document_types.json "
                             f"(only in one: {sorted(set(ingest_ids) ^ (set(type_ids) - engine_only))})")
+        if products is not None:
+            # A type the classifier gives only to some products' cases names products config/app.yaml defines.
+            problems += [f"ingestion document_types.{d['document_type']}: unknown product {pid!r}"
+                         for d in ingestion["document_types"]["documents"] for pid in d.get("products") or []
+                         if pid not in products]
     statements_cfg = sections.get("statements")
     if isinstance(statements_cfg, StatementsSection):
         problems += [f"statements.spread_basis: unknown document type {tid!r}"
@@ -989,6 +1488,8 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
     covered = {item for t in types.types for item in t.satisfies}
     for item in sorted(item_ids - covered):
         problems.append(f"checklist item {item!r} is satisfied by no document type")
+    if checklist.lap is not None:
+        problems += lap_checklist_problems(checklist.lap, set(type_ids), item_ids)
     ages = sections["document_ages"]
     assert isinstance(ages, DocumentAgesSection)
     for age in ages.ages:
@@ -1032,18 +1533,27 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
             expected = policy.working_capital.turnover_requirement_pct - policy.working_capital.turnover_margin_pct
             if norm.unit != "%" or norm.threshold != expected:
                 problems.append(f"{where}: threshold differs from the turnover method ({expected:g}%)")
+    if policy.lap is not None:
+        from ..lap.config import load_lap_config  # the form's own lists: bootstrap configuration
+
+        form = load_lap_config()
+        problems += lap_problems(
+            policy.lap, profiles=set(form.option_ids("profiles")), roles=set(form.option_ids("roles")),
+            case_types=set(form.option_ids("case_types")), property_types=set(form.option_ids("property_types")),
+            end_uses=set(form.option_ids("end_uses")))
     matrix = sections.get("approval_matrix")
     if matrix is not None:
         assert isinstance(matrix, ApprovalMatrixSection)
-        problems += matrix_problems(matrix, categories, facilities)
+        lap_categories = {c.key for c in policy.lap.deviation_categories} if policy.lap else set()
+        problems += matrix_problems(matrix, categories, facilities, {"lap": lap_categories} if policy.lap else {})
     tolerances = sections["tolerances"]
     checks = sections["crosschecks"]
     assert isinstance(tolerances, TolerancesSection) and isinstance(checks, CrossChecksSection)
     tolerance_keys = {tol.key for tol in tolerances.tolerances}
-    rule_ids = [rule.id for rule in checks.rules]
+    rule_ids = [rule.id for rule in [*checks.rules, *checks.lap_rules]]
     if len(rule_ids) != len(set(rule_ids)):
         problems.append("crosschecks: duplicate rule ids")
-    for rule in checks.rules:
+    for rule in [*checks.rules, *checks.lap_rules]:
         if not (rule.finding_title or "").strip():
             problems.append(f"crosschecks.{rule.id}: needs a finding_title")
         if rule.tolerance and rule.tolerance not in tolerance_keys:

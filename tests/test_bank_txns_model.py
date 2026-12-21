@@ -5,12 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from engine import bank_txns, cases, db, pipeline
+from engine.configstore import writer
 from engine.ingest_client import IngestError, StubIngestClient
 from tests.conftest import ANALYST, make_case, sign_in
 from tests.triangulation import bank
+
+ROOT = Path(__file__).resolve().parent.parent
 
 # A synthetic, messy statement: what a bank prints when it does not say what an entry is. Every name is fictional.
 MESSY = [
@@ -187,6 +191,38 @@ def test_a_new_configuration_version_asks_again(ready):
     assert all(r["needs_review"] for n, r in rows(client, headers, case_id).items() if n in OPEN)    # the old answers no longer apply
     again = FakeModel()
     assert model_pass(root, case_id, again)["asked"] == 4
+
+
+def test_a_publish_that_leaves_the_classification_alone_keeps_the_answers(ready, monkeypatch):
+    client, headers, case_id, root = ready
+    model_pass(root, case_id, FakeModel())
+    # Publish another version that changes a tolerance only (as the Administration screen would).
+    before = bank_txns.reader.published_version(root)["version"]
+    private = root / "private-config"
+    private.mkdir()
+    tolerances = yaml.safe_load((ROOT / "config" / "tolerances.yaml").read_text())
+    tolerances["tolerances"][0]["percent"] = tolerances["tolerances"][0]["value"] = 2
+    (private / "tolerances.yaml").write_text(yaml.safe_dump(tolerances))
+    writer.publish(data_root=root, author="test", note="another tolerance", private_dir=private)
+    assert bank_txns.reader.published_version(root)["version"] != before
+    by = rows(client, headers, case_id)
+    assert by["TO TRANSFER-INB 8841 K MEHTA AGRO"]["method"] == "model"      # still the model's answer
+    again = FakeModel()
+    assert model_pass(root, case_id, again)["asked"] == 0 and again.requests == []
+
+
+def test_a_change_to_the_classification_asks_again(ready, monkeypatch):
+    client, headers, case_id, root = ready
+    model_pass(root, case_id, FakeModel())
+    real = bank_txns.reader.load_txn_classification
+
+    def changed(r):
+        cfg = real(r).model_copy(deep=True)
+        cfg.model_threshold = 0.65
+        return cfg
+
+    monkeypatch.setattr(bank_txns.reader, "load_txn_classification", changed)
+    assert model_pass(root, case_id, FakeModel())["asked"] == 4
 
 
 def test_one_case_asks_for_no_more_narrations_than_the_cap(ready, monkeypatch):

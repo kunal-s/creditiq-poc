@@ -19,7 +19,7 @@ export function useFacts(caseId: string) {
   });
 }
 
-export const OUTCOMES: FindingOutcome[] = ["fail", "incomplete", "pass", "not_applicable"];
+export const OUTCOMES: FindingOutcome[] = ["fail", "error", "incomplete", "pass", "not_applicable"];
 
 export function countOutcomes(findings: Finding[]): Record<FindingOutcome, number> {
   const counts: Record<FindingOutcome, number> = {
@@ -27,6 +27,7 @@ export function countOutcomes(findings: Finding[]): Record<FindingOutcome, numbe
     incomplete: 0,
     pass: 0,
     not_applicable: 0,
+    error: 0,
   };
   for (const f of findings) counts[f.outcome] += 1;
   return counts;
@@ -38,8 +39,12 @@ export function useSpread(caseId: string) {
 }
 
 /** The draft CAM (F-23). */
-export function useCam(caseId: string) {
-  return useQuery({ queryKey: ["cases", caseId, "cam"], queryFn: () => api.caseCam(caseId) });
+export function useCam(caseId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["cases", caseId, "cam"],
+    queryFn: () => api.caseCam(caseId),
+    enabled,
+  });
 }
 
 /** A change to the draft CAM's review (F-23): the memo as it now reads replaces the one on

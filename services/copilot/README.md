@@ -29,6 +29,27 @@ From the repository root: `npm run dev:copilot`, or `./scripts/start.sh` for eve
 bindings to the host's read endpoints; `result_fields` limits what the model sees of each row), `registry.yaml` (use cases), `runtime.yaml` (router threshold, guards, session
 limits, messages), `prompts/*.md`. Check a directory with `python -m copilot.cli config-validate config`.
 
+- A use case with `requires_context: [document_id]` is offered to the router only while the screen sends that context
+  key (a document chosen with the panel's "+"); `router.context_notes` adds a line to the router's instructions while
+  the key is there (the value itself is never sent, so a recording replays for any case or document).
+  `router.context_fallbacks` (`document_id: ask_document`) answers a message the router cannot place with confidence
+  (a misspelt or vague question) with that use case while the key is there, instead of asking the user to say more;
+  it acts after the router's answer, so no recorded request changes. The use case must be a read use case that
+  requires that key; a decline still declines.
+- A tool's `value_words` puts the host's values in words before the model sees them (`not_confirmed` as "not
+  confirmed"); a `compute` block may read dotted paths (`figures.rows`) and carry each year's `status`.
+- A tool's `trend` block lays out how the host's figures moved (`copilot/trend.py`): `series` for periods as rows (a
+  bank statement's months: amounts, counts, totals, highest and lowest, the closing balance's move) and `lines` for
+  lines across periods (statements year on year: the change and the percentage, with the working). A use case's
+  `output.rows_from: results` shows that table exactly as the tool laid it out, under the listed columns some row fills;
+  the model writes only the sentence and copies no cell.
+- A draft use case with `from_answer: true` calls no tool: it writes from the conversation's previous answer, every
+  number in it must appear in that answer, and an act's `from_draft` may list several drafts it sends.
+
+What the screen sends, how a question is routed, which engine route each tool reads, what one document's read holds and
+how to see a conversation's context, route, tool calls and model calls in the store:
+[docs/case-assistant-context.md](../../docs/case-assistant-context.md).
+
 ## API
 
 `POST /chat` `{message, session_id?, context}` streams `session` then `result` (or `error`) as server-sent events;
@@ -65,6 +86,7 @@ changes the recorded requests, so the set fails with a replay miss until you re-
 ```sh
 PYTHONPATH=. .venv/bin/python scripts/record_golden.py            # report only; calls the model, needs the key
 PYTHONPATH=. .venv/bin/python scripts/record_golden.py --write    # and replace the recordings
+PYTHONPATH=. .venv/bin/python scripts/record_golden.py --write --reuse   # only new or changed requests reach the model
 ```
 
 `tests/fixtures/e2e.yaml` holds the questions the integration screen test (`e2e/integration/assistant.spec.ts`) asks, against the

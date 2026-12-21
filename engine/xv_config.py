@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 Grain = Literal["document", "year", "month", "return_period"]
 Combine = Literal["each", "as_is", "sum", "latest"]
-CompareMethod = Literal["exact", "name", "name_parts", "amount", "none"]
+CompareMethod = Literal["exact", "name", "name_parts", "amount", "nil", "none"]
 SourceRole = Literal["judged", "reference"]
 Coverage = Literal["every_account", "any_account"]
 DocumentsDiffer = Literal["review", "first", "latest"]
@@ -53,6 +53,7 @@ METHOD_KINDS: dict[str, frozenset[str]] = {
     "name": frozenset({"name"}),
     "name_parts": frozenset({"name"}),
     "amount": frozenset({"amount", "number"}),
+    "nil": frozenset({"amount", "number", "text", "flag"}),
     "none": frozenset(FieldKind.__args__),  # type: ignore[attr-defined]
 }
 
@@ -156,7 +157,7 @@ def _check_limit(method: str, tolerance: str | None, limit: Limit | None, where:
         raise ValueError(f"{where}: an amount comparison is limited by a percentage or a rupee amount")
     if method in ("name", "name_parts") and limit.similarity is None:
         raise ValueError(f"{where}: a name comparison is limited by how alike the names must be")
-    if method in ("exact", "none"):
+    if method in ("exact", "nil", "none"):
         raise ValueError(f"{where}: this comparison takes no limit")
 
 
@@ -171,10 +172,21 @@ class CompareSpec(Strict):
     """amount only: the source every other source is measured against (its label, or its document
     type), each leg with that source's own tolerance or this one. Without a base, every source must be
     within the tolerance of the largest."""
+    adverse: list[str] = Field(default_factory=list)
+    """nil only: patterns (regular expressions, case ignored) that make a stated text adverse ("SMA",
+    "suit filed"). A nil comparison holds each source on its own: an amount above zero, or a text one of
+    these patterns finds, fails."""
 
     @model_validator(mode="after")
     def _check(self) -> "CompareSpec":
         _check_limit(self.method, self.tolerance, self.limit, "the comparison")
+        if self.adverse and self.method != "nil":
+            raise ValueError("adverse patterns are for a nil comparison")
+        for p in self.adverse:
+            try:
+                re.compile(p)
+            except re.error as e:
+                raise ValueError(f"adverse pattern {p!r} does not compile: {e}") from e
         if self.method == "amount" and self.tolerance is None and self.limit is None:
             raise ValueError("an amount comparison needs a limit: a percentage, a rupee amount, or a shared limit")
         if self.method in ("name", "name_parts") and self.tolerance is None and self.limit is None:
@@ -295,17 +307,18 @@ class WindowsSpec(Strict):
 # ---------------------------------------------------------------------------
 
 class RowFilter(Strict):
-    """Keeps the table rows whose `column` matches one of `values` (case ignored)."""
+    """Keeps the table rows whose `column` matches one of `values` (case ignored); with `exclude`, the rows
+    whose column does not match (a row with the column empty is then kept)."""
     column: str
     values: list[str] = Field(min_length=1)
     match: Literal["equals", "contains"] = "contains"
+    exclude: bool = False
 
     def keeps(self, cell: object) -> bool:
         text = str(cell or "").strip().lower()
-        if not text:
-            return False
         wanted = [v.strip().lower() for v in self.values]
-        return text in wanted if self.match == "equals" else any(w in text for w in wanted)
+        matched = bool(text) and (text in wanted if self.match == "equals" else any(w in text for w in wanted))
+        return not matched if self.exclude else matched
 
 
 class KeyPart(Strict):

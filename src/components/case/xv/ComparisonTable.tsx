@@ -622,6 +622,7 @@ function Result({ item }: { item: XvItem }) {
     return <Chip tone="positive">{t("crossVerification.table.agrees")}</Chip>;
   if (f.outcome === "incomplete")
     return <Chip tone="flag">{t("crossVerification.figures.incomplete")}</Chip>;
+  if (f.outcome === "error") return <Chip tone="flag">{t("crossVerification.figures.error")}</Chip>;
   if (f.outcome === "not_applicable")
     return <Chip tone="muted">{t("crossVerification.figures.notApplicable")}</Chip>;
   const gap = widestGap(f);

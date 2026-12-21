@@ -17,7 +17,7 @@ ALL = [*IN_SCOPE, *OUT_OF_SCOPE]
 
 
 def run(cfg, name, store=None, model=None):
-    return Ingestor(cfg, store or Store(), model, None).process_file("CASE", spec(name, fixture_doc(name)), fixture_doc(name))
+    return Ingestor(cfg, store or Store(), model, None).process_file("CASE", spec(name, fixture_doc(name)), fixture_doc(name), "bbg")
 
 
 @pytest.mark.parametrize("name", ALL)

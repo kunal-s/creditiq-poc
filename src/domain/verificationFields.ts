@@ -468,9 +468,11 @@ export function listText(cat: VerificationCatalogue, l: MemberListSpec): string 
 
 // --- Shared definitions in words ---
 
-/** A row filter in words: "Relationship contains director, promoter". */
+/** A row filter in words: "Relationship contains director, promoter"; one that excludes,
+ * "All rows except where Status contains closed". */
 export function filterText(f: RowFilter): string {
-  return t("admin.settings.fields.shared.filterSummary", {
+  const key = f.exclude ? "admin.settings.fields.shared.filterSummaryExcept" : "admin.settings.fields.shared.filterSummary";
+  return t(key, {
     column: fieldLabel(f.column),
     match: optionLabel("filter_match", f.match),
     values: f.values.join(", "),

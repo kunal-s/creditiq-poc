@@ -199,4 +199,4 @@ def documents(names: Iterable[str], word: str = "and") -> str:
 
 
 # The rule families' builders register themselves on import.
-from . import accounts, authority, identity, numbers, obligations  # noqa: E402,F401
+from . import accounts, authority, identity, lap, numbers, obligations  # noqa: E402,F401

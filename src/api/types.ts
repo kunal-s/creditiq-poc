@@ -6,6 +6,9 @@ import type { components } from "./schema.gen";
 type S = components["schemas"];
 
 export type CaseSummary = S["CaseSummary"];
+/** The opening Workbench, one page of in-flight cases with the counts over every case. */
+export type Dashboard = S["Dashboard"];
+export type DashboardReadiness = S["DashboardReadiness"];
 export type CaseDetail = S["CaseDetail"];
 export type CaseCreate = S["CaseCreate"];
 export type HeaderField = S["HeaderField"];
@@ -25,6 +28,7 @@ export type Classification = S["Classification"];
 export type ExitTier = Classification["exit_tier"];
 export type Candidate = S["Candidate"];
 export type FieldValue = S["FieldValue"];
+export type DocumentExtra = S["DocumentExtra"];
 export type FieldStatus = FieldValue["status"];
 export type FieldMethod = FieldValue["method"];
 export type Recalculation = S["Recalculation"];
@@ -32,6 +36,8 @@ export type RecalculationChange = S["RecalculationChange"];
 export type Evidence = S["Evidence"];
 export type Readiness = S["Readiness"];
 export type ChecklistItemState = S["ChecklistItemState"];
+/** Loan against property: a requirement that does not apply, and why (L-06.5). */
+export type NotApplicableItem = S["NotApplicableItem"];
 export type ChecklistStatus = ChecklistItemState["status"];
 export type ChecklistTaxonomy = S["ChecklistTaxonomySection"];
 export type ChecklistItemDef = S["ChecklistItemDef"];
@@ -63,6 +69,20 @@ export type Span = S["Span"];
 export type StrippedSpan = S["StrippedSpan"];
 export type CoverageRule = S["CoverageRule"];
 export type UploadResult = S["UploadResult"];
+/** A product a case is opened under, with the lists a case of it carries (config/app.yaml). */
+export type ProductMeta = S["ProductMeta"];
+/** The New appraisal form of one product (config/intake.yaml): its start rules and sections. */
+export type IntakeProduct = S["IntakeProduct"];
+export type IntakeSection = S["IntakeSection"];
+export type IntakeField = S["IntakeField"];
+export type IntakeFieldType = IntakeField["type"];
+export type IntakeIdentifier = S["IntakeIdentifier"];
+/** POST /api/cases/intake: the case and its files, created together. */
+export type IntakeCreated = S["IntakeCreated"];
+/** Why POST /api/cases/intake created nothing (its 422 detail). */
+export type IntakeRefusal = S["IntakeRefusal"];
+/** One row of a repeating section: each field with its own provenance (F-01.2). */
+export type GroupRow = NonNullable<CaseCreate["groups"]>[string][number];
 export type Party = S["Party"];
 export type PartyRole = Party["role"];
 export type DocumentTypeDef = S["DocumentTypeDef"];
@@ -77,6 +97,9 @@ export type CaseTypeMapping = S["CaseTypeMapping"];
 export type NewCaseTypeMapping = S["NewCaseTypeMapping"];
 /** Case document types of one name across appraisals, for the Administrator (F-09.10). */
 export type CaseDocumentTypeProposal = S["CaseDocumentTypeProposal"];
+/** A document type saved for every appraisal of one product (F-09.11); a person assigns it, never
+ * the classifier, and the appraisal then has its own type made from it. */
+export type UserDocumentType = S["UserDocumentType"];
 /** Where a field came from: the published schema, named by a person, or proposed by the model. */
 export type FieldOrigin = NonNullable<FieldValue["origin"]>;
 export type CaseProgress = S["CaseProgress"];
@@ -103,6 +126,7 @@ export type XvCounts = S["XvCounts"];
 export type XvRun = S["XvRun"];
 export type XvDecision = S["XvDecision"];
 export type XvDecisionKind = XvDecision["decision"];
+export type XvReopened = S["XvReopened"];
 export type XvDecisionRequest = S["XvDecisionRequest"];
 export type XvHighlight = S["XvHighlight"];
 export type XvFact = S["XvFact"];
@@ -119,6 +143,9 @@ export type PolicyAssessment = S["PolicyAssessment"];
 export type NormResult = S["NormResult"];
 export type NormOutcome = NormResult["outcome"];
 export type NormFamily = NormResult["family"];
+export type NormPart = S["NormPart"];
+export type NormStep = S["NormStep"];
+export type NormFigure = S["NormFigure"];
 export type PolicyCounts = S["PolicyCounts"];
 export type PolicyGroup = S["PolicyGroup"];
 export type PolicyGroupStatus = PolicyGroup["status"];
@@ -198,6 +225,9 @@ export type ConfigVersion = S["ConfigVersion"];
 export type DirectoryUser = S["DirectoryUser"];
 export type AuditEntry = S["AuditEntry"];
 export type AuditPage = S["AuditPage"];
+export type CaseTrail = S["CaseTrail"];
+export type OutboxMessage = S["OutboxMessage"];
+export type MessageRequest = S["MessageRequest"];
 export type PolicyConfig = S["PolicySection"];
 export type EditableSettings = S["EditableSettings"];
 export type EditableTolerance = S["EditableTolerance"];
@@ -240,3 +270,57 @@ export type FieldCheck = S["FieldCheck"];
 export type FieldTrialRequest = S["FieldTrialRequest"];
 export type FieldTrial = S["FieldTrial"];
 export type TrialCombined = S["TrialCombined"];
+
+/** A product of config/app.yaml; one with `form` set is created from its own form. */
+export type ProductOption = S["ProductMeta"];
+/** Loan against property: the form a case is created from (config/lap_intake.yaml). */
+export type LapForm = S["LapForm"];
+export type LapSection = S["LapSection"];
+export type LapField = S["LapField"];
+export type LapOption = S["LapOption"];
+export type LapRow = S["LapRow"];
+export type LapCaseCreate = S["LapCaseCreate"];
+export type LapCaseDetail = S["LapCaseDetail"];
+export type LapApplicant = S["LapApplicant"];
+export type LapProperty = S["LapProperty"];
+/** Changes to a loan against property case after it was created (L-03.7): each with a reason. */
+export type LapApplicantChange = S["LapApplicantChange"];
+export type LapPropertyChange = S["LapPropertyChange"];
+export type LapLoanChange = S["LapLoanChange"];
+export type LapRemoval = S["LapRemoval"];
+/** Loan against property, the intake extras: a pasted message read into proposed values (L-02.1),
+ * a form saved as a draft (L-02.4), the indicative eligibility from declared values (L-05), and the
+ * document types a person may assign by hand (TC-L14). */
+export type LapPrefill = S["LapPrefill"];
+export type LapProposedValue = S["LapProposedValue"];
+export type LapDraftBody = S["LapDraftBody"];
+export type LapDraft = S["LapDraft"];
+export type LapDraftSummary = S["LapDraftSummary"];
+export type IndicativeEligibility = S["IndicativeEligibility"];
+export type EligibilityLimit = S["EligibilityLimit"];
+export type LapDocumentType = S["LapDocumentType"];
+/** Loan against property: the legal, technical and RCU verifications of a case (L-15), and a change
+ * to one, sent with its reason. */
+export type LapVerifications = S["LapVerifications"];
+export type LapVerificationTask = S["LapVerificationTask"];
+export type LapVerificationKind = S["LapVerificationKind"];
+export type LapVerificationLabel = S["LapVerificationLabel"];
+export type LapVerificationDocument = S["LapVerificationDocument"];
+export type LapVerificationReport = S["LapVerificationReport"];
+export type LapReportDocument = S["LapReportDocument"];
+export type LapReportValue = S["LapReportValue"];
+export type LapReportTable = S["LapReportTable"];
+export type LapOutcomeEvidence = S["LapOutcomeEvidence"];
+export type LapRcuPack = S["LapRcuPack"];
+export type LapRcuPick = S["LapRcuPick"];
+export type LapVerificationChange = S["LapVerificationChange"];
+/** Loan against property: each applicant's income by program (L-20), and the analyst's choice of the
+ * program applied or of an other-income line, sent with its reason. */
+export type LapIncomeAssessment = S["LapIncomeAssessment"];
+export type LapApplicantIncome = S["ApplicantIncome"];
+export type LapIncomeProgram = S["IncomeProgram"];
+export type LapIncomeFigure = S["IncomeFigure"];
+export type LapIncomeFactor = S["IncomeFactor"];
+export type LapOtherIncomeLine = S["OtherIncomeLine"];
+export type LapIncomeChoiceRecord = S["IncomeChoiceRecord"];
+export type LapIncomeChoice = S["LapIncomeChoice"];

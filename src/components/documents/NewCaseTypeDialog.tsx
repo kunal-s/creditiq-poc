@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import type { LogicalDocument, ReviewItem } from "@/api/types";
+import type { CaseDocumentType, LogicalDocument, ReviewItem, UserDocumentType } from "@/api/types";
 import {
   Dialog,
   DialogContent,
@@ -11,8 +11,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { t } from "@/config/terminology";
+import { useCase, useLabels } from "@/domain/cases";
 import { useChecklist, useTaxonomy } from "@/domain/checklist";
-import { useMakeCaseDocumentType, useMapCaseDocumentType } from "@/domain/documents";
+import {
+  foldTypeName,
+  useMakeCaseDocumentType,
+  useMapCaseDocumentType,
+  useUseUserDocumentType,
+  useUserDocumentTypes,
+} from "@/domain/documents";
 import { refusal } from "@/domain/errors";
 import { useDecideReview } from "@/domain/review";
 
@@ -27,12 +34,15 @@ type Row = { key: number; name: string; hint: string };
  * fields to read. With no field named, the key fields are proposed from the
  * document and each waits in the review queue (F-15.8, F-17.7). It may be
  * set to count toward a checklist item that one document satisfies; a
- * mandatory item waits for a Credit Manager (F-09.9). Every step is the
- * engine's record: the type, its assignment and the mapping.
+ * mandatory item waits for a Credit Manager (F-09.9). The engine also saves
+ * the type for every appraisal of the product as it makes it, with no step of
+ * the person's; a name already saved is offered to use instead (F-09.11).
+ * Every step is the engine's record: the type, its assignment, the mapping and
+ * the saved type.
  *
  * Test ids: new-type-dialog, new-type-name, new-type-about, new-type-field,
- * new-type-hint, new-type-add-field, new-type-counts, new-type-reason,
- * new-type-create.
+ * new-type-hint, new-type-add-field, new-type-also-saved, new-type-counts,
+ * new-type-reason, new-type-saved-match, new-type-use-saved, new-type-create.
  */
 export function NewCaseTypeDialog({
   doc,
@@ -46,6 +56,10 @@ export function NewCaseTypeDialog({
   const make = useMakeCaseDocumentType(doc.case_id);
   const decide = useDecideReview();
   const map = useMapCaseDocumentType(doc.case_id);
+  const take = useUseUserDocumentType(doc.case_id);
+  const saved = useUserDocumentTypes(doc.case_id);
+  const kase = useCase(doc.case_id);
+  const labels = useLabels();
   const checklist = useChecklist(doc.case_id);
   const taxonomy = useTaxonomy();
   const [name, setName] = useState("");
@@ -64,8 +78,21 @@ export function NewCaseTypeDialog({
   );
   const chosen = items.find((i) => i.item_id === itemId);
   const named = rows.filter((r) => r.name.trim());
-  const busy = make.isPending || decide.isPending || map.isPending;
+  const busy = make.isPending || decide.isPending || map.isPending || take.isPending;
   const ready = name.trim().length > 0 && (!chosen?.blocking || reason.trim().length > 0) && !busy;
+  // A name saved already for the product is offered to use instead of being saved twice.
+  const match = name.trim()
+    ? (saved.data ?? []).find((s) => foldTypeName(s.name) === foldTypeName(name))
+    : undefined;
+  const product = kase.data?.product ? labels.product(kase.data.product).toLowerCase() : null;
+
+  const assign = async (made: CaseDocumentType) => {
+    await decide.mutateAsync({
+      id: item.id,
+      body: { decision: "assign", value: made.id, reason: null },
+    });
+    toast.success(t("caseType.created", { type: made.name }));
+  };
 
   const submit = async () => {
     setError(null);
@@ -74,12 +101,10 @@ export function NewCaseTypeDialog({
         name: name.trim(),
         description: about.trim() || null,
         fields: named.map((r) => ({ name: r.name.trim(), hint: r.hint.trim() || null })),
+        // The engine keeps this document's file name with the type it saves for the product.
+        document_id: doc.id,
       });
-      await decide.mutateAsync({
-        id: item.id,
-        body: { decision: "assign", value: made.id, reason: null },
-      });
-      toast.success(t("caseType.created", { type: made.name }));
+      await assign(made);
       if (chosen) {
         const mapped = await map.mutateAsync({
           typeId: made.id,
@@ -90,6 +115,17 @@ export function NewCaseTypeDialog({
         const status = mapped.mappings?.find((m) => m.item_id === chosen.item_id)?.status;
         if (status) toast.success(t(`caseType.mapping.${status}`, { item: chosen.name }));
       }
+      onClose();
+    } catch (e) {
+      setError(refusal(e) ?? t("caseType.failed"));
+    }
+  };
+
+  // The saved type, taken onto this appraisal and assigned, as choosing it from the row's list.
+  const takeSaved = async (s: UserDocumentType) => {
+    setError(null);
+    try {
+      await assign(await take.mutateAsync(s.id));
       onClose();
     } catch (e) {
       setError(refusal(e) ?? t("caseType.failed"));
@@ -118,6 +154,24 @@ export function NewCaseTypeDialog({
             data-testid="new-type-name"
           />
         </label>
+        {match && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded border border-info/25 bg-info-soft/60 px-2.5 py-1.5 text-[12px] text-foreground"
+            data-testid="new-type-saved-match"
+          >
+            <span className="min-w-0 flex-1">{t("caseType.savedMatch")}</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void takeSaved(match)}
+              className="h-7 rounded border border-primary/40 bg-surface px-2.5 text-[12px] font-medium text-primary hover:bg-primary/10 disabled:opacity-40"
+              data-testid="new-type-use-saved"
+            >
+              {t("caseType.useSaved")}
+            </button>
+          </div>
+        )}
         <label className="block">
           <span className="field-label">{t("caseType.about")}</span>
           <input
@@ -183,6 +237,12 @@ export function NewCaseTypeDialog({
           >
             <Plus className="h-3 w-3" aria-hidden /> {t("caseType.addField")}
           </button>
+          {/* The engine saves the type for the product as it makes it; a saved name is offered above. */}
+          {!match && (
+            <p className="text-[12px] text-muted-foreground" data-testid="new-type-also-saved">
+              {product ? t("caseType.alsoSaved", { product }) : t("caseType.alsoSavedProduct")}
+            </p>
+          )}
         </fieldset>
 
         {items.length > 0 && (

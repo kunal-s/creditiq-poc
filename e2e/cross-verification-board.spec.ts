@@ -1901,6 +1901,52 @@ test("each area keeps its passed checks closed, with the checks that did not app
   );
 });
 
+test("a set that agrees shows its members in the area, not in the passed list", async ({
+  page,
+}) => {
+  const api = new MockApi();
+  api.boards.set(
+    KESTREL,
+    boardWith((items) => {
+      for (const item of items) {
+        if (item.finding.rule_id === "ID-06")
+          item.finding.detail = {
+            columns: ["DIN", "Memorandum and articles of association", "Status"],
+            rows: [
+              {
+                label: "Meera Iyer",
+                cells: ["01234567", "✓", "agrees"],
+                flagged: false,
+                flagged_cells: [],
+              },
+              {
+                label: "Arjun Rao",
+                cells: ["07654321", "✓", "agrees"],
+                flagged: false,
+                flagged_cells: [],
+              },
+            ],
+          };
+      }
+      return items;
+    }),
+  );
+  await openBoard(page, api);
+  const members = section(page, "identity").locator(
+    '[data-testid="xv-agreed-members"][data-rule="ID-06"]',
+  );
+  await expect(members).toBeVisible();
+  await expect(members).toContainText("Director identifiers agree");
+  await expect(members).not.toContainText("disagree");
+  await expect(members).toContainText("Agrees");
+  await expect(members.locator("tbody tr")).toHaveCount(2);
+  await expect(members).toContainText("Meera Iyer");
+  const passed = section(page, "identity").getByTestId("xv-passed");
+  await expect(passed.locator("summary")).toContainText("Passed (3)");
+  await passed.locator("summary").click();
+  expect(await rules(passed.getByTestId("xv-passed-row"))).toEqual(["ID-02", "ID-03", "ID-07"]);
+});
+
 test("no area repeats its checks in a facts panel, and the board reads no facts", async ({
   page,
 }) => {

@@ -56,6 +56,10 @@ class IngestRequest(_C):
     """The published CreditIQ configuration version; the service refuses an unknown one (409) and echoes
     the one it used (F-00.3)."""
     files: list[IngestFile]
+    product: str | None = None
+    """The case's product (config/app.yaml `products`): the service classifies the files only among the switched-on
+    document types of that product or of every product (config/ingestion/document_types.json `products`). None: among
+    every switched-on type."""
 
 
 class IngestSource(_C):

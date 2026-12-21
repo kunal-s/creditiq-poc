@@ -62,7 +62,9 @@ test("an RM drafts the follow-up email, completes it on the card and sends it: t
     const panel = page.getByTestId("copilot-panel");
     const ask = panel.getByRole("textbox", { name: "Ask about this appraisal" });
 
-    await panel.getByRole("button", { name: "Draft an email to the customer about them" }).click();
+    await panel
+      .getByRole("button", { name: "Draft an email to the customer about the rejected documents" })
+      .click();
     await expect(panel).toContainText("Draft - not sent", { timeout: 30_000 });
     expect(
       await api.get(`/api/cases/${encodeURIComponent(id)}/messages`).then((r) => r.json()),
@@ -97,6 +99,40 @@ test("an RM drafts the follow-up email, completes it on the card and sends it: t
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: "asha@example.com", status: "recorded" });
     expect(sent[0]?.subject.length).toBeGreaterThan(0);
+  } finally {
+    await deleteCase(api, id);
+    await api.dispose();
+  }
+});
+
+test("an RM turns the assistant's answer into an email draft: written from that answer, with placeholders to fill", async ({
+  page,
+}) => {
+  const api = await asRole("rm");
+  const { id } = await createCase(api);
+  try {
+    const form = new FormData();
+    form.append("files", new Blob([OLD_EXCEL]), "old.xls");
+    form.append("files", new Blob([BROKEN_PDF]), "broken.pdf");
+    expect(
+      (await api.post(`/api/cases/${encodeURIComponent(id)}/files`, { multipart: form })).status(),
+    ).toBe(202);
+    await waitForProcessing(api, id);
+
+    await signedInAs(page, "rm");
+    await page.goto(`/appraisals/${id}/documents`);
+    await page.getByTestId("assistant-launcher").click();
+    const panel = page.getByTestId("copilot-panel");
+    await expect(panel.getByTestId("copilot-attach")).toHaveCount(0); // an RM does not read the extracted data
+    await panel.getByRole("button", { name: "Why was a document rejected?" }).click();
+    await expect(panel.getByTestId("copilot-row")).toHaveCount(2, { timeout: 30_000 });
+
+    await panel.getByTestId("copilot-answer-action").click();
+    const draft = panel.getByTestId("copilot-draft");
+    await expect(draft).toContainText("Draft - not sent", { timeout: 30_000 });
+    await expect(draft).toContainText("[Name]");
+    await expect(panel.getByRole("button", { name: "Send it" })).toBeVisible();
+    await expect(panel.getByRole("alert")).toHaveCount(0);
   } finally {
     await deleteCase(api, id);
     await api.dispose();

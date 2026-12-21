@@ -36,13 +36,19 @@ def lookup(
     *,
     case_id: str = "",
     config_version: str = "",
+    case_product: str | None = None,
 ) -> ApprovingAuthority:
     """The required authority. deviations: category -> [(norm id, label)];
-    unevaluated: [(norm id, label, category)] for norms that could not be assessed."""
+    unevaluated: [(norm id, label, category)] for norms that could not be assessed.
+    case_product: the case's product when it has a product of its own in the matrix (a loan against property
+    case: matched by its product, with that product's deviation rules); otherwise the products are matched by
+    the facilities, as business banking's are."""
     facilities = list(facilities)
     ladder = sorted(matrix.authorities, key=lambda a: a.level)
     by_key = {a.key: a for a in ladder}
-    products = [p for p in matrix.products if set(p.facilities) & set(facilities)]
+    own = case_product if any(p.case_product == case_product for p in matrix.products) else None
+    products = ([p for p in matrix.products if p.case_product == own] if own
+                else [p for p in matrix.products if p.case_product is None and set(p.facilities) & set(facilities)])
     mapped = {f for p in matrix.products for f in p.facilities}
     common = dict(
         case_id=case_id,
@@ -77,7 +83,7 @@ def lookup(
     # Positions on the ladder are levels: the publish check makes levels consecutive from 1.
     base = max(ladder.index(by_key[s.authority.key]) for s in steps)
 
-    rules = {r.category: r for r in matrix.deviations}
+    rules = {r.category: r for r in matrix.deviations if r.case_product == own}
     for category in category_order:
         found = deviations.get(category)
         rule = rules.get(category)
@@ -108,7 +114,8 @@ def lookup(
         widened = {c: list(v) for c, v in deviations.items()}
         for norm_id, label, category in unevaluated:
             widened.setdefault(category, []).append((norm_id, label))
-        could_rise_to = lookup(matrix, category_order, category_labels, facilities, amount_inr, widened).required
+        could_rise_to = lookup(matrix, category_order, category_labels, facilities, amount_inr, widened,
+                               case_product=case_product).required
 
     return ApprovingAuthority(
         outcome="determined", required=required, steps=steps, lower_bound=bool(unevaluated),
@@ -132,14 +139,18 @@ def from_assessment(matrix: ApprovalMatrixSection, policy_config: PolicySection,
             deviations.setdefault(norm.category, []).append((norm.id, norm.label))
         elif norm.outcome == "cannot_evaluate":
             unevaluated.append((norm.id, norm.label, norm.category))
+    # A loan against property case is judged by its own categories and its own product of the matrix.
+    lap = case.product == "lap" and policy_config.lap is not None
+    categories = policy_config.lap.deviation_categories if lap else policy_config.deviation_categories
     return lookup(
         matrix,
-        [c.key for c in policy_config.deviation_categories],
-        {c.key: c.label for c in policy_config.deviation_categories},
+        [c.key for c in categories],
+        {c.key: c.label for c in categories},
         case.facilities,
         case.amount_inr,
         deviations,
         unevaluated,
         case_id=case.id,
         config_version=assessment.config_version or "",
+        case_product=case.product if lap else None,
     )

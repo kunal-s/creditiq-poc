@@ -45,7 +45,7 @@ export const AREA_STATUS: Record<XvAreaStatus, { icon: LucideIcon; text: string;
  * is open, grey once decided, amber for a check that could not run, green for one that passed. */
 export function highlightMark(outcome: FindingOutcome, decided: boolean): string {
   if (outcome === "fail") return decided ? "border-l-muted-foreground/50" : "border-l-destructive";
-  if (outcome === "incomplete") return "border-l-flag";
+  if (outcome === "incomplete" || outcome === "error") return "border-l-flag";
   if (outcome === "pass") return "border-l-positive";
   return "border-l-border";
 }

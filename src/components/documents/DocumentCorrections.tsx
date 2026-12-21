@@ -1,15 +1,21 @@
 import { useState } from "react";
 import type { LogicalDocument } from "@/api/types";
 import { useDocViewer } from "@/components/docviewer/DocViewer";
-import { t, tOr } from "@/config/terminology";
-import { useDocumentTypes, useRetypePage, useSetDocumentPeriod } from "@/domain/documents";
+import { t } from "@/config/terminology";
+import {
+  MAX_DOCUMENT_TYPES,
+  pageRange,
+  useDocumentTypes,
+  useSetDocumentPeriod,
+  useSetDocumentTypes,
+} from "@/domain/documents";
 import { useCan } from "@/domain/session";
 import { cn } from "@/lib/utils";
-import { GradeChip } from "./chips";
+import { Chip } from "@/components/common/Panel";
 
 // Test ids: document-period, period-set-open, period-start, period-end, period-reason, period-save,
-// document-pages, document-page, page-also-in, page-type-open, page-type-select, page-type-reason,
-// page-type-save, page-type-queued.
+// document-types, type-change-open, type-change-pages, type-change-filter, type-change-option,
+// type-change-reason, type-change-save, type-change-locked, type-change-status.
 
 const FIELD =
   "w-full rounded border border-border bg-surface px-2 py-1.5 text-[12.5px] focus:outline-none focus:ring-2 focus:ring-primary/40";
@@ -156,157 +162,182 @@ export function DocumentPeriodRow({ caseId, doc }: { caseId: string; doc: Logica
   );
 }
 
-/** Every page of the document: its readability, the other documents of the file that hold the same page, and, for a
- * person who may decide, reading one page as another type in a document of its own. */
-export function DocumentPages({
-  caseId,
-  doc,
-  siblings,
-}: {
-  caseId: string;
-  doc: LogicalDocument;
-  /** The other documents read from the same file. */
-  siblings: LogicalDocument[];
-}) {
-  const viewer = useDocViewer();
+/** The types a document's pages are read as, for a person who may decide: one or more, chosen from the published
+ * list and the types made for this appraisal, with a reason the engine records. Each type is a document of its own
+ * over the same pages; the engine reads the pages again as each type added and sets aside a type taken off. */
+export function DocumentTypes({ caseId, group }: { caseId: string; group: LogicalDocument[] }) {
+  const lead = group[0]!;
   const types = useDocumentTypes();
   const mayDecide = useCan("review.decide");
-  const retype = useRetypePage(caseId, doc.id);
-  const [editing, setEditing] = useState<number | null>(null);
-  const [typeId, setTypeId] = useState("");
+  const save = useSetDocumentTypes(caseId, lead.id);
+  const current = [...new Set(group.flatMap((d) => (d.classification?.types ?? []).slice(0, 1)))];
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string[]>(current);
+  const [filter, setFilter] = useState("");
   const [reason, setReason] = useState("");
-  const [queued, setQueued] = useState<number | null>(null);
-  const holders = (n: number) =>
-    siblings.filter(
-      (s) =>
-        s.id !== doc.id &&
-        !["superseded", "duplicate"].includes(s.status) &&
-        (s.pages.some((p) => p.n === n) ||
-          (s.pages.length === 0 && s.page_from <= n && n <= s.page_to)),
+  const viewer = useDocViewer();
+  const reading = group.some((d) => d.type_change?.state === "reading");
+  if (!mayDecide) return null;
+  if (reading)
+    return (
+      <p className="text-[12px] text-muted-foreground" data-testid="type-change-locked">
+        {t("validation.documentTypes.locked")}
+      </p>
     );
-  const typeName = (d: LogicalDocument) =>
-    (d.classification?.types ?? []).map((id) => types.name(id)).join(" + ") ||
-    t("documents.table.none");
-  const choices = (types.data?.types ?? []).filter(
-    (x) => !(doc.classification?.types ?? []).includes(x.id),
+  const options = [
+    ...(types.data?.types ?? []).map((x) => ({ id: x.id, name: x.name })),
+    ...types.caseTypes.map((x) => ({ id: x.id, name: x.name })),
+  ];
+  const needle = filter.trim().toLowerCase();
+  // The types already chosen stay in sight whatever the filter says.
+  const shown = options.filter(
+    (o) => chosen.includes(o.id) || !needle || o.name.toLowerCase().includes(needle),
   );
-  const ready = Boolean(typeId && reason.trim()) && !retype.isPending;
+  const changed = chosen.length !== current.length || chosen.some((id) => !current.includes(id));
+  const full = chosen.length >= MAX_DOCUMENT_TYPES;
+  const ready = changed && chosen.length > 0 && Boolean(reason.trim()) && !save.isPending;
+  const toggle = (id: string) =>
+    setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
 
   return (
-    <div className="min-w-0" data-testid="document-pages">
-      <p className="field-label">{t("validation.pages")}</p>
-      <ul className="mt-1 divide-y divide-border border-y border-border text-[12px]">
-        {doc.pages.map((p) => {
-          const also = holders(p.n);
-          return (
-            <li key={p.n} className="py-1.5" data-testid="document-page" data-page={p.n}>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <button
-                  type="button"
-                  className="tabular text-primary hover:underline"
-                  onClick={() => viewer.open({ caseId, documentId: doc.id, page: p.n })}
-                >
-                  {t("validation.page")} {p.n}
-                </button>
-                <GradeChip grade={p.grade} />
-                {(p.reasons ?? []).length > 0 && (
-                  <span className="text-muted-foreground" data-testid="page-reasons">
-                    {(p.reasons ?? []).map((r) => tOr(`gradeReason.${r}`, r)).join(", ")}
-                  </span>
-                )}
-                {also.length > 0 && (
-                  <span className="text-muted-foreground" data-testid="page-also-in">
-                    {t("validation.alsoIn")}: {also.map(typeName).join(", ")}
-                  </span>
-                )}
-                {mayDecide && editing !== p.n && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditing(p.n);
-                      setTypeId("");
-                      setReason("");
-                    }}
-                    className="ml-auto text-[12px] font-medium text-primary hover:underline"
-                    data-testid="page-type-open"
-                  >
-                    {t("validation.pageType.action")}
-                  </button>
-                )}
-              </div>
-              {queued === p.n && (
-                <p
-                  className="mt-1 text-[12px] text-muted-foreground"
-                  data-testid="page-type-queued"
-                >
-                  {t("validation.pageType.queued")}
-                </p>
+    <div data-testid="document-types">
+      {!open && (
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            setChosen(current);
+            setFilter("");
+            setReason("");
+          }}
+          className="text-[12px] font-medium text-primary hover:underline"
+          data-testid="type-change-open"
+        >
+          {t("validation.documentTypes.action")}
+        </button>
+      )}
+      {open && (
+        <form
+          className="mt-1 grid max-w-md gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready)
+              save.mutate(
+                { typeIds: chosen, reason: reason.trim() },
+                { onSuccess: () => setOpen(false) },
+              );
+          }}
+        >
+          <p className="text-[12.5px] font-semibold text-foreground">
+            {t("validation.documentTypes.title")}
+          </p>
+          <p className="text-[12px] text-muted-foreground">{t("validation.documentTypes.help")}</p>
+          <p className="text-[12px] text-foreground" data-testid="type-change-pages">
+            {t("validation.documentTypes.pages", { pages: pageRange(lead) })}{" "}
+            <button
+              type="button"
+              onClick={() => viewer.open({ caseId, documentId: lead.id, page: lead.page_from })}
+              className="font-medium text-primary hover:underline"
+            >
+              {t("validation.openDocument")}
+            </button>
+          </p>
+          <label className="grid gap-1">
+            <span className="field-label">{t("validation.documentTypes.filter")}</span>
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={t("validation.documentTypes.filterPlaceholder")}
+              className={FIELD}
+              data-testid="type-change-filter"
+            />
+          </label>
+          <fieldset className="grid gap-1">
+            <legend className="field-label">
+              {t("validation.documentTypes.chosen", { n: chosen.length, max: MAX_DOCUMENT_TYPES })}
+            </legend>
+            <ul className="max-h-56 overflow-y-auto rounded border border-border bg-surface px-2 py-1 text-[12.5px]">
+              {shown.map((o) => {
+                const on = chosen.includes(o.id);
+                return (
+                  <li key={o.id}>
+                    <label className="flex items-center gap-2 py-0.5">
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        disabled={!on && full}
+                        onChange={() => toggle(o.id)}
+                        data-testid="type-change-option"
+                        data-type-id={o.id}
+                      />
+                      <span className={on ? "text-foreground" : "text-muted-foreground"}>
+                        {o.name}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+              {shown.length === 0 && (
+                <li className="py-0.5 text-muted-foreground">
+                  {t("validation.documentTypes.none")}
+                </li>
               )}
-              {editing === p.n && (
-                <form
-                  className="mt-2 grid max-w-md gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (ready)
-                      retype.mutate(
-                        { page: p.n, typeId, reason: reason.trim() },
-                        {
-                          onSuccess: () => {
-                            setEditing(null);
-                            setQueued(p.n);
-                          },
-                        },
-                      );
-                  }}
-                >
-                  <p className="text-[12.5px] font-semibold text-foreground">
-                    {t("validation.pageType.title", { page: p.n })}
-                  </p>
-                  <p className="text-muted-foreground">{t("validation.pageType.help")}</p>
-                  <label className="grid gap-1">
-                    <span className="field-label">{t("validation.pageType.type")}</span>
-                    <select
-                      value={typeId}
-                      onChange={(e) => setTypeId(e.target.value)}
-                      className={FIELD}
-                      data-testid="page-type-select"
-                    >
-                      <option value="">{t("validation.pageType.choose")}</option>
-                      {choices.map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="grid gap-1">
-                    <span className="field-label">{t("validation.pageType.reasonLabel")}</span>
-                    <input
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      maxLength={2000}
-                      placeholder={t("validation.pageType.reasonPlaceholder")}
-                      className={FIELD}
-                      data-testid="page-type-reason"
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    <Action disabled={!ready} testId="page-type-save">
-                      {t("validation.pageType.save")}
-                    </Action>
-                    <Cancel onClick={() => setEditing(null)}>
-                      {t("validation.pageType.cancel")}
-                    </Cancel>
-                  </div>
-                  {retype.isError && (
-                    <p className="text-critical-text">{t("validation.pageType.failed")}</p>
-                  )}
-                </form>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+            </ul>
+          </fieldset>
+          <label className="grid gap-1">
+            <span className="field-label">{t("validation.documentTypes.reasonLabel")}</span>
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={2000}
+              placeholder={t("validation.documentTypes.reasonPlaceholder")}
+              className={FIELD}
+              data-testid="type-change-reason"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Action disabled={!ready} testId="type-change-save">
+              {t("validation.documentTypes.save")}
+            </Action>
+            <Cancel onClick={() => setOpen(false)}>{t("validation.documentTypes.cancel")}</Cancel>
+          </div>
+          {save.isError && (
+            <p className="text-[12px] text-critical-text">{t("validation.documentTypes.failed")}</p>
+          )}
+        </form>
+      )}
     </div>
+  );
+}
+
+/** Where a change of type stands, on the document's row: being read again as the types chosen, or not read again. The
+ * engine says so (`type_change`); the row keeps saying it until the reading is done. */
+export function TypeChangeStatus({ group }: { group: LogicalDocument[] }) {
+  const types = useDocumentTypes();
+  const change =
+    group.find((d) => d.type_change?.state === "reading")?.type_change ??
+    group.find((d) => d.type_change?.state === "failed")?.type_change;
+  if (!change) return null;
+  const names = change.types.map(types.name).join(" + ");
+  if (change.state === "failed")
+    return (
+      <Chip tone="flag" title={t("validation.documentTypes.failedHelp")}>
+        <span data-testid="type-change-status" data-state="failed">
+          {t("validation.documentTypes.notRead", { types: names })}
+        </span>
+      </Chip>
+    );
+  return (
+    <span
+      className="inline-flex items-start gap-1.5 text-[11px] text-muted-foreground"
+      data-testid="type-change-status"
+      data-state="reading"
+    >
+      <span
+        className="mt-[5px] h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-info"
+        aria-hidden
+      />
+      {t("validation.documentTypes.reading", { types: names })}
+    </span>
   );
 }

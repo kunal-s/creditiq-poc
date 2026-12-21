@@ -3,7 +3,7 @@ import { useSpread } from "@/domain/findings";
 import { useApprovingAuthority } from "@/domain/policy";
 import { money, useDisplayUnit } from "@/domain/units";
 import { t } from "@/config/terminology";
-import { countParts } from "@/domain/policy";
+import { countParts, isLapPolicy } from "@/domain/policy";
 
 /** "2 deviations · 1 cannot be evaluated · 9 passed · 1 not applicable · FY 2025-26 · provisional
  * norms": the engine's counts, the year the financial figures come from, and whether the norms
@@ -41,7 +41,11 @@ export function PolicyHeader({
           {summary}
         </p>
       )}
-      <LendingHeadline caseId={caseId} policy={policy} />
+      {isLapPolicy(policy) ? (
+        <LapHeadline caseId={caseId} policy={policy} />
+      ) : (
+        <LendingHeadline caseId={caseId} policy={policy} />
+      )}
     </div>
   );
 }
@@ -83,6 +87,59 @@ function LendingHeadline({
           <dd className="font-semibold text-critical-text">{money(short, unit)}</dd>
         </div>
       )}
+      <div className="flex items-baseline gap-1.5">
+        <dt className="sr-only">{t("policy.headline.deviationsLabel")}</dt>
+        <dd className="text-foreground">{t("policy.headline.deviations", { n: deviations })}</dd>
+      </div>
+      {authority?.required && (
+        <div className="flex items-baseline gap-1.5">
+          <dt className="text-muted-foreground">{t("policy.headline.approver")}</dt>
+          <dd className="text-foreground" data-testid="lending-approver">
+            {authority.required.label}
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+/** A loan against property case's answer first: the loan asked, its loan to value against the cap, FOIR, the
+ * deviations and who must approve. Each figure is the engine's. */
+function LapHeadline({ caseId, policy }: { caseId: string; policy: PolicyAssessment | undefined }) {
+  const unit = useDisplayUnit();
+  const authority = useApprovingAuthority(caseId).data;
+  if (!policy) return null;
+  const figure = (id: string) => {
+    const n = policy.norms.find((x) => x.id === id);
+    if (!n) return null;
+    const evaluated = n.outcome === "pass" || n.outcome === "deviation";
+    const against = n.threshold_text
+      ? ` ${t("policy.lap.headline.against", { cap: n.threshold_text })}`
+      : "";
+    return evaluated ? `${n.actual_text ?? "—"}${against}` : t("policy.lap.headline.notEvaluated");
+  };
+  const loan = policy.norms.find((n) => n.id === "LN-15")?.actual;
+  const items: Array<[string, string, string]> = [
+    [
+      "loan",
+      t("policy.lap.headline.loan"),
+      loan === null || loan === undefined ? "—" : money(loan, unit),
+    ],
+    ["ltv", t("policy.lap.headline.ltv"), figure("LN-08") ?? "—"],
+    ["foir", t("policy.lap.headline.foir"), figure("LN-07") ?? "—"],
+  ];
+  const deviations = policy.counts?.deviations ?? 0;
+  return (
+    <dl
+      className="tabular mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-2 text-[13px]"
+      data-testid="lap-headline"
+    >
+      {items.map(([key, label, value]) => (
+        <div key={key} className="flex items-baseline gap-1.5" data-testid={`lap-headline-${key}`}>
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="text-[15px] font-semibold text-foreground">{value}</dd>
+        </div>
+      ))}
       <div className="flex items-baseline gap-1.5">
         <dt className="sr-only">{t("policy.headline.deviationsLabel")}</dt>
         <dd className="text-foreground">{t("policy.headline.deviations", { n: deviations })}</dd>

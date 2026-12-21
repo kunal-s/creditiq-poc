@@ -8,13 +8,10 @@ confirm that a PDF or an image actually opens.
 from __future__ import annotations
 
 import io
-import threading
 import zipfile
 from dataclasses import dataclass
 
-PDFIUM = threading.Lock()
-"""PDFium is not thread-safe: two pages rendered at once on the API's threads abort the process.
-Every use of pypdfium2 holds this lock."""
+from .pdfium_guard import PDFIUM
 
 # Supported formats (F-05.1) and their media types.
 PDF = "application/pdf"
@@ -126,7 +123,7 @@ def _check_pdf(data: bytes) -> Sniffed:
 
     if b"/Encrypt" in data:
         return Sniffed(PDF, "exception", "encrypted", "The PDF is password-protected.")
-    with PDFIUM:
+    with PDFIUM:  # pdfium is not thread-safe (engine/pdfium_guard.py)
         try:
             pdf = pdfium.PdfDocument(data)
         except pdfium.PdfiumError as e:
@@ -155,7 +152,7 @@ def _check_image(data: bytes, content_type: str) -> Sniffed:
 def pdf_page_count(data: bytes) -> int:
     import pypdfium2 as pdfium
 
-    with PDFIUM:
+    with PDFIUM:  # pdfium is not thread-safe (engine/pdfium_guard.py)
         pdf = pdfium.PdfDocument(data)
         try:
             return len(pdf)

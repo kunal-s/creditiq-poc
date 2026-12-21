@@ -24,6 +24,8 @@ products:      # every facility in config/app.yaml belongs to exactly one produc
   - {key: working_capital, label: Working capital, facilities: [cash_credit, overdraft, wcdl, packing_credit, post_shipment]}
   - {key: term, label: Term loan, facilities: [term_loan]}
   - {key: non_fund, label: Non-fund based, facilities: [bank_guarantee, letter_of_credit]}
+  # A loan against property case has no facilities: it is matched by its product (config/app.yaml `products`).
+  - {key: lap, label: Loan against property, case_product: lap}
 
 bands:         # per product, ascending; up_to_inr is inclusive; the last band is open
   working_capital:
@@ -37,6 +39,14 @@ bands:         # per product, ascending; up_to_inr is inclusive; the last band i
     - {up_to_inr: 30000000, authority: regional_credit_head, status: provisional}
     - {up_to_inr: 100000000, authority: zonal_credit_committee, status: provisional}
     - {up_to_inr: 350000000, authority: head_office_credit_committee, status: provisional}
+    - {authority: management_credit_committee, status: provisional}
+  # Loan against property: up to INR 50 lakh the Credit Officer, INR 1 crore Regional, INR 2.5 crore Zonal, INR 5 crore
+  # Head Office, above that the Management committee. Provisional: the bank's LAP bands have not been supplied.
+  lap:
+    - {up_to_inr: 5000000, authority: credit_officer, status: provisional}
+    - {up_to_inr: 10000000, authority: regional_credit_head, status: provisional}
+    - {up_to_inr: 25000000, authority: zonal_credit_committee, status: provisional}
+    - {up_to_inr: 50000000, authority: head_office_credit_committee, status: provisional}
     - {authority: management_credit_committee, status: provisional}
   non_fund:
     - {up_to_inr: 30000000, authority: credit_officer, status: provisional}
@@ -53,3 +63,11 @@ deviations:
   - {category: financial, levels_above: 1, status: provisional}
   - {category: security, levels_above: 1, at_least: zonal_credit_committee, status: provisional}
   - {category: documentation, levels_above: 1, status: provisional}
+
+# Loan against property: a rule for each of its own deviation categories (config/policy.yaml `lap`), counted from
+# the amount authority in the same way. Provisional, like the bands.
+  - {category: eligibility, case_product: lap, levels_above: 1, at_least: regional_credit_head, status: provisional}
+  - {category: income, case_product: lap, levels_above: 1, status: provisional}
+  - {category: property, case_product: lap, levels_above: 1, at_least: zonal_credit_committee, status: provisional}
+  - {category: legal, case_product: lap, levels_above: 1, at_least: zonal_credit_committee, status: provisional}
+  - {category: documentation, case_product: lap, levels_above: 1, status: provisional}

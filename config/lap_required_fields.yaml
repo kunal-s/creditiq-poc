@@ -1,0 +1,65 @@
+# Loan against property: the bare minimum each applicant and each property must show in the documents received
+# before the case goes to credit review (docs/lap-functional-requirements.md L-11, L-12; F-13.6). Business
+# banking's list is config/ingestion/fields.yaml `required_fields`; this one is loan against property's alone and
+# changes nothing there. Deployment bootstrap configuration, read directly like lap_intake.yaml (not a published
+# section): changing it needs no code change, only a restart of the engine. The engine checks the file when it
+# first reads it and refuses to start when it does not hold together.
+#
+# A field is missing for an applicant (or a property) when a document of that applicant (or property), of a type
+# named in `from`, is on file and none of those documents shows a value for it. A document not received is the
+# checklist's business, not this list's. Whose a document is (L-07.5): an applicant's as the checklist attributes
+# it (by PAN, then the last four digits of the Aadhaar number, then name); a property's by the owners' names it
+# shows, then the property's PIN code, a flat, plot, survey or CTS number another of its documents shows, or its
+# city (engine/lap/attribution.py). With one property, every property document is that property's.
+# A missing field shuts the gate (blocker `required_fields`) and is asked for on the query list; a person may
+# still send the case to credit review with a reason.
+#
+# Each requirement has:
+#   id      the key its gap is listed under, with the applicant's or the property's key ("pan:a1").
+#   label   how the gap names the field, inside a sentence.
+#   from    the document fields that supply it, as <document type>.<field> (config/ingestion/fields.yaml `types`);
+#           any one of them showing a value is enough.
+#   unless  a checkbox of the form's applicant (or property) row that, ticked, removes the requirement.
+#   stops   the loan against property cross-checks (config/crosschecks.yaml `lap_rules`) that cannot run without it.
+#   match   property requirements only: `owners`, the names a property's documents are told apart by; `place`, the
+#           text whose PIN code or city tells them apart when the names do not.
+
+applicant:
+  - id: name
+    label: name
+    from: [pan_card.name, aadhaar_masked.name, consumer_bureau_report.name, income_tax_return.taxpayer_name,
+           salary_slip.employee_name]
+    stops: [XL-01]
+  # Form 60 is given in place of a PAN.
+  - id: pan
+    label: PAN
+    from: [pan_card.pan, consumer_bureau_report.pan, income_tax_return.pan, form_16.employee_pan]
+    unless: form60
+    stops: [XL-20]
+  - id: date_of_birth
+    label: date of birth
+    from: [pan_card.date_of_birth, aadhaar_masked.date_of_birth, consumer_bureau_report.date_of_birth]
+
+property:
+  - id: owners
+    label: owners
+    from: [property_title.buyer_names, valuation_report.owner_names, property_tax_receipt.assessee_name]
+    match: owners
+    stops: [XL-13]
+  - id: address
+    label: address
+    from: [property_title.property_description, property_tax_receipt.property_address, valuation_report.property_address]
+    match: place
+    stops: [XL-15]
+
+# How a gap is named on the gate and asked for on the query list. Placeholders:
+#   {name}      the applicant's name, as on the form.
+#   {property}  the property as the checklist names it, with its city and PIN code ("Property 1 (Pune 411038)").
+#   {field}     the requirement's label.
+#   {subject}   the applicant's name or the property, as above.
+#   {stops}     the titles of the checks it stops (config/crosschecks.yaml), in `query_stops`.
+wording:
+  applicant_gap: "{name}: {field}"
+  property_gap: "{property}: {field}"
+  query: "The documents received do not show the {field} of {subject}{stops}. Please provide it."
+  query_stops: "; the check \"{stops}\" waits for it"

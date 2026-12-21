@@ -38,10 +38,11 @@ import logging
 import sqlite3
 from pathlib import Path
 
-from . import case_types, cases, completeness, figure_edits, jobs, recalculation
+from . import case_types, cases, completeness, corrections, figure_edits, jobs, recalculation
 from .configstore import reader
 from .contracts import ReviewDecisionRequest, ReviewItem
 from .db import log_decision, transaction
+from .lap import document_types as lap_document_types
 from .pipeline import effective_types, refresh_case
 from .review_items import close_item, reopen_item, resolve_escalation
 from .util import dumps, now_iso, stable_id
@@ -100,7 +101,7 @@ def decide(
     reason = (body.reason or "").strip() or None
     permissions = set(user["permissions"])
     decided_by = user["id"]
-    queue_reextract: str | None = None
+    retyped: dict | None = None
     # A decision that puts a person's value in force recalculates the case: what it reads now is kept, to say
     # afterwards what the change moved (engine/recalculation.py).
     change = _value_change(conn, item_id, body, user)
@@ -148,17 +149,24 @@ def decide(
             doc = _doc(conn, detail)
             _require(doc is not None, "the document no longer exists", 409)
             if decision == "assign":
-                # The closed list, or a type a person made for this case (F-09.8).
+                # The closed list, or a type a person made for this case (F-09.8). A loan against property case
+                # also takes its pending types (TC-L14): the service reads only published types, so such a
+                # document is not read again; the person's word is its type.
                 type_ids = {t.id for t in reader.load_document_types(root).types} | set(case_types.names(conn, case_id))
-                _require(isinstance(body.value, str) and body.value in type_ids,
+                by_hand = lap_document_types.assignable_ids(conn, root, case_id)
+                _require(isinstance(body.value, str) and body.value in type_ids | by_hand,
                          "assign needs a document type id from the closed list or one made for this case")
-                conn.execute(
-                    "UPDATE documents SET assigned_types = ?, status = 'classified' WHERE id = ?",
-                    (json.dumps([body.value]), doc["id"]),
-                )
+                # The same change as a document's types set on the Files tab (engine/corrections.py).
+                try:
+                    # Only this document's type: the other types its pages were read as stay as they are.
+                    others = [effective_types(r)[0] for r in corrections.same_pages(conn, doc)[1:] if effective_types(r)]
+                    retyped = corrections.apply_types(conn, root, case_id, doc, [*others, body.value], reason,
+                                                      user["id"], keep_item=item_id)
+                except corrections.CorrectionError as e:
+                    raise ReviewError(e.status, str(e)) from e
                 log.update(document_id=doc["id"], assigned_type=body.value,
-                           classification=json.loads(doc["classification"] or "null"))
-                queue_reextract = doc["id"]
+                           classification=json.loads(doc["classification"] or "null"), job_id=retyped["job_id"],
+                           types_change=retyped)
             elif decision == "waive":
                 log.update(document_id=doc["id"])
             else:
@@ -258,13 +266,11 @@ def decide(
             raise ReviewError(422, f"{kind} items are decided elsewhere")
 
         close_item(conn, item_id=item_id, decision=decision, reason=reason, decided_by=decided_by)
-        if queue_reextract:
-            log["job_id"] = jobs.enqueue(
-                conn, case_id=case_id, kind="reextract", payload={"document_id": queue_reextract}
-            )
         log_decision(conn, at=now_iso(), actor=user["id"], case_id=case_id, action="review.decided",
                      detail=dumps(log))
 
+    if retyped:
+        jobs.wake()
     refresh_case(conn, root, case_id)
     if change and before is not None:
         _record_recalculation(conn, root, case_id, change, before, decided_by)

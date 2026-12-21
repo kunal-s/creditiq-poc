@@ -4,9 +4,13 @@ so the two can never disagree. It reads stored answers and decisions but writes 
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
 from dataclasses import dataclass, field
+from pathlib import Path
 
+from .configstore import reader
 from .configstore.schema import TxnClassificationSection
 from .txn_intel import Context, Label, Txn, classify, cluster_key
 
@@ -32,10 +36,24 @@ class Final:
     needs_model: bool = False
 
 
-def load_state(conn: sqlite3.Connection, case_id: str, config_version: str) -> tuple[dict, dict]:
-    """The model's answers kept under this configuration, and the person's decisions, for one case."""
+def labels_version(root: Path) -> str:
+    """The version the model's answers are kept under: the published transaction classification alone, so a publish
+    that changes something else (a tolerance, a check) keeps them and only a change to the classification asks again."""
+    section = reader.load_txn_classification(root).model_dump(mode="json")
+    return "txn:" + hashlib.sha256(json.dumps(section, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def model_versions(root: Path) -> tuple[str, str]:
+    """The versions an answer may be kept under: the classification's own, then the published version, under which
+    answers were kept before (they are moved to the classification's version when next written)."""
+    return labels_version(root), reader.published_version(root)["version"]
+
+
+def load_state(conn: sqlite3.Connection, case_id: str, versions: tuple[str, ...]) -> tuple[dict, dict]:
+    """The model's answers kept under these versions (model_versions), and the person's decisions, for one case."""
+    marks = ", ".join("?" * len(versions))
     models = {(r["cluster_key"], r["direction"]): r for r in conn.execute(
-        "SELECT * FROM txn_model_labels WHERE case_id = ? AND config_version = ?", (case_id, config_version))}
+        f"SELECT * FROM txn_model_labels WHERE case_id = ? AND config_version IN ({marks})", (case_id, *versions))}
     overrides = {r["txn_id"]: r for r in conn.execute("SELECT * FROM txn_class_overrides WHERE case_id = ?", (case_id,))}
     return models, overrides
 

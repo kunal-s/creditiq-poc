@@ -6,9 +6,10 @@ import { checkRow } from "@/components/case/xv/styles";
 import { Chip } from "@/components/common/Panel";
 import { useDocViewer } from "@/components/docviewer/DocViewer";
 import { t } from "@/config/terminology";
-import { actualText, inputLabel, inputValue, normElementId } from "@/domain/policy";
+import { actualText, hasSteps, inputLabel, inputValue, normElementId } from "@/domain/policy";
 import { useDisplayUnit } from "@/domain/units";
 import { cn } from "@/lib/utils";
+import { NormSteps } from "./NormSteps";
 import { NormWorking } from "./NormWorking";
 
 /** A ratio's band against its configured values (the engine's): green within the norm, amber past
@@ -215,7 +216,10 @@ export function NormDetail({
 }) {
   const viewer = useDocViewer();
   useDisplayUnit();
-  const inputs = norm.outcome !== "not_applicable" ? (norm.inputs ?? []) : [];
+  // A loan against property norm comes with its working step by step, each figure with its document, page and
+  // printed line: that stands in place of the list of figures and the one-line working.
+  const stepped = hasSteps(norm);
+  const inputs = norm.outcome !== "not_applicable" && !stepped ? (norm.inputs ?? []) : [];
   return (
     <div
       id={id}
@@ -237,6 +241,7 @@ export function NormDetail({
           <X className="h-3 w-3" aria-hidden /> {t("crossVerification.evidence.close")}
         </button>
       </div>
+      {(norm.parts ?? []).length > 0 && <PartsTable norm={norm} />}
       {inputs.length > 0 && (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
           {inputs.map((input) => {
@@ -279,9 +284,68 @@ export function NormDetail({
         </ul>
       )}
       <div data-testid="norm-details">
-        <p className="field-label mb-1.5">{t("details.title")}</p>
-        <NormWorking caseId={caseId} norm={norm} />
+        <p className="field-label mb-1.5">
+          {stepped ? t("policy.working.steps.title") : t("details.title")}
+        </p>
+        {stepped ? (
+          <NormSteps caseId={caseId} norm={norm} />
+        ) : (
+          <NormWorking caseId={caseId} norm={norm} />
+        )}
       </div>
+    </div>
+  );
+}
+
+/** A loan against property norm for each applicant or property it was tested on: who, what is required, the
+ * actual and the result, with how the figure was reached where it matters ("on declared value"). */
+function PartsTable({ norm }: { norm: NormResult }) {
+  return (
+    <div className="min-w-0" data-testid="norm-parts">
+      <table className="w-full table-fixed text-left text-[12px] [&_td]:break-words [&_th]:break-words">
+        <caption className="field-label mb-1 text-left">{t("policy.parts.title")}</caption>
+        <thead>
+          <tr className="text-muted-foreground">
+            <th scope="col" className="py-1 pr-3 font-normal">
+              {t("policy.parts.who")}
+            </th>
+            <th scope="col" className="py-1 pr-3 font-normal">
+              {t("policy.parts.required")}
+            </th>
+            <th scope="col" className="py-1 pr-3 font-normal">
+              {t("policy.parts.actual")}
+            </th>
+            <th scope="col" className="py-1 font-normal">
+              {t("policy.parts.result")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {(norm.parts ?? []).map((part) => (
+            <tr
+              key={part.key}
+              className="border-t border-border align-top"
+              data-testid="norm-part"
+              data-part={part.key}
+              data-outcome={part.outcome}
+            >
+              <th scope="row" className="py-1 pr-3 text-left font-medium">
+                {part.label}
+              </th>
+              <td className="py-1 pr-3">{part.required}</td>
+              <td className="tabular py-1 pr-3">
+                {part.actual_text ?? (part.missing ?? []).join(", ") ?? "—"}
+                {part.basis_note && (
+                  <span className="block text-muted-foreground" data-testid="norm-part-basis">
+                    {part.basis_note}
+                  </span>
+                )}
+              </td>
+              <td className="py-1">{t(`policy.outcome.${part.outcome}`)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

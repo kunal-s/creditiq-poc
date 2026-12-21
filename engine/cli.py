@@ -1,7 +1,7 @@
 """creditiq CLI: case inspection, the configuration store (validate,
 publish, version, diff), RBL's reference record (template, import, show;
 F-25.1), cross-verification fields (try one against a case, the catalogue
-of what documents are read for) and the excluded-terms check. Scorecard commands land with F-26 in
+of what documents are read for, the report of a case store) and the excluded-terms check. Scorecard commands land with F-26 in
 docs/functional-requirements.md.
 
 Publishing re-runs every case's checks afterwards (FRD principle 3), unless
@@ -332,6 +332,29 @@ def _cmd_check_excluded_terms(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_xv_report(args: argparse.Namespace) -> int:
+    """The cross-verification report of a case store (engine/scoring.py), written as JSON; with --against,
+    what moved since an earlier report."""
+    from datetime import date
+
+    from . import scoring
+
+    root = Path(args.data_root).resolve()
+    if args.refresh and root == Path(DEFAULT_DATA_ROOT).resolve():
+        print("--refresh re-runs every case's checks: run it on a test copy (--data-root), not the team's data root",
+              file=sys.stderr)
+        return 2
+    out = scoring.report(root, refresh=args.refresh, label=args.label, only=args.case or None)
+    path = Path(args.out) if args.out else Path("workflow/reports") / f"xv-{args.label}-{date.today().isoformat()}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(out, indent=2, sort_keys=True, default=str))
+    print(f"{out['cases']} cases, outcomes {out['outcomes']}, errors {len(out['errors'])}: {path}")
+    if args.against:
+        lines = scoring.compare(json.loads(Path(args.against).read_text()), out)
+        print("\n".join(lines) if lines else "nothing moved")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="creditiq")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -420,6 +443,16 @@ def build_parser() -> argparse.ArgumentParser:
     xv_cat.add_argument("--type", help="one document type")
     xv_cat.add_argument("--data-root", default=DEFAULT_DATA_ROOT)
     xv_cat.set_defaults(func=_cmd_xv_catalogue)
+    xv_rep = xv_sub.add_parser("report", help="what every check found on every case, the bank credits by category, "
+                                              "the entities resolved and the model calls, as JSON")
+    xv_rep.add_argument("--label", default="report", help="names the report, e.g. baseline")
+    xv_rep.add_argument("--refresh", action="store_true",
+                        help="refresh each case first as a publish does (no model calls); test copies only")
+    xv_rep.add_argument("--case", action="append", help="only this case (repeatable)")
+    xv_rep.add_argument("--out", help="where to write the JSON (default workflow/reports/xv-<label>-<date>.json)")
+    xv_rep.add_argument("--against", help="an earlier report: print what moved")
+    xv_rep.add_argument("--data-root", default=DEFAULT_DATA_ROOT)
+    xv_rep.set_defaults(func=_cmd_xv_report)
 
     check = sub.add_parser("check", help="static checks")
     check_sub = check.add_subparsers(dest="check_command", required=True)

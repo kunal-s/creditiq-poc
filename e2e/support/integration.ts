@@ -44,13 +44,15 @@ export function sourcingMessage(borrower: string): string {
  * one, so a spec is not held hostage by a case an earlier run left behind.
  */
 export async function createCase(page: Page, borrower: string): Promise<string> {
+  // The screen opens on business banking. No document is attached here: a spec pins the case's as_of
+  // before its documents are read, then uploads them from the case's Files.
   await page.goto("/appraisals/new");
   await page.getByTestId("channel-email").click();
   await page.getByTestId("message-input").fill(sourcingMessage(borrower));
   const read = page.getByRole("button", { name: "Read the message" });
   await expect(read).toBeEnabled();
   await read.click();
-  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("message-view")).toBeVisible();
 
   // The RM confirms the borrower on the proposal. It is typed rather than taken
   // from what the message pass read, because these names carry a unique number

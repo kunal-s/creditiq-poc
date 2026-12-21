@@ -1,12 +1,13 @@
 // The Files tab: a person's corrections on a document. Its period, as read or as a person set it, and setting it
-// where none was found; each page with the other documents of the file that hold it; and reading one page as
-// another type, in a document of its own. Every change goes to the engine with its reason.
+// where none was found; and the types the document's pages are read as, one or more, each a document of its own over
+// the same pages, shown as one row, with where the reading again stands. Every change goes to the engine with its
+// reason.
 import { expect, test, type Page } from "@playwright/test";
 import { DOCUMENTS, KESTREL, RM } from "./fixtures/data";
 import { MockApi, signedIn } from "./support/api";
 
-function withCorrections(api: MockApi) {
-  const docs = DOCUMENTS.map((d) => {
+function withCorrections(api: MockApi, extra: typeof DOCUMENTS = []) {
+  const docs = [...DOCUMENTS, ...extra].map((d) => {
     if (d.id === "doc-bank")
       return {
         ...d,
@@ -18,14 +19,10 @@ function withCorrections(api: MockApi) {
   });
   api.documents.set(KESTREL, docs);
   const sent: { url: string; body: unknown }[] = [];
-  api.on(
-    "POST",
-    new RegExp(`^/api/cases/${KESTREL}/documents/doc-bank/pages/(\\d+)/type$`),
-    (req) => {
-      sent.push({ url: req.url(), body: req.postDataJSON() });
-      return { json: { job_id: "job-1" } };
-    },
-  );
+  api.on("PUT", new RegExp(`^/api/cases/${KESTREL}/documents/doc-bank/types$`), (req) => {
+    sent.push({ url: req.url(), body: req.postDataJSON() });
+    return { json: { job_id: "job-1" } };
+  });
   api.on("PUT", new RegExp(`^/api/cases/${KESTREL}/documents/doc-bank/period$`), (req) => {
     sent.push({ url: req.url(), body: req.postDataJSON() });
     return { json: { job_id: null } };
@@ -60,26 +57,63 @@ test("a period not found is said so and a person sets it with a reason", async (
     ]);
 });
 
-test("a page another document of the file also holds says so, and one page is read as another type", async ({
+test("the pages are not listed one by one; the change of type names the pages it reads", async ({
+  page,
+}) => {
+  const { api } = withCorrections(new MockApi());
+  const row = await openBank(page, api);
+  await expect(row.getByTestId("document-page")).toHaveCount(0);
+  await row.getByTestId("type-change-open").click();
+  await expect(row.getByTestId("type-change-pages")).toContainText(
+    "Read again from p3–9 of the file.",
+  );
+});
+
+test("a document is given a second type with a reason, and the pages are read again", async ({
   page,
 }) => {
   const { api, sent } = withCorrections(new MockApi());
   const row = await openBank(page, api);
-  const third = row.locator("[data-testid='document-page'][data-page='3']");
-  await expect(third.getByTestId("page-also-in")).toContainText("Also in:");
-  await expect(
-    row.locator("[data-testid='document-page'][data-page='4']").getByTestId("page-also-in"),
-  ).toHaveCount(0);
-  await third.getByTestId("page-type-open").click();
-  await expect(third.getByTestId("page-type-save")).toBeDisabled();
-  await third.getByTestId("page-type-select").selectOption({ index: 1 });
-  await third.getByTestId("page-type-reason").fill("This page is the registration certificate.");
-  await third.getByTestId("page-type-save").click();
-  await expect(third.getByTestId("page-type-queued")).toBeVisible();
-  expect(sent[0]!.url).toMatch(/\/pages\/3\/type$/);
-  expect((sent[0]!.body as { reason: string }).reason).toBe(
-    "This page is the registration certificate.",
+  await row.getByTestId("type-change-open").click();
+  const option = (id: string) =>
+    row.locator(`[data-testid='type-change-option'][data-type-id='${id}']`);
+  await expect(option("bank_statement")).toBeChecked();
+  await expect(row.getByTestId("type-change-save")).toBeDisabled();
+  await row.getByTestId("type-change-filter").fill("ITR");
+  // The type already chosen stays in sight whatever the filter says.
+  await expect(row.getByTestId("type-change-option")).toHaveCount(2);
+  await option("itr_ack").check();
+  await expect(row.getByTestId("type-change-save")).toBeDisabled();
+  await row.getByTestId("type-change-reason").fill("The return's acknowledgement is bound in.");
+  await row.getByTestId("type-change-save").click();
+  await expect(row.getByTestId("type-change-save")).toHaveCount(0);
+  expect(sent.map((s) => s.body)).toEqual([
+    {
+      type_ids: ["bank_statement", "itr_ack"],
+      reason: "The return's acknowledgement is bound in.",
+    },
+  ]);
+});
+
+test("documents read from the same pages, one per type, are one row naming every type", async ({
+  page,
+}) => {
+  const bank = DOCUMENTS.find((d) => d.id === "doc-bank")!;
+  const second = {
+    ...bank,
+    id: "doc-bank-itr",
+    classification: { ...bank.classification!, types: ["itr_ack"] },
+  };
+  const { api } = withCorrections(new MockApi(), [second]);
+  const row = await openBank(page, api);
+  await expect(row.getByTestId("document-type")).toContainText(
+    "Bank statement + ITR acknowledgement",
   );
+  await expect(
+    page.locator("[data-testid='tree-document'][data-document-id='doc-bank-itr']"),
+  ).toHaveCount(0);
+  // The change of type is said once for the row.
+  await expect(row.getByTestId("type-change-open")).toHaveCount(1);
 });
 
 test("a role that cannot decide sees the period and the pages without the actions", async ({
@@ -88,7 +122,58 @@ test("a role that cannot decide sees the period and the pages without the action
   const { api } = withCorrections(new MockApi());
   const row = await openBank(page, api, RM);
   await expect(row.getByTestId("document-period")).toBeVisible();
-  await expect(row.getByTestId("document-page")).toHaveCount(7);
   await expect(row.getByTestId("period-set-open")).toHaveCount(0);
-  await expect(row.getByTestId("page-type-open")).toHaveCount(0);
+  await expect(row.getByTestId("type-change-open")).toHaveCount(0);
+});
+
+const READING = {
+  state: "reading" as const,
+  types: ["bank_statement", "itr_ack"],
+  job_id: "job-1",
+};
+
+test("while the pages are read again the row says so, and the type cannot be changed again", async ({
+  page,
+}) => {
+  const bank = DOCUMENTS.find((d) => d.id === "doc-bank")!;
+  const { api } = withCorrections(new MockApi());
+  api.documents.set(
+    KESTREL,
+    api.documents.get(KESTREL)!.map((d) => (d.id === bank.id ? { ...d, type_change: READING } : d)),
+  );
+  const row = await openBank(page, api);
+  const status = row.getByTestId("type-change-status");
+  await expect(status).toHaveAttribute("data-state", "reading");
+  await expect(status).toContainText("Reading again as Bank statement + ITR acknowledgement");
+  await expect(row.getByTestId("type-change-locked")).toBeVisible();
+  await expect(row.getByTestId("type-change-open")).toHaveCount(0);
+  // Read to the end: the row stops saying so, and says once what the pages are now read as.
+  api.documents.set(
+    KESTREL,
+    api.documents.get(KESTREL)!.map((d) => (d.id === bank.id ? { ...d, type_change: null } : d)),
+  );
+  await expect(page.getByText("Read again as Bank statement + ITR acknowledgement")).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(status).toHaveCount(0);
+  await expect(row.getByTestId("type-change-open")).toBeVisible();
+});
+
+test("pages that could not be read again say so on the row, and the type can be changed again", async ({
+  page,
+}) => {
+  const bank = DOCUMENTS.find((d) => d.id === "doc-bank")!;
+  const { api } = withCorrections(new MockApi());
+  api.documents.set(
+    KESTREL,
+    api.documents
+      .get(KESTREL)!
+      .map((d) =>
+        d.id === bank.id ? { ...d, type_change: { ...READING, state: "failed" as const } } : d,
+      ),
+  );
+  const row = await openBank(page, api);
+  await expect(row.getByTestId("type-change-status")).toHaveAttribute("data-state", "failed");
+  await expect(row.getByTestId("type-change-status")).toContainText("Not read again as");
+  await expect(row.getByTestId("type-change-open")).toBeVisible();
 });

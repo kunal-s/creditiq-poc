@@ -200,9 +200,12 @@ function Half({
 export function DocumentStatusList({
   items,
   sections,
+  plain = false,
 }: {
   items: ChecklistItemState[];
   sections: string[] | undefined;
+  /** No status symbol on each row: the status chip carries it (a loan against property case). */
+  plain?: boolean;
 }) {
   return (
     <div className="min-w-0 space-y-3" data-testid="document-status">
@@ -220,7 +223,7 @@ export function DocumentStatusList({
                   data-item={item.item_id}
                   data-status={item.status}
                 >
-                  <StatusMark status={item.status} className="mt-px" />
+                  {!plain && <StatusMark status={item.status} className="mt-px" />}
                   <span className="min-w-0 flex-1">
                     <span className="text-[13px] leading-[18px] text-foreground">{item.name}</span>
                     {item.blocking && open && (

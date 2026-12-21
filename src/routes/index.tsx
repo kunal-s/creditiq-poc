@@ -1,9 +1,8 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { AlertTriangle, ArrowUpRight, FileSearch, Plus, Sparkles } from "lucide-react";
 import { useState } from "react";
-import type { CaseSummary, ReviewItem, Stage } from "@/api/types";
-import { stageLabel, useCases } from "@/domain/cases";
-import { readyForCredit, useChecklists } from "@/domain/checklist";
+import type { CaseSummary, Dashboard, ReviewItem, Stage } from "@/api/types";
+import { stageLabel, useDashboard, useDashboardReadiness, WORKBENCH_PAGE } from "@/domain/cases";
 import { useReviewQueue } from "@/domain/review";
 import { useSession } from "@/domain/session";
 import { t } from "@/config/terminology";
@@ -77,29 +76,26 @@ function dayPart(): "morning" | "afternoon" | "evening" {
   return hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
 }
 
+/** The Workbench reads one page of the in-flight appraisals at a time, filtered by the engine, with the counts over
+ * every appraisal the person may see (GET /api/dashboard); readiness is counted in one request of its own and fills
+ * in when it arrives. Test ids: workbench-page, workbench-page-prev, workbench-page-next. */
 function Workbench() {
   const session = useSession();
-  const cases = useCases();
   const canReview = session?.user.permissions.includes("review.read") ?? false;
   const canCreate = session?.user.permissions.includes("case.create") ?? false;
   const review = useReviewQueue();
-  const list = cases.data ?? [];
-  const inProgress = list.filter((c) => c.stage !== "Completed");
-  const borrowers = new Set(inProgress.map((c) => c.borrower)).size;
-  const openItems = canReview
-    ? review.data?.length
-    : cases.data?.reduce((n, c) => n + c.open_review_items, 0);
-  const firstName = session?.user.name.split(" ")[0] ?? "";
   const [filter, setFilter] = useState<Filter>(ALL);
-  const checklists = useChecklists(inProgress.map((c) => c.id));
-  const ready = checklists.filter((q) => q.data && readyForCredit(q.data)).length;
-  const stages = [...new Set(list.map((c) => c.stage))];
-  const shown = list.filter(
-    (c) =>
-      (filter.stage === "" ? c.stage !== "Completed" : c.stage === filter.stage) &&
-      (!filter.mine || c.rm === session?.user.name) &&
-      (!filter.review || c.open_review_items > 0),
-  );
+  const [offset, setOffset] = useState(0);
+  const dashboard = useDashboard({ offset, ...filter });
+  const readiness = useDashboardReadiness();
+  const d = dashboard.data;
+  const openItems = canReview ? review.data?.length : d?.open_review_items;
+  const firstName = session?.user.name.split(" ")[0] ?? "";
+  const stages = d?.stages.map((s) => s.stage) ?? [];
+  const changeFilter = (f: Filter) => {
+    setFilter(f);
+    setOffset(0);
+  };
 
   return (
     <div className="space-y-5 px-4 py-5 sm:px-6">
@@ -128,9 +124,9 @@ function Workbench() {
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <Counter
             testId="counter-in-progress"
-            value={cases.data ? inProgress.length : "…"}
+            value={d ? d.in_progress : "…"}
             label={t("page.home.counter.inProgress")}
-            sub={t("page.home.counter.inProgressSub", { n: borrowers })}
+            sub={t("page.home.counter.inProgressSub", { n: d?.borrowers ?? 0 })}
             to="/"
           />
           <Counter
@@ -143,7 +139,7 @@ function Workbench() {
           />
           <Counter
             testId="counter-ready"
-            value={cases.data ? ready : "…"}
+            value={readiness.data ? readiness.data.ready : "…"}
             label={t("readinessGates.readyForCredit")}
             sub={t("console.kpi.readyNote")}
             to="/"
@@ -175,16 +171,16 @@ function Workbench() {
             </Link>
             <CaseFilters
               value={filter}
-              onChange={setFilter}
+              onChange={changeFilter}
               stages={stages}
               showOwner={session?.user.permissions.includes("case.read.all") ?? false}
             />
           </header>
-          <div className={cn(cases.data && shown.length > 0 ? "" : "p-4")}>
+          <div className={cn(d && d.items.length > 0 ? "" : "p-4")}>
             <QueryView
-              query={cases}
+              query={dashboard}
               loading={<LoadingBlock rows={4} className="border-0 p-0" />}
-              isEmpty={() => shown.length === 0}
+              isEmpty={(page) => page.items.length === 0}
               empty={{
                 title: t("state.noCases.title"),
                 description: t("state.noCases.description"),
@@ -198,48 +194,91 @@ function Workbench() {
                 ) : undefined,
               }}
             >
-              {() => <CasesTable cases={shown} />}
+              {(page) => (
+                <>
+                  <CasesTable cases={page.items} />
+                  <Pager page={page} onPage={setOffset} />
+                </>
+              )}
             </QueryView>
           </div>
         </section>
 
         <NeedsAttention
           canReview={canReview}
-          cases={list}
+          dashboard={d}
           review={review.data}
-          loading={canReview ? review.isLoading : cases.isLoading}
+          loading={canReview ? review.isLoading : dashboard.isLoading}
           error={canReview ? review.error : null}
           onRetry={() => void review.refetch()}
         />
       </div>
-      {cases.data && list.length > 0 && (
+      {d && d.cases > 0 && (
         <Portfolio
-          stages={stages}
-          list={list}
-          ready={ready}
-          blocking={checklists.reduce((n, q) => n + (q.data?.blocking_open ?? 0), 0)}
+          dashboard={d}
+          ready={readiness.data?.ready}
+          blocking={readiness.data?.blocking}
         />
       )}
     </div>
   );
 }
 
+/** Which appraisals of the filtered list this page shows, and the way to the pages before and after it. */
+function Pager({ page, onPage }: { page: Dashboard; onPage: (offset: number) => void }) {
+  if (page.total === 0) return null;
+  const button =
+    "h-8 rounded border border-border bg-surface px-3 text-[12px] font-medium text-foreground hover:bg-muted disabled:opacity-40";
+  return (
+    <nav
+      aria-label={t("page.home.pager.label")}
+      className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2 text-[12px] text-muted-foreground"
+    >
+      <span className="tabular" data-testid="workbench-page">
+        {t("page.home.pager.shown", {
+          from: Math.min(page.offset + 1, page.total),
+          to: Math.min(page.offset + page.items.length, page.total),
+          total: page.total,
+        })}
+      </span>
+      <span className="flex gap-2">
+        <button
+          type="button"
+          className={button}
+          disabled={page.offset === 0}
+          onClick={() => onPage(Math.max(0, page.offset - WORKBENCH_PAGE))}
+          data-testid="workbench-page-prev"
+        >
+          {t("page.home.pager.previous")}
+        </button>
+        <button
+          type="button"
+          className={button}
+          disabled={page.offset + WORKBENCH_PAGE >= page.total}
+          onClick={() => onPage(page.offset + WORKBENCH_PAGE)}
+          data-testid="workbench-page-next"
+        >
+          {t("page.home.pager.next")}
+        </button>
+      </span>
+    </nav>
+  );
+}
+
 /** The book at a glance, as the original design: what is open, ready and blocked, and how the
- * appraisals spread across the stages. */
+ * appraisals spread across the stages. Ready and blocking fill in when their count arrives. */
 function Portfolio({
-  stages,
-  list,
+  dashboard,
   ready,
   blocking,
 }: {
-  stages: Stage[];
-  list: CaseSummary[];
-  ready: number;
-  blocking: number;
+  dashboard: Dashboard;
+  ready: number | undefined;
+  blocking: number | undefined;
 }) {
-  const byStage = stages.map((st) => ({ st, n: list.filter((c) => c.stage === st).length }));
+  const byStage = dashboard.stages.map((s) => ({ st: s.stage, n: s.count }));
   const max = Math.max(1, ...byStage.map((b) => b.n));
-  const open = list.filter((c) => c.stage !== "Completed").length;
+  const open = dashboard.in_progress;
   return (
     <section className="rounded border border-border bg-surface" data-testid="portfolio">
       <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
@@ -252,16 +291,16 @@ function Portfolio({
         <Glance
           label={t("page.home.portfolio.open")}
           value={open}
-          note={t("page.home.portfolio.openNote", { n: list.length })}
+          note={t("page.home.portfolio.openNote", { n: dashboard.cases })}
         />
         <Glance
           label={t("page.home.portfolio.ready")}
-          value={ready}
+          value={ready ?? "…"}
           note={t("console.kpi.readyNote")}
         />
         <Glance
           label={t("page.home.portfolio.blocking")}
-          value={blocking}
+          value={blocking ?? "…"}
           note={t("page.home.portfolio.blockingNote")}
         />
         <div className="min-w-0">
@@ -293,7 +332,7 @@ function Portfolio({
   );
 }
 
-function Glance({ label, value, note }: { label: string; value: number; note: string }) {
+function Glance({ label, value, note }: { label: string; value: number | string; note: string }) {
   return (
     <div className="min-w-0">
       <p className="field-label">{label}</p>
@@ -363,23 +402,24 @@ const MAX_ATTENTION = 3;
 
 function NeedsAttention({
   canReview,
-  cases,
+  dashboard,
   review,
   loading,
   error,
   onRetry,
 }: {
   canReview: boolean;
-  cases: CaseSummary[];
+  dashboard: Dashboard | undefined;
   review: ReviewItem[] | undefined;
   loading: boolean;
   error: unknown;
   onRetry: () => void;
 }) {
-  const borrower = (id: string) => cases.find((c) => c.id === id)?.borrower ?? id;
-  const flagged = cases.filter((c) => c.open_review_items > 0);
-  const pressingCase = [...flagged].sort((a, b) => b.open_review_items - a.open_review_items)[0];
-  const count = canReview ? (review?.length ?? 0) : flagged.length;
+  const borrower = (id: string) => dashboard?.names[id] ?? id;
+  // The engine sends the cases with the most open review items, most first.
+  const flagged: CaseSummary[] = dashboard?.attention ?? [];
+  const pressingCase = flagged[0];
+  const count = canReview ? (review?.length ?? 0) : (dashboard?.flagged ?? 0);
 
   return (
     <section

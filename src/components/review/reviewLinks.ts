@@ -18,6 +18,8 @@ export function reviewItemPath(kind: ReviewKind, caseId: string): string {
       return `/appraisals/${id}/cross-verification`;
     case "mapping":
       return `/appraisals/${id}/completeness`;
+    case "verification":
+      return `/appraisals/${id}/verifications`;
     case "transactions":
       return `/appraisals/${id}/policy`;
   }

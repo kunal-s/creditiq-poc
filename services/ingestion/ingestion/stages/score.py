@@ -89,6 +89,9 @@ def decide(cfg: IngestionConfig, doc_grade: str, cls: dict, fields: dict, checks
             tr = trules.tables.get(n) if trules else None
             if tr is not None and all(v.optional for v in (tr if isinstance(tr, list) else [tr])):
                 continue
+            kt = trules.table_keywords.get(n) if trules else None
+            if tr is None and kt is not None and kt.optional:
+                continue        # read by its headings or a form's rows only, and the type may lack it
             reasons.append({"kind": "table_missing", "table": n})
         elif t["status"] == "found" and t.get("method") == "model":
             reasons.append({"kind": "table_by_model", "table": n})

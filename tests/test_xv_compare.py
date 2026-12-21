@@ -215,3 +215,21 @@ class TestPassWhen:
         # 5% gap but only 5 rupees → within amount
         result = _amount_compare([100.0, 105.0], tol)
         assert result.outcome == "pass"
+
+
+def test_nil_holds_each_value_on_its_own_against_nil():
+    from engine.xv_compare import adverse
+
+    patterns = [r"\bSMA\b", r"(?<!no )suit\s+filed"]
+    assert [adverse(v, patterns) for v in ["0", "Nil", "", None, "Standard", "No suit filed"]] == [False] * 6
+    assert [adverse(v, patterns) for v in ["1,20,000", "SMA-2", "Suit filed"]] == [True] * 3
+
+
+def test_adverse_patterns_belong_to_a_nil_comparison_and_must_compile():
+    from engine.xv_config import CompareSpec
+
+    assert CompareSpec(method="nil", adverse=[r"\bSMA\b"]).adverse == [r"\bSMA\b"]
+    with pytest.raises(ValueError, match="nil comparison"):
+        CompareSpec(method="exact", adverse=["SMA"])
+    with pytest.raises(ValueError, match="does not compile"):
+        CompareSpec(method="nil", adverse=["(SMA"])

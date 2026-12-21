@@ -18,7 +18,7 @@ import httpx
 from pydantic_ai import RunContext
 from pydantic_ai.tools import Tool
 
-from . import compute
+from . import compute, trend
 from .config import PLACEHOLDER, CopilotConfig, ToolParam, ToolSpec
 from .identity import Principal
 
@@ -30,6 +30,8 @@ _NEXT = {
     "UNAVAILABLE": "The source could not be reached. Do not retry in this turn; say what is missing.",
 }
 _PY = {"string": str, "integer": int, "boolean": bool}
+_HANDED_AGAIN = ("This is the same answer you were already given; asking again does not change it. Do not call any tool "
+                 "again: write your reply from this answer now.")
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,7 @@ class ToolResult:
     message: str = ""
     truncated: bool = False
     fetched_at: str = ""
+    reply: str = ""  # said to the user as the whole reply when the turn ends on this result (a configured reason)
 
     def for_model(self) -> dict:
         if self.ok:
@@ -61,18 +64,20 @@ class ToolDeps:
     steps: int = 0
     seen: set = field(default_factory=set)
     results: list = field(default_factory=list)  # data from successful calls: the evidence for grounding
+    answered: dict = field(default_factory=dict)  # call key -> what the model was given for it, for a call that succeeded
+    handed_again: set = field(default_factory=set)  # call keys whose answer was handed back once already
 
 
 class ToolBlocked(Exception):
-    """A guard stopped the call. The turn ends; the model cannot argue with it."""
+    """A guard stopped the call, or the host's answer ends the turn. The model cannot argue with it."""
 
-    def __init__(self, reason: Literal["step_limit", "repeat_call"]):
+    def __init__(self, reason: Literal["step_limit", "repeat_call", "no_data"]):
         super().__init__(reason)
         self.reason = reason
 
 
-def _fail(spec: ToolSpec, code: ErrorCode, message: str = "") -> ToolResult:
-    return ToolResult(spec.name, False, error=code, message=message)
+def _fail(spec: ToolSpec, code: ErrorCode, message: str = "", reply: str = "") -> ToolResult:
+    return ToolResult(spec.name, False, error=code, message=message, reply=reply)
 
 
 def _json_schema(spec: ToolSpec) -> dict:
@@ -100,6 +105,17 @@ def _project(data: Any, fields: list[str]) -> Any:
     return data
 
 
+def _worded(data: Any, words: dict[str, dict[str, str]]) -> Any:
+    """The answer with each listed key's values put in words, at any depth (status: not_confirmed -> not confirmed)."""
+    if not words:
+        return data
+    if isinstance(data, list):
+        return [_worded(v, words) for v in data]
+    if isinstance(data, dict):
+        return {k: (words[k].get(v, v) if k in words and isinstance(v, str) else _worded(v, words)) for k, v in data.items()}
+    return data
+
+
 def _limit(data: Any, n: int) -> tuple[Any, bool]:
     if isinstance(data, list):
         return data[:n], len(data) > n
@@ -120,6 +136,21 @@ def _detail(r: httpx.Response) -> str:
     except (ValueError, AttributeError):
         return ""
     return d[:200] if isinstance(d, str) else ""
+
+
+def _counts(rows: list, fields: dict[str, dict[str, str]]) -> dict:
+    """The total and, for each field, how many rows hold each value under its configured words (empty values left out),
+    most frequent first."""
+    out: dict[str, Any] = {"total": len(rows)}
+    for f, words in fields.items():
+        tally: dict[str, int] = {}
+        for r in rows:
+            v = r.get(f) if isinstance(r, dict) else None
+            if v not in (None, ""):
+                key = words.get(str(v), str(v))
+                tally[key] = tally.get(key, 0) + 1
+        out[f"by_{f}"] = dict(sorted(tally.items(), key=lambda kv: (-kv[1], kv[0])))
+    return out
 
 
 class ToolCaller:
@@ -165,12 +196,19 @@ class ToolCaller:
             body = r.json()
         except ValueError:
             return _fail(spec, "UNAVAILABLE", "Unreadable answer.")
+        body = _worded(body, spec.value_words)
         if spec.compute:
             data, cut = compute.run(spec.compute, selected, body), False
             if not data["results"]:
                 return _fail(spec, "NOT_FOUND", "There are no financial statements on file to work it out from.")
+        elif spec.trend:
+            data, cut = trend.run(spec.trend, body), False
+            if not data["results"]:
+                return _fail(spec, "NOT_FOUND", spec.trend.none_found, reply=spec.trend.none_found)
         else:
             data, cut = _limit(_project(body, spec.result_fields), spec.row_limit)
+            if spec.count_by and isinstance(body, list) and body:
+                data = {"rows": data, "summary": _counts(body, spec.count_by)}
         return ToolResult(spec.name, True, data, truncated=cut, fetched_at=self._now())
 
 
@@ -183,6 +221,13 @@ def build_tools(cfg: CopilotConfig, names: list[str]) -> list[Tool]:
         async def run(ctx: RunContext[ToolDeps], _spec: ToolSpec = spec, **args: Any) -> dict:
             d = ctx.deps
             key = (_spec.name, json.dumps(args, sort_keys=True, default=str))
+            if d.block_repeat and key in d.answered and key not in d.handed_again and d.steps < d.max_steps:
+                # Asked again for what it already has: the host is not asked twice. The same answer is handed back
+                # once, with the instruction to answer from it; a third ask is blocked and ends the turn.
+                d.steps += 1
+                d.handed_again.add(key)
+                d.calls.append({"tool": _spec.name, "args": args, "ok": False, "error": "REPEATED", "at": ""})
+                return d.answered[key] | {"next": _HANDED_AGAIN}
             blocked = "repeat_call" if d.block_repeat and key in d.seen else "step_limit" if d.steps >= d.max_steps else None
             if blocked:
                 d.calls.append({"tool": _spec.name, "args": args, "ok": False, "error": "BLOCKED", "reason": blocked, "at": ""})
@@ -192,7 +237,12 @@ def build_tools(cfg: CopilotConfig, names: list[str]) -> list[Tool]:
             res = await d.caller.call(_spec, d.principal, d.slots, args)
             if res.ok:
                 d.results.append(res.data)
-            d.calls.append({"tool": _spec.name, "args": args, "ok": res.ok, "error": res.error, "at": res.fetched_at})
+                d.answered[key] = res.for_model()
+            call = {"tool": _spec.name, "args": args, "ok": res.ok, "error": res.error, "at": res.fetched_at}
+            d.calls.append(call | ({"reply": res.reply} if res.reply else {}))
+            if res.error in ("FORBIDDEN", "NOT_FOUND"):
+                # Asking again cannot change the answer: the turn ends here, rather than trusting the model not to retry.
+                raise ToolBlocked("no_data")
             return res.for_model()
 
         tools.append(Tool.from_schema(run, name=spec.name, description=spec.description, json_schema=_json_schema(spec), takes_ctx=True))

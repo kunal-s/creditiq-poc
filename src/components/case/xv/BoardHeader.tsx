@@ -7,7 +7,9 @@ function summaryLine(view: CrossVerificationView): string {
   if (view.items.length === 0) return t("crossVerification.summary.notRun");
   const { total, adjudicated } = view.counts;
   const open = total - adjudicated;
-  const notRun = view.items.filter((i) => i.finding.outcome === "incomplete").length;
+  const notRun = view.items.filter(
+    (i) => i.finding.outcome === "incomplete" || i.finding.outcome === "error",
+  ).length;
   if (total === 0)
     return notRun > 0
       ? t("crossVerification.summary.noneNotRun", { n: notRun })

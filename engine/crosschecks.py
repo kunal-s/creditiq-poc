@@ -23,6 +23,7 @@ never changes the outcome. engine/xv keeps the finding references and the run.
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections.abc import Callable
@@ -47,10 +48,11 @@ from .contracts import (
     PersonSet,
     TurnoverFigure,
 )
-from .db import transaction
+from .db import log_decision, transaction
+from .intake import declared_label, declared_phrase, declared_side
 from .names import compare_name_parts, name_parts, same_by_parts, normalise_name, similarity
-from .review_items import raise_item
-from .util import display_date, dumps, parse_date, parse_period, ranges_label, stable_id
+from .review_items import raise_item, reopen_item
+from .util import display_date, dumps, now_iso, parse_date, parse_period, ranges_label, stable_id
 
 inr = facts_module.inr
 
@@ -97,6 +99,7 @@ class Context:
     def __init__(self, root: Path, case: CaseDetail, facts: CaseFacts) -> None:
         from .completeness import applicable_items
 
+        self.root = root
         self.case = case
         self.facts = facts
         self.tolerances = {t.key: t for t in reader.load_tolerances(root).tolerances}
@@ -105,10 +108,14 @@ class Context:
         self.own_banks = alignment.own_bank_names
         self.fy_start = alignment.financial_year_start_month
         self.version = reader.published_version(root)["version"]
-        self.rules = reader.load_crosschecks(root).enabled_rules
+        self.rules = reader.load_crosschecks(root).rules_for(case.product)
         types = reader.load_document_types(root).types
         self.type_names = {t.id: t.name for t in types}
-        self.type_names[CASE_RECORD] = "Sourcing message"
+        # The case's own declaration: its sourcing message, or the intake form when it has none.
+        has_message = CASE_RECORD in facts.types_on_file
+        self.type_names[CASE_RECORD] = declared_label(has_message)
+        self.declared_side = declared_side(has_message)
+        self.declared_phrase = declared_phrase(has_message)
         self.type_names[facts_module.CASE_DOCUMENTS] = "Documents typed on this appraisal"
         self.provenance = {t.id: t.provenance for t in types if t.provenance}
         items = {i.id for i in applicable_items(root, case, None)[0]}
@@ -456,10 +463,12 @@ def _best_matches(ctx: Context, name: str, entries: list[PersonEntry]) -> list[i
     return [i for i, s in enumerate(scores) if s and s == top]
 
 
-def _not_named(person: str, absent: list[PersonSet]) -> str:
-    """ID-04: what a source lacks for a person, in words."""
+def _not_named(person: str, absent: list[PersonSet], declared: str = "") -> str:
+    """ID-04: what a source lacks for a person, in words; the case's own declaration is `declared` (the
+    sourcing message, or the intake form)."""
     parts = ["has no KYC on file"] if any(p.source == "director_kyc" for p in absent) else []
-    others = [f"the {_lower(p.label)}" for p in absent if p.source != "director_kyc"]
+    others = [declared if p.source == CASE_RECORD and declared else f"the {_lower(p.label)}"
+              for p in absent if p.source != "director_kyc"]
     if others:
         parts.append(f"is not named in {_join(others)}")
     return f"{person} {' and '.join(parts)}"
@@ -481,7 +490,7 @@ def _promoter_set(ctx: Context, rule: CrossCheckRule) -> list[Finding]:
         absent = [p for p, ok in zip(sets, named) if not ok]
         short |= {p.label for p in absent}
         if absent:
-            gaps.append(_not_named(person, absent))
+            gaps.append(_not_named(person, absent, ctx.declared_phrase))
         rows.append((person, [YES if ok else NO for ok in named], bool(absent)))
     sides = [_people_side(p.label, p.entries, differs=p.label in short, sources=[p.source]) for p in sets]
     detail = _rows([p.label for p in sets], rows)
@@ -539,7 +548,7 @@ def _memorandum_directors(ctx: Context, rule: CrossCheckRule) -> list[Finding]:
     sides = [s for s in (
         _people_side("Memorandum and articles", moa, sources=["memorandum_articles_of_association"]) if moa else None,
         _people_side("KYC received", kyc, sources=["director_kyc"]) if kyc else None,
-        _people_side("Sourcing message", message, sources=[CASE_RECORD]) if message else None) if s]
+        _people_side(ctx.type_names[CASE_RECORD], message, sources=[CASE_RECORD]) if message else None) if s]
     if not moa or not (kyc or message):
         return [_absent(ctx, rule, sides, note="Nothing to hold the memorandum's directors against.")]
     # A KYC or a name in the message accounts for the director it matches best: two directors with
@@ -552,7 +561,7 @@ def _memorandum_directors(ctx: Context, rule: CrossCheckRule) -> list[Finding]:
         if not (in_kyc or in_message):
             unaccounted.append(e.name)
         rows.append((e.name, [YES if in_kyc else NO, YES if in_message else NO], not (in_kyc or in_message)))
-    detail = _rows(["KYC received", "Sourcing message"], rows)
+    detail = _rows(["KYC received", ctx.type_names[CASE_RECORD]], rows)
     if unaccounted:
         sides[0].differs = True
         return [_finding(ctx, rule, "fail", sides, detail=detail, items=_join(unaccounted))]
@@ -768,7 +777,7 @@ def _turnover(ctx: Context, rule: CrossCheckRule) -> list[Finding]:
         years.append((y, by.get(left_key), right))
     if left_key == "declared" and not any(lf for _, lf, _ in years):
         # Nothing was declared: there is nothing to hold the evidence against.
-        return [_finding(ctx, rule, "not_applicable", [], note="No turnover was declared in the sourcing message.")]
+        return [_finding(ctx, rule, "not_applicable", [], note=f"No turnover was declared in {ctx.declared_phrase}.")]
     both = [(y, lf, rf) for y, lf, rf in years if lf and rf]
     if not both:
         present = [(y, lf, rf) for y, lf, rf in years if lf or rf]
@@ -1043,8 +1052,9 @@ def _year_end_balance(ctx: Context, rule: CrossCheckRule) -> list[Finding]:
 def _declared_accounts(ctx: Context, rule: CrossCheckRule) -> list[Finding]:
     declared = [a for a in ctx.facts.accounts if a.declared]
     if not declared:
-        note = ("The sourcing message names no account numbers." if ctx.facts.declared_banking
-                else "No accounts were declared in the sourcing message.")
+        named = ctx.declared_phrase[:1].upper() + ctx.declared_phrase[1:]
+        note = (f"{named} names no account numbers." if ctx.facts.declared_banking
+                else f"No accounts were declared in {ctx.declared_phrase}.")
         return [_finding(ctx, rule, "not_applicable", [], note=note)]
     without = [a for a in declared if not a.has_statement]
     sides = [_declared_accounts_side(ctx, declared), _statements_side(ctx, differs=bool(without))]
@@ -1059,7 +1069,7 @@ def _declared_accounts_side(ctx: Context, declared: list) -> FindingSide:
     message = ctx.facts.declared_banking
     by_declaration = any(ctx.type_names[DECLARATION] in a.sources for a in declared)
     if message and not by_declaration:
-        return _fact_side(message, "Declared in the sourcing message")
+        return _fact_side(message, ctx.declared_side)
     return _side("Declared accounts", ", ".join(a.label for a in declared) or None,
                  [e for a in declared for e in a.evidence[:1]],
                  sources=[DECLARATION] + ([CASE_RECORD] if message else []))
@@ -1154,7 +1164,7 @@ def _emis_declared(ctx: Context, rule: CrossCheckRule) -> list[Finding]:
     if declaration is not None:
         sides.append(_fact_side(declaration, "Declaration of existing facilities"))
     if text:
-        sides.append(_fact_side(message, "Declared in the sourcing message"))
+        sides.append(_fact_side(message, ctx.declared_side))
     if undeclared:
         return [_finding(ctx, rule, "fail", sides, detail=detail, items="; ".join(line(o) for o in undeclared),
                          lenders=_join([o.lender for o in undeclared]))]
@@ -1191,7 +1201,7 @@ def _facilities_reconcile(ctx: Context, rule: CrossCheckRule) -> list[Finding]:
                          note=f"The facilities on file cannot be held against a declaration: the {_lower(name)} "
                               "is not on file.")]
     declared_side = (_fact_side(declaration, "Declaration of existing facilities") if declaration is not None
-                     else _fact_side(message, "Declared in the sourcing message"))
+                     else _fact_side(message, ctx.declared_side))
     if not evidence_on_file:
         names = [ctx.type_names[SANCTION], ctx.type_names[BUREAU]]
         return [_finding(ctx, rule, "incomplete", [declared_side], missing=names,
@@ -1323,7 +1333,7 @@ def evaluate(root: Path, case: CaseDetail, facts: CaseFacts) -> list[Finding]:
     ctx = Context(root, case, facts)
     out: list[Finding] = []
     for rule in ctx.rules:
-        evaluator = EVALUATORS.get(rule.variable)
+        evaluator = EVALUATORS.get(rule.variable) or _lap_evaluator(rule.variable)
         if evaluator is not None:
             found = evaluator(ctx, rule)
             for f in found:
@@ -1332,13 +1342,73 @@ def evaluate(root: Path, case: CaseDetail, facts: CaseFacts) -> list[Finding]:
     return out
 
 
+def _lap_evaluator(variable: str) -> Callable[[Context, CrossCheckRule], list[Finding]] | None:
+    """A loan against property check (engine/lap/crosschecks/), read when a rule names one."""
+    from .lap import crosschecks as lap_crosschecks
+
+    return lap_crosschecks.EVALUATORS.get(variable)
+
+
+def evidence_of(f: Finding) -> dict:
+    """The figures a decision on a finding rests on: each side's value and each row of its comparison, by label.
+    Pages and positions are left out, so reading a document again does not change it; a revised figure does."""
+    return {"sides": {s.label: [s.value] for s in f.sides},
+            "rows": {r.label: list(r.cells) for r in (f.detail.rows if f.detail else [])}}
+
+
+def _changes(was: dict, now: dict) -> list[dict]:
+    out = []
+    for part in ("sides", "rows"):
+        old, new = was.get(part) or {}, now.get(part) or {}
+        for label in dict.fromkeys([*old, *new]):
+            if old.get(label) != new.get(label):
+                out.append({"item": label, "was": old.get(label) or [], "now": new.get(label) or []})
+    return out
+
+
+def keep_evidence(conn: sqlite3.Connection, case_id: str, f: Finding, summary: str, evidence: dict) -> None:
+    """Keep a finding's review item in step with the evidence (S-02). An open item takes the latest figures, so a
+    decision rests on what the officer saw. A decided item whose figures have since changed is reopened for a new
+    decision: the earlier decision goes to the decision log and stays on the item as `reopened`, with what changed.
+    A decided item whose figures did not change keeps its decision."""
+    ref = f"finding:{f.id}"
+    item = conn.execute("SELECT * FROM review_items WHERE case_id = ? AND kind = 'finding' AND ref = ?",
+                        (case_id, ref)).fetchone()
+    if item is None:
+        return
+    detail = json.loads(item["detail"] or "{}")
+    held = detail.get("evidence")
+    if item["status"] == "open" or held is None:
+        if held != evidence:     # an open item, or one decided before its evidence was kept: the figures it rests on
+            conn.execute("UPDATE review_items SET detail = ? WHERE id = ?", (dumps({**detail, "evidence": evidence}),
+                                                                             item["id"]))
+        return
+    if held == evidence:
+        return
+    at = now_iso()
+    previous = {"decision": item["decision"], "comment": item["reason"], "by": item["decided_by"],
+                "at": item["decided_at"]}
+    changed = _changes(held, evidence)
+    log_decision(conn, at=at, actor=SYSTEM_ACTOR, case_id=case_id, action="finding.reopened",
+                 detail=dumps({"finding_id": f.id, "rule_id": f.rule_id, "ref": f.ref, "previous": previous,
+                               "changed": changed}))
+    detail = {k: v for k, v in detail.items() if k != "reopened"}
+    reopen_item(conn, case_id=case_id, kind="finding", ref=ref, summary=summary, maker=SYSTEM_ACTOR,
+                detail={**detail, "evidence": evidence, "reopened": {"at": at, "previous": previous, "changed": changed}})
+
+
+SYSTEM_ACTOR = "system"
+
+
 CARD_FIELDS = {"ref", "finding_title", "compares", "policy_ref", "columns", "gaps", "gap_tolerance", "mismatch",
                "reference", "amount", "request", "highlights", "case_field"}
 
 
 def run(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> list[Finding]:
-    """Evaluate every verification field switched on (and the rules here too, when the published
-    verification_fields section sets legacy_rules) and replace the case's findings. A failure
+    """Evaluate the checks of the case's product (xv.active_rules: for business banking every
+    verification field switched on, and the rules here too when the published verification_fields
+    section sets legacy_rules; nothing for a loan against property, which is not cross-verified for
+    now) and replace the case's findings. A failure
     raises a finding review item (F-17.4); an open item whose finding no longer
     fails, or whose rule was switched off, is withdrawn. Decided items stay, as
     the record of the decision. An escalation to the Credit Manager outlives a
@@ -1349,15 +1419,20 @@ def run(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> list[Finding]
 
     facts = facts_module.compute(conn, root, case)
     docs = facts_module.load_documents(conn, root, case.id)
-    found = evaluate(root, case, facts) if reader.load_verification_fields(root).legacy_rules else []
+    # Only a cross-verified product's case runs checks (xv.cross_verification_runs): the verification
+    # fields, and the rules of crosschecks.yaml when legacy_rules is on. Any other case's findings are cleared.
+    runs = xv.cross_verification_runs(case.product)
+    found = evaluate(root, case, facts) if runs and reader.load_verification_fields(root).legacy_rules else []
     # A rule of crosschecks.yaml says which case identifier its agreed value can be recorded onto, as a field does.
-    case_fields = {r.id: r.case_field for r in reader.load_crosschecks(root).rules}
+    checks = reader.load_crosschecks(root)
+    case_fields = {r.id: r.case_field for r in [*checks.rules, *checks.lap_rules]}
     for f in found:
         f.case_field = f.case_field or case_fields.get(f.rule_id)
-    found += xv_runner.evaluate(root, case, facts, docs)
+    if runs:
+        found += xv_runner.evaluate(root, case, facts, docs)
     failing = {f"finding:{f.id}" for f in found if f.outcome == "fail"}
     with transaction(conn):
-        rules = xv.active_rules(root)
+        rules = xv.active_rules(root, case.product)
         xv.assign_refs(conn, case.id, found, rules)
         xv.record_run(conn, case.id, found, rules, [t.id for t in reader.load_document_types(root).types])
         escalated = unresolved_escalations(conn, case.id)
@@ -1373,14 +1448,15 @@ def run(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> list[Finding]
                  dumps(f.model_dump(mode="json", include=CARD_FIELDS))),
             )
             if f.outcome == "fail":
-                detail: dict = {"finding_id": f.id, "rule_id": f.rule_id}
+                detail: dict = {"finding_id": f.id, "rule_id": f.rule_id, "evidence": evidence_of(f)}
                 # Raised again after a run withdrew it: still with the Credit Manager. An item that
-                # is still there (open or decided) is left as it is.
+                # is still there keeps its state; a decided one is reopened if its evidence changed.
                 escalation = escalated.get((f.rule_id, f.scope or ""))
                 if escalation:
                     detail["escalation"] = escalation
-                raise_item(conn, case_id=case.id, kind="finding", ref=f"finding:{f.id}",
-                           summary=f"{f.rule_id} {f.title}: {f.explanation}", detail=detail)
+                summary = f"{f.rule_id} {f.title}: {f.explanation}"
+                raise_item(conn, case_id=case.id, kind="finding", ref=f"finding:{f.id}", summary=summary, detail=detail)
+                keep_evidence(conn, case.id, f, summary, detail["evidence"])
         for row in conn.execute(
             "SELECT id, ref FROM review_items WHERE case_id = ? AND kind = 'finding' AND status = 'open'", (case.id,)
         ).fetchall():

@@ -1,0 +1,237 @@
+# Loan against property: the verifications a case is checked by, and how each is tracked
+# (docs/lap-functional-requirements.md L-15). Deployment bootstrap configuration, read directly like
+# lap_intake.yaml (not a published section): changing it needs no code change, only a restart of the
+# engine. The engine checks the file when it first reads it and refuses to start when it does not hold
+# together.
+#
+# Every `label` and `slot_label` is a key of terminology/rbl.yaml: the screen words it from there, and
+# the engine refuses to start when a key is not defined.
+
+# The kinds of verification, in the order the screen lists them.
+#   scope: `property` proposes the kind's tasks for every property of the case; `applicant`, for every applicant
+#          the `who` rule picks; `case`, once for the case.
+#   who:   (applicant scope) `income` takes the applicants whose income is counted (config/lap_grids.yaml
+#          `income`); `profiles` keeps only those of these profiles; `not_profiles` leaves out those of these.
+#   occupancy: (property scope) only the properties with one of these occupancies (config/lap_intake.yaml).
+#   report: the report that answers the task, so a document of its type on the case is offered for the task
+#          (L-15.4): `types` the document types; `contains` the words the document's `kind_field` must hold
+#          (a report that does not say is offered too); `name_field` the field naming the applicant a report is
+#          about (offered only for the applicant it names); `place_field` the field holding the address
+#          (offered only for the property whose city or PIN code it holds).
+#   count: how many tasks of the kind each scope takes: a whole number, or `valuers` (the number the
+#          loan amount's band gives below).
+#   outcomes: the outcomes the kind's report may carry (ids of the top-level `outcomes`); `review_outcomes` raise a review item.
+#   report.read / show / related: how the outcome is read from the report, which fields and tables are shown, and the
+#          other documents shown beside it. `pack_types`: the document types that go in the kind's pack.
+#   slot_label: how each of several tasks of the kind is named ("Valuer 2"), when there may be more than one.
+# A property added to the case gets its tasks; a property taken off keeps them, marked no longer needed.
+kinds:
+  - id: legal
+    label: lap.verifications.kind.legal
+    scope: property
+    count: 1
+    outcomes: [clear, clear_with_conditions, not_clear]
+    pack_types: [property_title, property_completion, approved_plan, society_noc, property_tax_receipt]
+    report:
+      types: [title_search_report]
+      # The opinion's words, longest first: "not clear" and "clear with conditions" are tried before "clear".
+      read:
+        field: opinion
+        outcomes:
+          - { outcome: clear_with_conditions, words: [clear with conditions, conditionally clear] }
+          - { outcome: not_clear, words: [not clear, unclear, defective] }
+          - { outcome: clear, words: [clear, marketable] }
+      # The FRD's key fields (L-07.1) and the usual extras of a title search report; an `optional` field is
+      # shown only when the report has it. Trim or add here.
+      show:
+        fields:
+          - { field: advocate }
+          - { field: enrolment_number, optional: true }
+          - { field: report_date }
+          - { field: period_searched }
+          - { field: sro_offices, optional: true }
+          - { field: owners }
+          - { field: property_description }
+          - { field: documents_scrutinised, optional: true }
+          - { field: nature_of_title, optional: true }
+          - { field: mutation_status, optional: true }
+          - { field: encumbrances_found }
+          - { field: opinion }
+          - { field: conditions, optional: true }
+          - { field: documents_to_deposit, optional: true }
+          - { field: mortgage_mode, optional: true }
+        tables:
+          - { table: chain_of_title, columns: [date, instrument, from, to, registration] }
+      related:
+        - types: [encumbrance_certificate]
+          fields:
+            - { field: certificate_number }
+            - { field: issuing_office }
+            - { field: period_from }
+            - { field: period_to }
+            - { field: issue_date }
+          tables:
+            - { table: encumbrances, columns: [date, nature, executant, holder, document, amount, remarks] }
+        - types: [cersai_search_report]
+          fields:
+            - { field: search_date }
+            - { field: searched_for }
+            - { field: charges_found }
+          tables:
+            - { table: charges, columns: [lender, type, amount, date, status] }
+  - id: technical
+    label: lap.verifications.kind.technical
+    scope: property
+    count: valuers
+    slot_label: lap.verifications.slot.valuer
+    outcomes: [positive, negative, refer]
+    pack_types: [property_title, property_completion, approved_plan, property_tax_receipt]
+    report:
+      types: [valuation_report]
+      show:
+        fields:
+          - { field: valuer }
+          - { field: valuer_registration, optional: true }
+          - { field: inspection_date }
+          - { field: report_date }
+          - { field: property_address }
+          - { field: property_type }
+          - { field: market_value, format: inr }
+          - { field: distress_value, format: inr }
+          - { field: land_area, format: number }
+          - { field: built_up_area, format: number }
+          - { field: carpet_area, format: number, optional: true }
+          - { field: age_years, format: number }
+          - { field: residual_life_years, format: number }
+          - { field: land_rate, format: inr }
+          - { field: deviations }
+          - { field: approvals_seen }
+  - id: fi_residence
+    label: lap.verifications.kind.fi_residence
+    scope: applicant
+    count: 1
+    who: { income: true, not_profiles: [non_individual] }
+    outcomes: [positive, negative, refer]
+    pack_types: [address_proof, identity_proof, pan_card]
+    report:
+      types: [fi_report]
+      kind_field: fi_type
+      contains: residence
+      name_field: applicant_name
+      read: &fi_read
+        field: outcome
+        outcomes:
+          - { outcome: negative, words: [negative, not found, untraceable] }
+          - { outcome: refer, words: [refer, referred] }
+          - { outcome: positive, words: [positive] }
+      show: &fi_show
+        fields:
+          - { field: report_date }
+          - { field: agency, optional: true }
+          - { field: applicant_name }
+          - { field: fi_type }
+          - { field: address_verified }
+          - { field: person_met, optional: true }
+          - { field: occupation }
+          - { field: years_at_address, format: number }
+          - { field: outcome }
+          - { field: remarks }
+  - id: fi_property
+    label: lap.verifications.kind.fi_property
+    scope: property
+    count: 1
+    occupancy: [self_occupied_residence]
+    outcomes: [positive, negative, refer]
+    pack_types: [property_title, property_tax_receipt]
+    report:
+      types: [fi_report]
+      kind_field: fi_type
+      contains: residence
+      place_field: address_verified
+      read: *fi_read
+      show: *fi_show
+  - id: fi_office
+    label: lap.verifications.kind.fi_office
+    scope: applicant
+    count: 1
+    # A company borrower (non_individual) gets an office or business FI too.
+    who: { income: true, profiles: [sep, senp, non_individual] }
+    outcomes: [positive, negative, refer]
+    pack_types: [business_registration, gst_registration, professional_registration]
+    report:
+      types: [fi_report]
+      kind_field: fi_type
+      contains: office
+      name_field: applicant_name
+      read: *fi_read
+      show: *fi_show
+  - id: rcu
+    label: lap.verifications.kind.rcu
+    scope: case
+    count: 1
+    outcomes: [positive, negative, refer]
+    report:
+      types: [rcu_report]
+      read: *fi_read
+      show:
+        fields:
+          - { field: report_date }
+          - { field: agency, optional: true }
+          - { field: subject }
+          - { field: outcome }
+          - { field: remarks }
+
+# The number of valuers (technical verifications of each property) by the loan amount: the first band
+# whose `up_to_inr` the amount does not exceed; the last band has no upper limit (null). Provisional:
+# one valuer up to INR 1 crore and two above, until the bank's credit policy for loan against property
+# gives the bands; change `status` to `confirmed` once it has.
+valuers:
+  status: provisional
+  bands:
+    - { up_to_inr: 10000000, count: 1 }
+    - { up_to_inr: null, count: 2 }
+
+# Where a task stands, in order. A task starts at the first status.
+statuses:
+  - { id: proposed, label: lap.verifications.status.proposed }
+  - { id: initiated, label: lap.verifications.status.initiated }
+  - { id: report_received, label: lap.verifications.status.report_received }
+  - { id: read, label: lap.verifications.status.read }
+  - { id: reviewed, label: lap.verifications.status.reviewed }
+
+# An outcome is recorded only from this status on: once the report is received.
+outcome_from: report_received
+
+# What a report found: every outcome a kind may carry (each kind names its own in `outcomes`).
+outcomes:
+  - { id: positive, label: lap.verifications.outcome.positive }
+  - { id: negative, label: lap.verifications.outcome.negative }
+  - { id: refer, label: lap.verifications.outcome.refer }
+  - { id: clear, label: lap.verifications.outcome.clear }
+  - { id: clear_with_conditions, label: lap.verifications.outcome.clear_with_conditions }
+  - { id: not_clear, label: lap.verifications.outcome.not_clear }
+
+# An outcome that raises a review item (L-15.6) while the task is not yet reviewed.
+review_outcomes: [negative, refer, not_clear]
+
+# Risk containment sampling (L-15.2): which of the case's documents go to the unit. Each rule picks a `share` of the
+# case's documents of its `types` (at least `minimum`), when the loan amount is in its band (`over_inr`: above it;
+# `up_to_inr`: not above it); the choice is ordered by sha256(case id + document id), so it does not depend on the
+# order the files were uploaded in. Then the risk additions: any document of the case that a risk reason names goes
+# in too, with the reason. Provisional until the bank's risk containment policy gives its own.
+rcu:
+  status: provisional
+  rules:
+    - { id: income, label: lap.verifications.rcu.rule.income, share: 1.0, minimum: 1, over_inr: 5000000,
+        types: [salary_slip, salary_certificate, form_16, income_tax_return, itr_acknowledgement, form_26as,
+                audited_financial_statements, provisional_financial_statements] }
+    - { id: kyc, label: lap.verifications.rcu.rule.kyc, share: 0.25, minimum: 1,
+        types: [pan_card, identity_proof, aadhaar_masked, address_proof, form_60, signature_proof] }
+    - { id: property, label: lap.verifications.rcu.rule.property, share: 1.0, minimum: 1,
+        types: [property_title, property_completion, approved_plan, society_noc, property_tax_receipt] }
+    - { id: bank, label: lap.verifications.rcu.rule.bank, share: 0.5, minimum: 1, types: [bank_statement] }
+  risk:
+    # The file's own integrity recommendations that put a document in the sample.
+    integrity: [needs_review, needs_review_priority, high_risk_indicators]
+    label_mismatch: true
+    failed_finding: true

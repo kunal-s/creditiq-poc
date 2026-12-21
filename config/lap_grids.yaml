@@ -1,0 +1,56 @@
+# Loan against property: the grids the indicative eligibility at login and the norms use (docs/lap-functional-
+# requirements.md L-05, L-21.5, L-22.5 and L-23). Published configuration: the section `lap_grids` (schema
+# engine/configstore/lap_grids_schema.py), so a change takes effect on the next publish (`creditiq config publish`,
+# the bank's own values through `--private-config`), and every figure names the version it used.
+#
+# Every group below carries `status`. `provisional` is a value taken for the proof of concept until the bank's own
+# credit policy for loan against property gives it (FRD §Open inputs, "LAP credit policy"); change it to
+# `confirmed` once it has. Nothing on screen says which; the figures are labelled indicative, from declared values.
+
+# The rate at which a monthly instalment is turned into a loan: for computation, not a pricing decision (L-23.3).
+roi:
+  status: provisional
+  annual_pct: 10.5
+
+# The tenor used when the form gives none.
+tenor:
+  status: provisional
+  default_months: 180
+
+# Whose income and obligations count: applicants of these roles, but not of these profiles (L-23.1).
+income:
+  status: provisional
+  roles: [applicant, co_applicant]
+  excluded_profiles: [non_earning]
+
+# FOIR: the share of combined monthly income that may go to instalments. The cap is that of the highest band whose
+# `from_income_inr` the combined monthly income reaches.
+foir:
+  status: provisional
+  bands:
+    - {from_income_inr: 0, cap_pct: 55}
+    - {from_income_inr: 150000, cap_pct: 65}
+
+# LTV: the share of the declared value of each property that may be lent, by the kind of property.
+ltv:
+  status: provisional
+  default_cap_pct: 60
+  by_property_type:
+    residential_flat: 60
+    residential_house: 60
+    commercial_office: 55
+    commercial_shop: 55
+    industrial: 50
+    mixed_use: 55
+    plot: 50
+
+# Loan to income: a multiple of annual combined income.
+loan_to_income:
+  status: provisional
+  multiple: 5
+
+# The product's own minimum and maximum loan.
+product:
+  status: provisional
+  min_inr: 500000
+  max_inr: 50000000

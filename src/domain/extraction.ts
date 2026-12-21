@@ -10,6 +10,14 @@ export function useFields(caseId: string) {
   });
 }
 
+/** Each document's extra data (what no field or table claimed), shown folded under it on Extracted data. */
+export function useExtraData(caseId: string) {
+  return useQuery({
+    queryKey: ["cases", caseId, "extra-data"],
+    queryFn: () => api.caseExtraData(caseId),
+  });
+}
+
 /** The case's recalculations: each approved change to an extracted value and what it moved. Read again with
  * everything under the case, so it follows an approval at once. */
 export function useRecalculations(caseId: string) {

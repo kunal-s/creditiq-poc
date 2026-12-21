@@ -146,7 +146,7 @@ export function SharedDefinitions({
           editing={editing}
           initial={
             editing.kind === "filter"
-              ? (filters[editing.name] ?? { column: "", values: [], match: "contains" })
+              ? (filters[editing.name] ?? { column: "", values: [], match: "contains", exclude: false })
               : (keys[editing.name] ?? { parts: [{ columns: [], normalise: "identifier" }] })
           }
           published={editing.kind === "filter" ? cat.filters[editing.name] : cat.keys[editing.name]}

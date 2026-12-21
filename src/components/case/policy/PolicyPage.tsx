@@ -18,6 +18,7 @@ import {
   groupHeadingId,
   groupSectionId,
   groupsOf,
+  isLapPolicy,
   openNorm,
   openSection,
   useApprovingAuthority,
@@ -25,6 +26,7 @@ import {
 } from "@/domain/policy";
 import { AuthoritySection } from "./AuthoritySection";
 import { GroupSection } from "./GroupSection";
+import { LapFinancialsSection } from "./LapFinancialsSection";
 import { PolicyHeader } from "./PolicyHeader";
 import { PolicyOverview } from "./PolicyOverview";
 
@@ -61,7 +63,9 @@ import { PolicyOverview } from "./PolicyOverview";
 //                               policy-authority-at-least, policy-authority-rise (data-rises),
 //                               policy-authority-amount, policy-authority-deviations and
 //                               policy-authority-unavailable
-//   financials                  the Financials section, after the overview (see FinancialsSection)
+//   financials                  the Financials section, after the overview (see FinancialsSection);
+//                               lap-financials in its place on a loan against property case
+//                               (see LapFinancialsSection)
 //   policy-group-<family>       a family's section (also its element id; data-status), headed by
 //                               the family's title (focused when its card is clicked) and
 //                               policy-group-counts; then policy-norms (or family-pending)
@@ -117,6 +121,7 @@ function PolicyBody({
   // The authority's card and the Financials section sit above the rows, so the linked norm is
   // opened once they have loaded (or could not be had), only once, and a frame later: once the
   // router has scrolled the page it rendered to the top.
+  const lap = isLapPolicy(policy);
   const linked = policy.norms.some((n) => n.id === linkedTo) ? (linkedTo ?? null) : null;
   const spread = useSpread(caseId);
   const facts = useFacts(caseId);
@@ -153,7 +158,11 @@ function PolicyBody({
     return (
       <>
         <EmptyState title={t("policy.emptyTitle")} description={t("policy.emptyDescription")} />
-        <FinancialsSection caseId={caseId} period={policy.period ?? null} />
+        {lap ? (
+          <LapFinancialsSection caseId={caseId} />
+        ) : (
+          <FinancialsSection caseId={caseId} period={policy.period ?? null} />
+        )}
       </>
     );
   }
@@ -168,8 +177,13 @@ function PolicyBody({
         onOpenAuthority={() => openSection(AUTHORITY_SECTION_ID, AUTHORITY_HEADING_ID)}
         onOpenNorm={openNorm}
       />
-      {/* The figures first, then the norms that test them. */}
-      <FinancialsSection caseId={caseId} period={policy.period ?? null} />
+      {/* The figures first, then the norms that test them: a loan against property case's own working
+          (income by program) in the place business banking's spread takes. */}
+      {lap ? (
+        <LapFinancialsSection caseId={caseId} />
+      ) : (
+        <FinancialsSection caseId={caseId} period={policy.period ?? null} />
+      )}
       {groupsOf(policy).map((group) => (
         <GroupSection
           key={group.family}

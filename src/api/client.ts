@@ -27,19 +27,44 @@ import type {
   ComparisonItem,
   ConfigVersion,
   CrossVerificationView,
+  Dashboard,
+  DashboardReadiness,
   DirectoryUser,
   EditableSettings,
   AuditPage,
+  CaseTrail,
+  MessageRequest,
+  OutboxMessage,
   PolicyConfig,
   DocumentTypes,
   CaseDocumentType,
   CaseDocumentTypeProposal,
   NewCaseDocumentType,
   NewCaseTypeMapping,
+  UserDocumentType,
   FieldValue,
+  DocumentExtra,
   Recalculation,
   FileRecord,
   Finding,
+  LapApplicantChange,
+  LapCaseCreate,
+  LapCaseDetail,
+  LapForm,
+  IndicativeEligibility,
+  LapDocumentType,
+  LapDraft,
+  LapDraftBody,
+  LapDraftSummary,
+  LapPrefill,
+  LapLoanChange,
+  LapPropertyChange,
+  LapRemoval,
+  LapVerificationChange,
+  LapVerifications,
+  LapIncomeAssessment,
+  LapIncomeChoice,
+  IntakeCreated,
   LoginResponse,
   LogicalDocument,
   DisplayUnit,
@@ -188,6 +213,19 @@ export const api = {
   displayUnit: () => request<DisplayUnit>("/api/config/display-unit"),
 
   listCases: () => request<CaseSummary[]>("/api/cases"),
+  /** The Workbench: one page of the cases in flight, filtered by the engine, with the counts over every case. */
+  dashboard: (p: {
+    offset: number;
+    limit: number;
+    stage: string;
+    mine: boolean;
+    review: boolean;
+  }) =>
+    request<Dashboard>(
+      `/api/dashboard?${params({ ...p, mine: p.mine ? "true" : undefined, review: p.review ? "true" : undefined })}`,
+    ),
+  /** Ready for credit and open blocking items over the cases in progress, in one request. */
+  dashboardReadiness: () => request<DashboardReadiness>("/api/dashboard/readiness"),
   getCase: (id: string) => request<CaseDetail>(`/api/cases/${q(id)}`),
   caseProgress: (id: string) => request<CaseProgress>(`/api/cases/${q(id)}/progress`),
   proposeCase: (body: ProposalRequest) =>
@@ -203,6 +241,90 @@ export const api = {
     }),
   createCase: (body: CaseCreate) =>
     request<CaseDetail>("/api/cases", { method: "POST", body: JSON.stringify(body) }),
+  /** Loan against property: the form a case is created from, with its option lists. */
+  lapForm: () => request<LapForm>("/api/lap/form"),
+  /** Create a loan against property case from its form: 409 with the matching cases, 422 with
+   * what is missing or wrong. */
+  createLapCase: (body: LapCaseCreate) =>
+    request<CaseDetail>("/api/lap/cases", { method: "POST", body: JSON.stringify(body) }),
+  /** The loan, applicants and properties a loan against property case was created with. */
+  lapCase: (id: string) => request<LapCaseDetail>(`/api/lap/cases/${q(id)}`),
+  /** Read a pasted RM message into proposed values for the form, each with where it was read. */
+  proposeLap: (text: string) =>
+    request<LapPrefill>("/api/lap/proposals", { method: "POST", body: JSON.stringify({ text }) }),
+  /** The signed-in person's saved forms, the latest first. */
+  lapDrafts: () => request<LapDraftSummary[]>("/api/lap/drafts"),
+  lapDraft: (id: string) => request<LapDraft>(`/api/lap/drafts/${q(id)}`),
+  /** Save the form as a draft: a new one, or (with an id) the draft replaced. */
+  saveLapDraft: (body: LapDraftBody, id: string | null) =>
+    request<LapDraft>(id ? `/api/lap/drafts/${q(id)}` : "/api/lap/drafts", {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteLapDraft: (id: string) => request<void>(`/api/lap/drafts/${q(id)}`, { method: "DELETE" }),
+  /** What the values declared on a loan against property case's form allow (indicative). */
+  lapIndicativeEligibility: (id: string) =>
+    request<IndicativeEligibility>(`/api/lap/cases/${q(id)}/indicative-eligibility`),
+  /** The document types a person may assign by hand on a loan against property case. */
+  lapDocumentTypes: () => request<LapDocumentType[]>("/api/lap/document-types"),
+  /** Change an applicant (profile, role, other income, any value of the row), with a reason. */
+  changeLapApplicant: (id: string, key: string, body: LapApplicantChange) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/applicants/${q(key)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** Add a co-applicant or guarantor under the next key. */
+  addLapApplicant: (id: string, body: LapApplicantChange) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/applicants`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Take a co-applicant or guarantor off the case. */
+  removeLapApplicant: (id: string, key: string, body: LapRemoval) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/applicants/${q(key)}/removal`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Change a property's values and its owners. */
+  changeLapProperty: (id: string, key: string, body: LapPropertyChange) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/properties/${q(key)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** Change the loan's values, the case type among them. */
+  changeLapLoan: (id: string, body: LapLoanChange) =>
+    request<LapCaseDetail>(`/api/lap/cases/${q(id)}/loan`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** The legal, technical and RCU verifications of a loan against property case, as proposed for
+   * it now, each with where it stands. */
+  lapVerifications: (id: string) =>
+    request<LapVerifications>(`/api/lap/cases/${q(id)}/verifications`),
+  /** Change one verification: only the fields sent change, with the reason. */
+  changeLapVerification: (id: string, taskId: string, body: LapVerificationChange) =>
+    request<LapVerifications>(`/api/lap/cases/${q(id)}/verifications/${q(taskId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  /** Each applicant's income by program, the program applied and the combined income (L-20). */
+  lapIncome: (id: string) => request<LapIncomeAssessment>(`/api/lap/cases/${q(id)}/income`),
+  /** Apply a program to an applicant, or include or leave out one of their other-income lines, with
+   * the reason. */
+  chooseLapIncome: (id: string, key: string, body: LapIncomeChoice) =>
+    request<LapIncomeAssessment>(`/api/lap/cases/${q(id)}/income/${q(key)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** The New appraisal screen's Create: the case and its files in one request, stored together
+   * or not at all (a 422 IntakeRefusal or a 409 duplicate leaves nothing behind). */
+  createCaseWithFiles: (body: CaseCreate, files: File[]) => {
+    const form = new FormData();
+    // A text part (no file name): the engine reads it as the case, not as a document.
+    form.append("case", JSON.stringify(body));
+    for (const file of files) form.append("files", file, file.name);
+    return request<IntakeCreated>("/api/cases/intake", { method: "POST", body: form });
+  },
   /** F-13: create the case, opening cross-verification, policy checks and the outputs. */
   openAssessment: (id: string, reason?: string) =>
     request<CaseDetail>(`/api/cases/${q(id)}/assessment`, {
@@ -241,12 +363,12 @@ export const api = {
     });
   },
   caseDocuments: (id: string) => request<LogicalDocument[]>(`/api/cases/${q(id)}/documents`),
-  /** Read one page of a document as another type, in a document of its own (recorded with the reason). */
-  retypePage: (id: string, documentId: string, page: number, typeId: string, reason: string) =>
-    request<{ job_id?: string | null }>(
-      `/api/cases/${q(id)}/documents/${q(documentId)}/pages/${page}/type`,
-      { method: "POST", body: JSON.stringify({ type_id: typeId, reason }) },
-    ),
+  /** Set the types a document's pages are read as, each a document of its own (recorded with the reason). */
+  setDocumentTypes: (id: string, documentId: string, typeIds: string[], reason: string) =>
+    request<{ job_id?: string | null }>(`/api/cases/${q(id)}/documents/${q(documentId)}/types`, {
+      method: "PUT",
+      body: JSON.stringify({ type_ids: typeIds, reason }),
+    }),
   /** Set the period a document covers (recorded with the reason and what was there before). */
   setDocumentPeriod: (id: string, documentId: string, start: string, end: string, reason: string) =>
     request<{ job_id?: string | null }>(`/api/cases/${q(id)}/documents/${q(documentId)}/period`, {
@@ -289,6 +411,8 @@ export const api = {
     request<FieldValue[]>(
       `/api/cases/${q(id)}/fields${documentId ? `?document_id=${q(documentId)}` : ""}`,
     ),
+  /** Each document's extra data as read: lines and tables no field claimed, with their pages. */
+  caseExtraData: (id: string) => request<DocumentExtra[]>(`/api/cases/${q(id)}/extra-data`),
   /** What each approved change on the Extractions tab moved when the case was recalculated, the latest first. */
   caseRecalculations: (id: string) =>
     request<Recalculation[]>(`/api/cases/${q(id)}/recalculations`),
@@ -431,6 +555,20 @@ export const api = {
   /** Types people made on appraisals, for the Administrator to consider publishing (F-09.10). */
   caseDocumentTypeProposals: () =>
     request<CaseDocumentTypeProposal[]>("/api/admin/case-document-types"),
+  /** The user-defined document types offered on this appraisal: those of its product (F-09.11). */
+  caseUserDocumentTypes: (id: string) =>
+    request<UserDocumentType[]>(`/api/cases/${q(id)}/user-document-types`),
+  /** Every user-defined document type, or one product's (Administration). */
+  userDocumentTypes: (product?: string) =>
+    request<UserDocumentType[]>(
+      `/api/user-document-types${product ? `?product=${q(product)}` : ""}`,
+    ),
+  /** This appraisal's own type made from a user-defined one (or the one of that name it has
+   * already), to assign with the review decision `assign` (F-09.11). */
+  takeUserDocumentType: (id: string, typeId: string) =>
+    request<CaseDocumentType>(`/api/cases/${q(id)}/user-document-types/${q(typeId)}/use`, {
+      method: "POST",
+    }),
   checklistTaxonomy: () => request<ChecklistTaxonomy>("/api/config/checklist-taxonomy"),
   policyConfig: () => request<PolicyConfig>("/api/config/policy"),
   approvalMatrixConfig: () => request<ApprovalMatrixConfig>("/api/config/approval-matrix"),
@@ -466,6 +604,17 @@ export const api = {
       body: JSON.stringify(body),
     }),
   users: () => request<DirectoryUser[]>("/api/users"),
+  /** The customer messages recorded on an appraisal, newest first. */
+  caseMessages: (caseId: string) => request<OutboxMessage[]>(`/api/cases/${q(caseId)}/messages`),
+  /** Record a customer message for sending; the same idempotency key never records it twice. */
+  sendCaseMessage: (caseId: string, body: MessageRequest) =>
+    request<OutboxMessage>(`/api/cases/${q(caseId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** What happened on one appraisal, newest first (anyone who may open it). */
+  caseTrail: (caseId: string, limit: number) =>
+    request<CaseTrail>(`/api/cases/${encodeURIComponent(caseId)}/trail?limit=${limit}`),
   audit: (params: { caseId?: string; actor?: string; action?: string; before?: number }) => {
     const q = new URLSearchParams();
     if (params.caseId) q.set("case_id", params.caseId);

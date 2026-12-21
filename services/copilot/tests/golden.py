@@ -19,7 +19,7 @@ FIXTURES = ROOT / "tests" / "fixtures"
 # (cases, recorded model answers): the golden set, and the end-to-end spec's questions
 SETS = [(FIXTURES / "golden.yaml", FIXTURES / "golden_recordings.json"), (FIXTURES / "e2e.yaml", FIXTURES / "e2e_recordings.json")]
 NOW = lambda: "2026-10-28T10:00:00"  # noqa: E731
-USER = Principal("u1", "analyst", frozenset({"case.read", "message.send", "output.read"}), "token")
+USER = Principal("u1", "analyst", frozenset({"case.read", "data.read", "message.send", "output.read"}), "token")
 
 
 def load(path: Path = SETS[0][0]) -> dict:
@@ -61,6 +61,10 @@ def problems(cfg: CopilotConfig, case: dict, res: TurnResult, trace: list[dict])
         out.append(f"tools {[c['tool'] for c in calls]}, expected {want['tools']}")
     if "rows" in want and len(res.rows) != want["rows"]:
         out.append(f"{len(res.rows)} rows, expected {want['rows']}")
+    if "row_cells" in want:  # every row is for this period, and these are its amounts, in order
+        cells = want["row_cells"]
+        if {r.get("period") for r in res.rows} != {cells["period"]} or [r.get("amount") for r in res.rows] != cells["amount"]:
+            out.append(f"rows {[(r.get('period'), r.get('amount')) for r in res.rows]}, expected {cells}")
     for bad in want.get("text_excludes", []):
         if bad.lower() in res.text.lower():  # the sentence, not the table: a file name is shown as it is
             out.append(f"the reply contains {bad!r}")

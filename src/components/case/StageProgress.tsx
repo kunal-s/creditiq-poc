@@ -1,7 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
 import type { CaseProgress, StageProgress as Stage, StageStatus } from "@/api/types";
-import { CASE_TABS, STEP_GROUPS, caseTabPath, type CaseTab } from "@/components/shell/nav";
+import {
+  CASE_TABS,
+  caseTabPath,
+  stepGroupsFor,
+  type CaseTab,
+  type ProductTabs,
+} from "@/components/shell/nav";
 import { t } from "@/config/terminology";
 import { stageDetail } from "@/domain/progress";
 import { useSession } from "@/domain/session";
@@ -85,17 +91,20 @@ export function StageProgressBar({
   caseId,
   progress,
   activeKey,
+  tabs,
 }: {
   caseId: string;
   progress: CaseProgress;
   /** The open step's tab key. */
   activeKey?: string | undefined;
+  /** The tabs the case's product shows; every tab when not given. */
+  tabs?: ProductTabs;
 }) {
   const permissions = useSession()?.user.permissions ?? [];
   return (
     <nav aria-label={t("progress.label")} data-testid="stage-progress">
       <ol className="flex items-center gap-5 overflow-x-auto">
-        {STEP_GROUPS.map((group, g) => {
+        {stepGroupsFor(tabs).map((group, g) => {
           const tabs = group.keys
             .map((k) => CASE_TABS.find((tab) => tab.key === k)!)
             // Comparison is a tool for the role that adjudicates it, not a step every role sees.

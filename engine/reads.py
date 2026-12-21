@@ -78,9 +78,13 @@ def documents(conn: sqlite3.Connection, case_id: str) -> list[LogicalDocument]:
         f"SELECT * FROM documents WHERE case_id = ? AND file_id NOT IN {_REMOVED} ORDER BY file_id, page_from",
         (case_id, case_id),
     )
+    from .corrections import type_changes
+
+    changes = type_changes(conn, case_id)
     out = []
     for row in rows:
         d = dict(row)
+        d["type_change"] = changes.get(d["id"])
         d["pages"] = [PageInfo(**p) for p in json.loads(d["pages"])]
         classification = json.loads(d["classification"]) if d["classification"] else None
         if d.get("assigned_types"):
@@ -202,6 +206,8 @@ def query_items(conn: sqlite3.Connection, case_id: str) -> list[QueryItem]:
         d = dict(row)
         d["group"] = d.pop("grp")
         d["evidence"] = [Evidence(**e) for e in json.loads(d["evidence"])]
+        # 2 is "no longer needed" (engine/queries.NO_LONGER_NEEDED): done with, but not because it was met.
+        d["no_longer_needed"] = d["resolved"] == 2
         d["resolved"] = bool(d["resolved"])
         out.append(QueryItem(**d))
     return out

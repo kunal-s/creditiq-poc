@@ -21,6 +21,7 @@ Conflict) make the window incomplete: a person decides which counts.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -209,6 +210,28 @@ def _side(v: "CombinedValue", differs: bool = False) -> SideResult:
                       manual=v.manual, pending=v.pending, evidence=v.evidence, label=v.label)
 
 
+def adverse(value: object, patterns: list[str]) -> bool:
+    """Whether a value a nil comparison holds is not nil: an amount above zero, or a text one of the
+    patterns finds. An empty value, "Nil", "-" or zero is nil."""
+    text = str(value if value is not None else "").strip()
+    try:
+        return float(text.replace(",", "")) > 0
+    except ValueError:
+        return any(re.search(p, text, re.IGNORECASE) for p in patterns)
+
+
+def _nil(values: list["CombinedValue"], spec: "CompareSpec") -> CompareResult:
+    """Each source on its own, against nil (an overdue amount, an asset classification): no gap between
+    sources, so one source is enough."""
+    if not values:
+        return CompareResult(outcome="missing")
+    if any(v.pending for v in values):
+        return CompareResult(outcome="incomplete", sides=[_side(v) for v in values])
+    off = [adverse(v.value, spec.adverse) for v in values]
+    return CompareResult(outcome="fail" if any(off) else "pass", note="adverse" if any(off) else "nil",
+                         sides=[_side(v, d) for v, d in zip(values, off)])
+
+
 def compare_window(
     values: list["CombinedValue"],
     spec: "CompareSpec",
@@ -229,6 +252,9 @@ def compare_window(
                 evidence=v.evidence, label=v.label,
             ) for v in values],
         )
+
+    if spec.method == "nil":
+        return _nil(values, spec)
 
     if len(values) < 2:
         # One value is compared with nothing: not a pass.

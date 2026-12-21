@@ -85,3 +85,12 @@ def test_a_corrupt_workbook_is_rejected(cfg):
     data = b"PK\x03\x04" + b"garbage" * 20
     r = Ingestor(cfg, Store(), None, None).process_file("C", spec("s.xlsx", data), data)
     assert r.status == "rejected" and r.reject.code == "corrupt"
+
+
+def test_a_sheet_page_extends_to_its_last_column_and_row_with_text(cfg):
+    """The evidence viewer draws a sheet on this extent (engine/pages.py), so a cell's place maps onto it."""
+    from ingestion.readers.sheet import COL_W, ROW_H
+
+    data = xlsx()
+    page = Ingestor(cfg, Store(), None, None).process_file("C", spec("s.xlsx", data), data).pages[0]
+    assert (page.width, page.height) == (6 * COL_W, len(ROWS) * ROW_H)  # columns A-F; the last row holds text

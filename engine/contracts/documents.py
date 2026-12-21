@@ -164,6 +164,16 @@ class DocumentPeriod(BaseModel):
     """What the reading noted, or the reason a person gave."""
 
 
+class TypeChange(BaseModel):
+    """A person's change to the types a document's pages are read as, while the pages are read again, or when they
+    could not be (engine/corrections.py). Gone once the reading is done."""
+
+    state: Literal["reading", "failed"]
+    types: list[str]
+    """Every type the pages are to be read as after the change."""
+    job_id: str
+
+
 class LogicalDocument(BaseModel):
     """One logical document: a file and a page range (F-08)."""
 
@@ -183,6 +193,7 @@ class LogicalDocument(BaseModel):
     label_mismatch: bool = False
     config_version: str | None = None
     period: DocumentPeriod | None = None
+    type_change: TypeChange | None = None
 
 
 FieldMethod = Literal["deterministic", "model", "manual", "person"]
@@ -252,6 +263,7 @@ class OutboxMessage(BaseModel):
     case_id: str
     to: str
     subject: str
+    body: str
     status: Literal["recorded"]
     created_at: str
     created_by: str
@@ -304,6 +316,25 @@ class NewCaseDocumentType(BaseModel):
     description: str | None = None
     fields: list[CaseDocumentTypeField] = Field(default_factory=list)
     replaces: str | None = None
+    document_id: str | None = None
+    """The document of this case the type is made on, when it is made from a Files row: its file's name is kept with
+    the type saved for the product (F-09.11)."""
+
+
+class UserDocumentType(BaseModel):
+    """A document type saved for every appraisal of one product when it is made on an appraisal's Files page
+    (F-09.11). Never offered to the classifier; a person assigns it, and the appraisal then has its own type made
+    from it (F-09.8)."""
+
+    id: str
+    product: str
+    name: str
+    description: str | None = None
+    made_from_file: str | None = None
+    """The name of the file the type was first made from; empty when it was made without a document."""
+    fields: list[CaseDocumentTypeField] = Field(default_factory=list)
+    """Empty: the model proposes the fields (F-15.8)."""
+    saved_at: str
 
 
 class CaseDocumentTypeProposal(BaseModel):

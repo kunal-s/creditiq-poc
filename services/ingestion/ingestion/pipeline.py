@@ -159,7 +159,7 @@ class Ingestor:
         return {"version": ENGINE_VERSION, "ocr": self.ocr.name if self.ocr else "none", "model": self.model.name if self.model else "none"}
 
     def process_request(self, req: IngestRequest, payloads: dict[str, bytes]) -> IngestResult:
-        files = [self.process_file(req.case_ref, f, payloads.get(f.file_id)) for f in req.files]
+        files = [self.process_file(req.case_ref, f, payloads.get(f.file_id), req.product) for f in req.files]
         return IngestResult(contract_version=CONTRACT_VERSION, case_ref=req.case_ref,
                             config={"version": self.cfg.version, "hash": self.cfg.hash}, engine=self.engine_ref(), files=files)
 
@@ -172,9 +172,10 @@ class Ingestor:
         if gate.status == "rejected":
             return FillResult(trace=[{"call": "fill", "error": gate.reason or "unsupported"}])
         pages = read_document(data, gate.kind, self.cfg.quality, self.cfg.routing, self.ocr, self.store)
-        return fill_stage.fill(self.cfg, req, pages, self.model)
+        return fill_stage.fill(self.cfg.for_product(req.product), req, pages, self.model)
 
-    def process_file(self, case_ref: str, spec: FileSpec, data: bytes | None) -> FileResult:
+    def process_file(self, case_ref: str, spec: FileSpec, data: bytes | None, product: str | None = None) -> FileResult:
+        """One file read for a case; `product` is the case's (IngestRequest.product): the types it is classified among."""
         base = {"file_id": spec.file_id, "sha256": spec.sha256, "name": spec.original_name}
         if data is None:
             return FileResult(**base, status="rejected", reject={"code": "missing_part", "message": "no file part was sent for this file_id"})
@@ -185,9 +186,10 @@ class Ingestor:
         # Files are read side by side; one run (the same file for the same case under the same configuration, say a
         # job's retry while its first attempt is still being read) is read once at a time, as its rows are one set.
         with _run_lock(run_id):
-            return self._process_run(case_ref, spec, data, run_id, base)
+            return self._process_run(case_ref, spec, data, run_id, base, product)
 
-    def _process_run(self, case_ref: str, spec: FileSpec, data: bytes, run_id: str, base: dict) -> FileResult:
+    def _process_run(self, case_ref: str, spec: FileSpec, data: bytes, run_id: str, base: dict,
+                     product: str | None = None) -> FileResult:
         self.store.add_document(spec.sha256, spec.original_name, spec.content_type, len(data), None)
         self.store.begin_run(run_id, case_ref, spec.sha256, spec.original_name, self.cfg.version, self.cfg.hash, ENGINE_VERSION)
         tr = _Trace(self.store, run_id, spec.sha256)
@@ -199,7 +201,7 @@ class Ingestor:
         try:
             # Every model call of this file's run is logged against its case and run (llm/calllog.py).
             with call_context(case_ref=case_ref, run_id=run_id):
-                res = self._run(case_ref, spec, data, run_id, tr, base, carry)
+                res = self._run(case_ref, spec, data, run_id, tr, base, carry, product)
         except Exception as e:  # a stage crashed: say which, never return a half answer as if it were whole
             res = FileResult(**base, status="failed", run_id=run_id, error={"stage": stage if tr.seq == 0 else tr.entries[-1]["stage"] + "+1", "type": type(e).__name__, "message": str(e)[:300]},
                              trace=tr.entries, **carry)
@@ -244,8 +246,11 @@ class Ingestor:
         return FileResult(**common, front_matter_pages=[], documents=[doc], decision=decision,
                           review_reasons=[{**r, "instance": 1} for r in reasons], trace=tr.entries)
 
-    def _run(self, case_ref: str, spec: FileSpec, data: bytes, run_id: str, tr: _Trace, base: dict, carry: dict) -> FileResult:
-        cfg = self.cfg
+    def _run(self, case_ref: str, spec: FileSpec, data: bytes, run_id: str, tr: _Trace, base: dict, carry: dict,
+             product: str | None = None) -> FileResult:
+        # The types of the case's product only (document_types.json `products`): another product's types are as if
+        # not published, so they neither take a page nor change how one is cut or read. No product: every type.
+        cfg = self.cfg.for_product(product)
         gate = self._timed(tr, "quality_gate", lambda: ((g := run_gate(data, spec.original_name, spec.content_type, cfg.quality, cfg.routing)), g.to_json()))
         if gate.status == "rejected":
             return FileResult(**base, status="rejected", run_id=run_id, source={"kind": gate.kind, "pages": gate.pages},
@@ -397,20 +402,26 @@ class Ingestor:
                      integrity, common: dict, carry: dict, tr: _Trace) -> FileResult:
         """The documents of a file typed page by page: each run of pages carrying one type is split into its instances
         and read on its own pages (principle 7); pages left unplaced go to a person with their best guesses."""
-        front: list[int] = []
-        plan: list[tuple[str, list[Page]]] = []
-        for t, run_pages in runs:
-            f, groups = identity_stage.split(cfg, t, run_pages)
-            front += [n for n in f if n not in front]
-            plan += [(t, g) for g in groups]
-        idents = [identity_stage.identify(cfg, t, g, self.model) for t, g in plan]
-        self._timed(tr, "instances", lambda: (None, {"instances": [{"type": t, "pages": [p.no for p in g], **i.to_json()}
-                                                                   for (t, g), i in zip(plan, idents)]}))
-        extracted = [extract_instance(cfg, t, g, self.model) for t, g in plan]
-        self._timed(tr, "extract", lambda: (None, [{"type": t, "fields": e["fields"], "tables": {k: {**x, "rows": len(x["rows"])} for k, x in e["tables"].items()},
-                                                     "trace": e["trace"]} for (t, _), e in zip(plan, extracted)]))
-        checks_all = [validate_instance(cfg, t, g, e["fields"], e["tables"]) for (t, g), e in zip(plan, extracted)]
-        self._timed(tr, "validate", lambda: (None, checks_all))
+        def instances():
+            # Each run of pages split into its documents and each document's own period, account or person; timed as
+            # one stage, so the clock covers the work and not only the recording of it.
+            front: list[int] = []
+            plan: list[tuple[str, list[Page]]] = []
+            for t, run_pages in runs:
+                f, groups = identity_stage.split(cfg, t, run_pages)
+                front += [n for n in f if n not in front]
+                plan += [(t, g) for g in groups]
+            idents = [identity_stage.identify(cfg, t, g, self.model) for t, g in plan]
+            return (front, plan, idents), {"instances": [{"type": t, "pages": [p.no for p in g], **i.to_json()}
+                                                         for (t, g), i in zip(plan, idents)]}
+
+        front, plan, idents = self._timed(tr, "instances", instances)
+        extracted = self._timed(tr, "extract", lambda: (
+            (x := [extract_instance(cfg, t, g, self.model) for t, g in plan]),
+            [{"type": t, "fields": e["fields"], "tables": {k: {**tb, "rows": len(tb["rows"])} for k, tb in e["tables"].items()},
+              "trace": e["trace"]} for (t, _), e in zip(plan, x)]))
+        checks_all = self._timed(tr, "validate", lambda: (
+            (c := [validate_instance(cfg, t, g, e["fields"], e["tables"]) for (t, g), e in zip(plan, extracted)]), c))
         primary = common["classification"]["type"]
         mine = [e for (t, _), e in zip(plan, extracted) if t == primary]
         integrity = self._timed(tr, "integrity_arithmetic", lambda: (

@@ -199,6 +199,8 @@ class TestVF09Directors:
         assert result.outcome == "pass"
 
     def test_a_director_absent_from_a_list_on_file_is_a_gap(self, vf09):
+        """The memorandum names the first directors only (complete: false): a later director missing from it
+        is not a gap, but a first director with no KYC still is."""
         from engine.xv_sets import evaluate_set
         kyc = _make_doc("director_kyc", person_name="Ravi Menon", din="01234567")
         moa = _make_doc_with_rows("memorandum_articles_of_association", "directors",
@@ -206,7 +208,7 @@ class TestVF09Directors:
         tols = {"name_match": _tolerance("name_match", ratio=0.85)}
         result = evaluate_set(vf09, [kyc, moa], _statements_cfg(), tols, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "fail"
-        assert all(m.is_gap for m in result.members)
+        assert sorted(m.is_gap for m in result.members) == [False, True]
 
     def _people(self, bureau_pan_of_second="BBBPV2222B"):
         kyc1 = _make_doc("director_kyc", person_name="Mr. Ravi Menon", din="01234567", pan="AAAPM1111A")
@@ -315,6 +317,27 @@ class TestVF11Obligations:
         result = evaluate_set(vf11, [efd, bureau], _statements_cfg(), tols, name_threshold=0.70, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.field_id == "VF-11"
         assert len(result.members) >= 1
+
+    def test_a_closed_bureau_facility_is_not_an_obligation_to_declare(self, vf11):
+        from engine.xv_sets import evaluate_set
+        efd = _make_doc_with_rows("existing_facilities_declaration", "facilities", [
+            {"lender": "Tidewater Finance", "sanctioned_amount": "5000000"}])
+        bureau = _make_doc_with_rows("commercial_bureau_report", "credit_facilities", [
+            {"lender": "Tidewater Finance", "sanctioned_amount": "5000000", "status": "Standard"},
+            {"lender": "Harbourline Bank", "sanctioned_amount": "2000000", "status": "Closed"},
+            {"lender": "Ironleaf Capital", "sanctioned_amount": "900000", "status": "Written Off"}])
+        tols = {"name_match": _tolerance("name_match", ratio=0.70),
+                "facility_amount_match": _tolerance("facility_amount_match", percent=5.0)}
+        result = evaluate_set(vf11, [efd, bureau], _statements_cfg(), tols, name_threshold=0.70,
+                              filters=_NAMED.filters, keys=_NAMED.keys)
+        assert result.outcome == "pass"
+        assert len(result.members) == 1      # the closed and written-off facilities are not members at all
+        # An open facility of an undeclared lender is still a gap (a row with no status is open).
+        open_ = _make_doc_with_rows("commercial_bureau_report", "credit_facilities", [
+            {"lender": "Tidewater Finance", "sanctioned_amount": "5000000"},
+            {"lender": "Harbourline Bank", "sanctioned_amount": "2000000", "status": "Standard"}])
+        assert evaluate_set(vf11, [efd, open_], _statements_cfg(), tols, name_threshold=0.70,
+                            filters=_NAMED.filters, keys=_NAMED.keys).outcome == "fail"
 
     def test_sanction_letter_lender_name(self, vf11):
         """sanction_letter uses document-level lender_name, not a table column."""

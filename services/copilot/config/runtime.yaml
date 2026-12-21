@@ -1,6 +1,17 @@
+role: role.md
 router:
   prompt: router.md
   confidence_threshold: 0.6
+  # Added to the router's instructions while the user has a document chosen (its id is never sent).
+  context_notes:
+    document_id: >-
+      The user has chosen one document of the case. A question about what that document says, its figures, how they
+      moved or a ratio from them is for ask_document, document_figures, document_trend or document_ratio; the other use
+      cases are for the case as a whole.
+  # While the user has a document chosen, a message the router cannot place (confidence under the threshold, such as a
+  # misspelt question) is answered from that document instead of asking them to say more. Never sent to the model.
+  context_fallbacks:
+    document_id: ask_document
 session:
   history_token_limit: 6000
   summary_threshold: 4500
@@ -17,13 +28,14 @@ messages:
     repeat_call: the same lookup would have been repeated
     no_data: no information could be retrieved for it
     ungrounded: part of the answer could not be tied to the retrieved information
-  decline: I can help with questions about the documents on a case, such as why one was rejected, and work out the quick ratio, debt to EBITDA, return on equity or receivable days.
+  decline: I can help with questions about the documents on a case, such as why one was rejected, and work out the quick ratio, debt to EBITDA, return on equity or receivable days. To ask about one document, choose it with the + beside the question box.
   clarify: Could you say a little more about what you would like to know about this case?
   cannot_do: "Here is what I found: {found}. I could not complete the request because {missing}."
   forbidden: You do not have access to that information.
   context_case_differs: "This conversation is about the case that is open ({open}). Open {named} to ask about it."
   action_expired: That draft is no longer open. Ask me to draft the email again.
   action_cancelled: Cancelled. Nothing was sent.
+  no_answer: There is no answer yet to draft an email from. Ask a question first.
   # When the model could not answer after its retries, by the kind of failure.
   model_errors:
     rate_limit_minute: The assistant is busy just now. Try again in a minute.

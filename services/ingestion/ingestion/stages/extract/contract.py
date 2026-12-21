@@ -75,7 +75,8 @@ def evaluate(contract: TableContract, rows: list[dict]) -> dict:
         i = where.get(name)
         return None if i is None else _figure((rows[i].get("cells") or {}).get(col))
 
-    missing = [n for n in contract.must_have if all(value(n, c) is None for c in contract.columns)]
+    blank = (None, 0.0) if contract.zero_is_missing else (None,)
+    missing = [n for n in contract.must_have if all(value(n, c) in blank for c in contract.columns)]
     failed: list[dict] = []
     passed = 0
     for text in contract.identities:

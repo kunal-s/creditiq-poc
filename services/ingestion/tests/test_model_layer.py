@@ -6,10 +6,13 @@ from ingestion.llm import provider as P
 from ingestion.llm.openai import FixtureProvider, OpenAIProvider
 from ingestion.llm.recorder import ModelClient
 from ingestion.pipeline import Ingestor
+from ingestion.contracts import FileSpec, IngestRequest
 from ingestion.store import Store
+from ingestion.util import sha256_hex
 
 from . import model_answers
 from .conftest import fixture_doc, spec, values
+from .docgen import make_pdf
 
 BR = "Southgate_Board_Resolution_draft.pdf"
 FS = "Southgate_Audited_FS_FY2025.pdf"
@@ -18,7 +21,7 @@ PROV = "Southgate_Title_Deed_Coimbatore_Unit.pdf"  # a document of no listed typ
 
 def run(cfg, store, mode, name, answerer=model_answers.answerer):
     client = ModelClient(FixtureProvider(cfg.llm, answerer), mode, store)
-    r = Ingestor(cfg, store, client, None).process_file("C", spec(name, fixture_doc(name)), fixture_doc(name))
+    r = Ingestor(cfg, store, client, None).process_file("C", spec(name, fixture_doc(name)), fixture_doc(name), "bbg")
     return r, client
 
 
@@ -124,7 +127,7 @@ def test_the_model_is_swappable_without_touching_the_pipeline(cfg):
 
     store = Store()
     client = ModelClient(AcmeProvider(), "record", store)
-    r = Ingestor(cfg, store, client, None).process_file("C", spec(BR, fixture_doc(BR)), fixture_doc(BR))
+    r = Ingestor(cfg, store, client, None).process_file("C", spec(BR, fixture_doc(BR)), fixture_doc(BR), "bbg")
     assert values(r.documents[0])["authorized_signatories"] == ["Lakshmi Iyer", "Venkat Iyer"]
     assert r.documents[0].fields["authorized_signatories"].method == "model"
     assert client.name == "acme:acme-small"
@@ -141,3 +144,33 @@ def test_openai_adapter_builds_a_strict_schema_request_and_handles_a_refusal(cfg
     with pytest.raises(P.ModelError) as e:
         OpenAIProvider(cfg.llm, None)._send({})
     assert e.value.code == "not_configured"
+
+
+
+def _salary_certificate() -> tuple[IngestRequest, dict]:
+    """A salary certificate (a model-first type), fictional; assigned, so typing does not depend on the model."""
+    data = make_pdf([[[(72, "Brightwater Analytics Private Limited")], [],
+                      [(72, "SALARY CERTIFICATE")], [(72, "Date: 15/11/2026")], [],
+                      [(72, "This is to certify that Mrs. Asha Venkatesh Rao, bearing Employee ID BWA-0421,")],
+                      [(72, "is employed with us as Senior Analyst since 01/06/2019.")],
+                      [(72, "Gross monthly earnings"), (400, "1,42,500")],
+                      [(72, "Net monthly salary"), (400, "1,18,300")]]])
+    f = FileSpec(file_id="f0", sha256=sha256_hex(data), original_name="salary.pdf", assigned_type="salary_certificate")
+    return IngestRequest(case_ref="C", config_version="test", files=[f], product="lap"), {"f0": data}
+
+
+def test_a_replay_miss_on_a_model_first_type_falls_back_to_its_rules(cfg):
+    """A model-first type (fields.yaml `extraction: model`) whose model cannot be asked (no recording to replay)
+    reads its fields by their rules, exactly as when no model is configured; a field the rules do not find keeps
+    the model's reason."""
+    assert cfg.fields.types["salary_certificate"].extraction == "model"
+    client = ModelClient(FixtureProvider(cfg.llm, model_answers.answerer), "replay", Store())
+    missed = Ingestor(cfg, Store(), client, None).process_request(*_salary_certificate()).files[0].documents[0].fields
+    plain = Ingestor(cfg, Store(), None, None).process_request(*_salary_certificate()).files[0].documents[0].fields
+    found = {n for n, f in plain.items() if f.status == "found"}
+    assert {"employee_name", "gross_monthly_salary", "certificate_date"} <= found
+    for n in found:
+        assert missed[n].status == "found" and missed[n].value == plain[n].value and missed[n].method != "model", n
+    for n, f in missed.items():
+        if n not in found:
+            assert f.status == "missing" and f.reason == "model_unavailable:replay_miss", n

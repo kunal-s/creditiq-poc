@@ -15,8 +15,9 @@ import type {
   XvHighlight,
   XvItem,
 } from "@/api/types";
-import { t } from "@/config/terminology";
-import { formatDate, formatInr } from "@/domain/cases";
+import { t, tOr } from "@/config/terminology";
+import { formatDate, formatInr, useCase } from "@/domain/cases";
+import { LAP_PRODUCT } from "@/domain/lap";
 
 // The cross-verification board (F-19; the Cross-checks tab). The engine decides every outcome,
 // measures every gap, groups the findings by area, ranks the discrepancies within each area,
@@ -30,10 +31,11 @@ export const SEVERITIES: FindingSeverity[] = ["serious", "moderate", "mild"];
 
 const boardKey = (caseId: string) => ["cases", caseId, "cross-verification"];
 
-export function useCrossVerification(caseId: string) {
+export function useCrossVerification(caseId: string, enabled = true) {
   return useQuery({
     queryKey: boardKey(caseId),
     queryFn: () => api.caseCrossVerification(caseId),
+    enabled,
   });
 }
 
@@ -469,4 +471,14 @@ export function periodsInOrder(rows: CompareRow[]): { headline: CompareRow; othe
   const windows = rows.filter((r) => completedYear(r.label) === null);
   const ordered = [...years.slice(0, 1), ...windows, ...years.slice(1)];
   return { headline: ordered[0]!, others: ordered.slice(1) };
+}
+
+/** An area's purpose line: a loan against property case's own wording where it has one
+ * (`purposeLap`), else the area's. */
+export function useAreaPurpose(caseId: string): (area: string) => string {
+  const lap = useCase(caseId).data?.product === LAP_PRODUCT;
+  return (area: string) => {
+    const own = t(`crossVerification.area.${area}.purpose`);
+    return lap ? tOr(`crossVerification.area.${area}.purposeLap`, own) : own;
+  };
 }

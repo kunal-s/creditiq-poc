@@ -138,20 +138,26 @@ def _account(cfg: IngestionConfig, page: Page) -> str | None:
     return None
 
 
-def _person(cfg: IngestionConfig, page: Page) -> str | None:
-    """The person a personal document is about, by the configured rules in order: the DIN beside its label, else an
-    individual's PAN (its fourth letter the configured one), else a masked PAN."""
+def _person_ids(cfg: IngestionConfig, page: Page) -> list[str]:
+    """Every identifier the page names its person by, in the configured order: the DIN beside its label, an
+    individual's PAN (its fourth letter the configured one), a masked PAN. A KYC summary sheet names the DIN and the
+    PAN; the registry form after it, the PAN alone: the two are one person's."""
     rules = cfg.keywords.settings.identity.person
     text = page.text()
+    out: list[str] = []
     labels = "|".join(r"\s+".join(map(re.escape, x.split())) for x in rules.din_labels)
-    m = re.search(rf"\b(?:{labels})\s*[:.]?\s*(\d{{8}})\b", text, re.I) if labels else None
-    if m:
-        return "DIN " + m.group(1)
-    for p in re.findall(PATTERNS["pan"], text):
-        if p[3] == rules.individual_pan_letter.upper():
-            return "PAN " + p
-    m = re.search(PATTERNS["masked_pan"], text) if rules.masked_pan else None
-    return "PAN " + m.group(0) if m else None
+    if labels:
+        out += ["DIN " + d for d in re.findall(rf"\b(?:{labels})\s*[:.]?\s*(\d{{8}})\b", text, re.I)]
+    out += ["PAN " + p for p in re.findall(PATTERNS["pan"], text) if p[3] == rules.individual_pan_letter.upper()]
+    if rules.masked_pan:
+        out += ["PAN " + m for m in re.findall(PATTERNS["masked_pan"], text)]
+    return list(dict.fromkeys(out))
+
+
+def _person(cfg: IngestionConfig, page: Page) -> str | None:
+    """The person a personal document is about: the first of its identifiers (`_person_ids`)."""
+    ids = _person_ids(cfg, page)
+    return ids[0] if ids else None
 
 
 def _key_of(cfg: IngestionConfig, rule: KwIdentity, page: Page) -> str | None:
@@ -163,6 +169,14 @@ def _key_of(cfg: IngestionConfig, rule: KwIdentity, page: Page) -> str | None:
         p, _ = _page_period(cfg, rule, page, ("title", "body") if rule.body else ("title",))
         return p.end.isoformat() if p else None
     return None
+
+
+def _keys_of(cfg: IngestionConfig, rule: KwIdentity, page: Page) -> set[str]:
+    """Every key the page names: a person by any of their identifiers; a period or an account by its one."""
+    if rule.by == "person":
+        return set(_person_ids(cfg, page))
+    k = _key_of(cfg, rule, page)
+    return {k} if k else set()
 
 
 def _periods_named(cfg: IngestionConfig, rule: KwIdentity, page: Page) -> set[tuple]:
@@ -197,37 +211,36 @@ def split(cfg: IngestionConfig, doc_type: str, pages: list[Page]) -> tuple[list[
     # A page going back in the order of the type's parts (an auditor's report after the notes) opens the next document,
     # which takes its period from the pages that follow; the pages before the first key join the first document.
     order = cfg.keywords.types[doc_type].parts if cfg.keywords and doc_type in cfg.keywords.types else []
+    # A page naming any key of the document before (a person's PAN after their DIN and PAN) stays with it.
     groups: list[list[Page]] = [[]]
-    keys: list[str | None] = [None]
-    current: str | None = None
+    keys: list[set[str]] = [set()]
     prev_part: int | None = None
     for p in real:
         part = _part_index(cfg, order, p)
-        if part is not None and prev_part is not None and part < prev_part and groups[-1] and current is not None:
+        if part is not None and prev_part is not None and part < prev_part and groups[-1] and keys[-1]:
             groups.append([])
-            keys.append(None)
-            current = None
-        k = _key_of(cfg, rule, p)
-        if k and k != current:
-            if current is not None:
+            keys.append(set())
+        ks = _keys_of(cfg, rule, p)
+        if ks and not ks & keys[-1]:
+            if keys[-1]:
                 groups.append([])
-                keys.append(None)
-            current = k
-            keys[-1] = k
+                keys.append(set())
+        keys[-1] |= ks
         groups[-1].append(p)
         prev_part = part if part is not None else prev_part
-    # A document opened by going back in the parts stands only with a period of its own: one that finds the same period
-    # as the document before, or none, was a page of it (notes listing the balance sheet's lines).
+    # A document opened by going back in the parts stands only with a key of its own: one that shares a key with the
+    # document before, or has none, was a page of it (notes listing the balance sheet's lines).
     out: list[list[Page]] = []
-    last: str | None = None
+    last: set[str] = set()
     for g, k in zip(groups, keys):
         if not g:
             continue
-        if out and (k is None or k == last):
+        if out and (not k or k & last):
             out[-1] += g
+            last |= k
         else:
             out.append(g)
-            last = k
+            last = set(k)
     return front, out
 
 

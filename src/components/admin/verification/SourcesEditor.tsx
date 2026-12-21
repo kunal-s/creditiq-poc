@@ -513,18 +513,23 @@ function SourceLimit({
   );
 }
 
+/** Methods that hold values to a limit; exact, nil and none take none. */
+const measured = (method: CompareSpec["method"]) =>
+  method !== "exact" && method !== "nil" && method !== "none";
+
 /** A comparison with another method: a limit that no longer suits it (a similarity for amounts, a
- * gap for names, any limit where nothing is measured) is dropped, as is a base outside amounts. */
+ * gap for names, any limit where nothing is measured) is dropped, as are a base outside amounts and
+ * adverse patterns outside nil. */
 function withMethod(compare: CompareSpec, method: CompareSpec["method"]): CompareSpec {
-  const measured = method !== "exact" && method !== "none";
   const sameKind = limitIsSimilarity(method) === limitIsSimilarity(compare.method);
-  const keep = measured && sameKind && compare.method !== "exact" && compare.method !== "none";
+  const keep = measured(method) && sameKind && measured(compare.method);
   return {
     ...compare,
     method,
     tolerance: keep ? (compare.tolerance ?? null) : null,
     limit: keep ? (compare.limit ?? null) : null,
     base: method === "amount" ? (compare.base ?? null) : null,
+    adverse: method === "nil" ? (compare.adverse ?? []) : [],
   };
 }
 
@@ -586,7 +591,7 @@ export function CompareEditor({
           testId={`xv-compare-${testId}-method`}
         />
       </Row>
-      {compare.method !== "exact" && compare.method !== "none" && (
+      {measured(compare.method) && (
         <LimitEditor
           cat={cat}
           method={compare.method}

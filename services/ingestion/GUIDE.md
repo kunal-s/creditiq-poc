@@ -28,7 +28,9 @@ purpose:      {llm: false}                                                    # 
 ```
 
 Flags: `i` ignore case, `m` multiline, `s` dot matches newline. `take: rest` keeps the whole rest of
-the line. `next_line: false` stops a label with no value from borrowing the next line. Dates and
+the line. `next_line: false` stops a label with no value from borrowing the next line. `ends_before:
+'<regex>'` ends a label's value before another label printed after it on the same line too close to be
+split off as a column ("Name of Employee : A B C Employee No. : 17"). Dates and
 amounts are normalised from the schema type (`date`, `number`); a value that does not parse is
 reported missing with the raw text kept. What the model may fill is set by `llm.yaml: fill`
 (`missing`: any field the deterministic pass left empty; `flagged`: only fields marked `llm: true`).

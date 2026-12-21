@@ -14,6 +14,9 @@ bank_credit_exclusions:
   - {id: loan_disbursal, label: Loan disbursal, categories: [loan_disbursal]}
   - {id: reversal, label: Reversal or refund, categories: [reversal_refund]}
   - {id: returned_cheque, label: Returned cheque or failed debit, categories: [failed_debit_reversal]}
+  - {id: promoter_funding, label: Funds introduced by a promoter or director, categories: [promoter_funding]}
+  - {id: interest, label: Interest credited, categories: [interest_credit]}
+  - {id: tax_refund, label: Tax refund, categories: [tax_refund]}
 
 # A debit filed under loan_emi is a loan instalment. A lender debited in at least `emi_min_occurrences`
 # months, with amounts within `emi_amount_match` of each other (config/tolerances.yaml), is an inferred

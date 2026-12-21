@@ -25,6 +25,7 @@ retry:
   breaker_cooldown_s: 120     # while open, calls fail at once (server_unavailable); then one trial call
 classify_chars: 6000
 window_chars: 12000
+fill_pages_select: cover     # the pages the model reads: one per field still to read, so a word many pages print does not crowd out a field's page
 fill: missing                # the model may read any field the deterministic pass left empty (`llm: false` on a field forbids it)
 
 prompts:

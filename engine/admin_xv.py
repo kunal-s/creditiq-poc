@@ -76,6 +76,8 @@ def _field_choices(model: type, name: str) -> list[str]:
 
 def line_name(key: str, line: Any) -> str:
     """A statement line's name: how it is printed (its first wording), else its key in words."""
+    if isinstance(line, list):  # a line printed in several places: named as its first place prints it
+        line = line[0] if line else None
     wordings = getattr(line, "wordings", None) or []
     text = wordings[0] if wordings else key.replace("_", " ")
     return text[:1].upper() + text[1:]
@@ -92,7 +94,9 @@ def catalogue(root: Path) -> VerificationCatalogue:
     types = xv_catalogue.build(reader.published_ingestion_sections(root).get("document_types") or {})
     names = {t.id: t.name for t in reader.load_document_types(root).types}
     statement_tables = {line.table for line in statements.lines.values()}
-    itr_tables = {line.table for line in statements.itr_lines.values()}
+    # An income tax return's line may name several places it is printed (a list): each one's table counts.
+    itr_tables = {place.table for line in statements.itr_lines.values()
+                  for place in (line if isinstance(line, list) else [line])}
 
     def families(cat: xv_catalogue.TypeCatalogue) -> list:
         tables = set(cat.tables)

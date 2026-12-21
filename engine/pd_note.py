@@ -41,7 +41,8 @@ SEVERITY = {"serious": 0, "moderate": 1, "mild": 2}
 SOURCE = {"finding": 0, "deviation": 1, "observation": 2, "gap": 3}
 # The topic each area of the cross-verification board is asked under.
 TOPIC = {"identity": "identity", "authority": "identity", "turnover": "turnover", "tax": "turnover",
-         "financials": "turnover", "accounts": "accounts", "obligations": "obligations"}
+         "financials": "turnover", "accounts": "accounts", "obligations": "obligations", "income": "income",
+         "property": "property"}
 COLLECT = ("documents_needed", "documents_to_redo")
 # What a version published before these settings existed reads them as.
 PD_FINDING = "{explanation} What is the position, and what will be provided?"
@@ -131,7 +132,8 @@ def finding_values(f: Finding) -> _Fmt:
     """What a finding's question may name: {items} the rows it flags (people, accounts, lenders; also
     {lenders} and {accounts}), {count} how many and {s} the plural ending for that count, {values} the
     values its sides give ("AAACK1234F and AAACK9999Z"), {left} and {right} the first two, {detail}
-    each flagged row with its figures, and {period} the year or months it covers."""
+    each flagged row with its figures, {period} the year or months it covers, and {subject} whom or what the
+    finding concerns (a loan against property finding's applicant or property; the case's borrower where it has no scope)."""
     rows = [r for r in f.detail.rows if r.flagged] if f.detail else []
     flagged = [r.label for r in rows]
     columns = f.detail.columns if f.detail else []
@@ -145,7 +147,7 @@ def finding_values(f: Finding) -> _Fmt:
                 s="" if len(flagged) == 1 else "s", values=_join(list(dict.fromkeys(str(s.value) for s in f.sides
                                                                                   if s.value not in (None, "")))),
                 left=sides[0] if sides else "", right=sides[1] if len(sides) > 1 else "", detail="; ".join(shown),
-                period=f.scope or "")
+                period=f.scope or "", subject=f.scope or "the borrower")
 
 
 def norm_values(n: NormResult, norm_config, policy_config, period: str | None, on_file: set[str],
@@ -163,8 +165,8 @@ def norm_values(n: NormResult, norm_config, policy_config, period: str | None, o
                            else facts_module.inr(i.value) if i.name in MONEY
                            else policy_module.unit_text(i.value, "years") if i.name == "vintage_years"
                            else policy_module.unit_text(i.value, "rank") if i.name == "bureau_rank" else f"{i.value:g}")
-    ratio = next((r for r in policy_config.ratios if norm_config is not None and r.key == norm_config.ratio), None)
-    threshold = (norm_config.threshold if norm_config is not None and norm_config.threshold is not None
+    ratio = next((r for r in policy_config.ratios if getattr(norm_config, "ratio", None) and r.key == norm_config.ratio), None)
+    threshold = (norm_config.threshold if getattr(norm_config, "threshold", None) is not None
                  else ratio.acceptable if ratio else None)
     gap = abs(threshold - n.actual) if threshold is not None and n.actual is not None else None
     values = _Fmt(label=n.label, subject=_lower(n.label), required=n.required, period=period or "the latest year",
@@ -188,7 +190,7 @@ def _proposal(case: CaseDetail, facility_names: dict[str, str]) -> str:
 def build(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> PdNote:
     config = reader.load_cam(root).pd_note
     checks = reader.load_crosschecks(root)
-    rules = {r.id: r for r in checks.rules}
+    rules = {r.id: r for r in [*checks.rules, *checks.lap_rules]}
     policy_config = reader.load_policy(root)
     display_unit = reader.load_statements(root).display_unit
     draft = Draft(conn, root, case)
@@ -254,12 +256,17 @@ def build(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> PdNote:
     assessment = draft.assessment
     facts = draft.facts
     on_file = set(facts.types_on_file)
+    # A loan against property case is asked by its own norms and questions (config/policy.yaml `lap`).
+    lap = policy_config.lap if assessment.product == "lap" else None
+    asking_config = policy_config.model_copy(update={"pd_questions": lap.pd_questions}) if lap else policy_config
     for n in assessment.norms:
-        norm_config = next((c for c in policy_config.norms if c.id == n.id), None)
-        template = question_template(norm_config, policy_config, n)
+        norm_config = next((c for c in (lap.norms if lap else policy_config.norms) if c.id == n.id), None)
+        template = question_template(norm_config, asking_config, n)
         if template is None:
             continue
-        values = norm_values(n, norm_config, policy_config, assessment.period, on_file, display_unit)
+        values = norm_values(n, norm_config, asking_config, assessment.period, on_file, display_unit)
+        # {scope}: the applicants or properties the norm deviates on, or cannot be evaluated for.
+        values["scope"] = _join([p.label for p in n.parts if p.outcome == n.outcome]) if n.parts else ""
         deviation = n.outcome == "deviation"
         ask(n.id, *_parts(_clean(template.format_map(values))), severity="moderate" if deviation else "mild",
             source="deviation" if deviation else "gap", ref=n.id, rule=n.id, title=n.label, area="policy",

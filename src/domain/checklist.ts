@@ -102,6 +102,15 @@ export function readyForCredit(r: Readiness): boolean {
   return r.ready_for_credit;
 }
 
+/** The order the checklist's sections are shown in: a loan against property case's own groups
+ * (each applicant, each property, then the case), else the published section order. */
+export function sectionOrder(
+  r: Pick<Readiness, "groups">,
+  published: string[] | undefined,
+): string[] | undefined {
+  return r.groups && r.groups.length > 0 ? r.groups : published;
+}
+
 /** Items grouped by section, in the published section order where known. */
 export function bySection(
   items: ChecklistItemState[],

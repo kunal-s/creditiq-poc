@@ -11,6 +11,7 @@ end. Every turn ends in exactly one of:
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timedelta
 from collections.abc import Callable
@@ -56,10 +57,14 @@ class TurnResult:
     follow_ups: list[str] = field(default_factory=list)  # offered under an answer that found something
 
 
-def _instructions(cfg: CopilotConfig, uc: UseCase, slots: dict) -> str:
-    text = cfg.prompts[uc.prompt].strip()
-    if uc.output.format == "table":
-        text += f"\n\nPut the findings in rows with exactly these columns: {', '.join(uc.output.columns)}. Keep the text to one short sentence."
+def _instructions(cfg: CopilotConfig, uc: UseCase, slots: dict, source: dict | None = None) -> str:
+    role = cfg.prompts[cfg.runtime.role].strip() + "\n\n" if cfg.runtime.role else ""
+    text = role + cfg.prompts[uc.prompt].strip()
+    if source is not None:  # a use case that writes from the previous answer: that answer, as data
+        rows = ["; ".join(f"{k}: {v}" for k, v in r.items() if v not in (None, "")) for r in source["rows"] if isinstance(r, dict)]
+        text += "\n\nThe answer to write from:\n" + "\n".join([source["text"], *rows])
+    if uc.output.format == "table" and not uc.output.rows_from:  # a table the tool lays out is not copied by the model
+        text += f"\n\nPut the findings in rows with exactly these columns: {', '.join(uc.output.columns)}."
     # Slots the open screen supplies (the case) are filled into the tool calls; the model does not need them, and a
     # prompt that names them could never be replayed on another case.
     stated = {k: v for k, v in slots.items() if k not in uc.context_slots}
@@ -80,6 +85,29 @@ def _ungrounded_cells(rows: list[dict], columns: list[str], evidence: str) -> bo
             v = _plain(v)
             if v and v not in ("-", "none", "n/a") and v not in evidence:
                 return True
+    return False
+
+
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers(text: str) -> set[str]:
+    return {n.replace(",", "").rstrip(".") for n in _NUMBER.findall(text)}
+
+
+def _ungrounded_numbers(text: str, evidence: str) -> bool:
+    """A figure in the reply that the tools did not return: the model worked it out or made it up."""
+    return bool(_numbers(text) - _numbers(evidence))
+
+
+def _misnamed(text: str, results: list) -> bool:
+    """A result that says what it is (`summary.names`) must be called by one of those names: a reply that calls the
+    figures by another name is presenting one measure as a different one."""
+    said = _plain(text)
+    for r in results:
+        names = r.get("summary", {}).get("names") if isinstance(r, dict) and isinstance(r.get("summary"), dict) else None
+        if names and not any(_plain(n) in said for n in names):
+            return True
     return False
 
 
@@ -106,6 +134,8 @@ async def _turn(cfg, *, router_model, runner_model, caller, store, principal, se
     trace("route", kind=r.kind, use_case=r.use_case, confidence=r.confidence, slots=sorted(r.slots))
 
     res = TurnResult(sid, turn_id, _TERMINAL.get(r.kind, "cannot_do"), r.message, r.use_case)
+    # The answer before this message, for a use case that writes from it (read before anything of this turn is added).
+    source = _previous_answer(store, session, principal.user_id)
     session.pending_slot = None
     if r.kind == "ask":
         session.active_use_case, session.resolved_slots, session.pending_slot = r.use_case, r.slots, r.pending_slot
@@ -115,16 +145,32 @@ async def _turn(cfg, *, router_model, runner_model, caller, store, principal, se
         if uc.kind == "act":
             _propose(cfg, uc, session, res, now, trace)
         else:
-            await _run(cfg, uc, runner_model, caller, principal, session, message, res, trace)
+            await _run(cfg, uc, runner_model, caller, principal, session, message, res, trace, source if uc.from_answer else None)
             _offer(cfg, uc, session, res, now, trace)
     _finish(store, session, res, now, trace)
     return res
 
 
-async def _run(cfg, uc, model, caller, principal, session, message, res, trace) -> None:
+def _previous_answer(store, session, user_id: str) -> dict | None:
+    """The conversation's latest answer that is not itself a draft: its text, table rows and sources."""
+    for m in reversed(store.messages(session.session_id, user_id)):
+        payload = m.payload or {}
+        if m.role == "assistant" and m.terminal == "answer" and payload.get("format") != "draft" and not payload.get("done"):
+            return {"text": m.content, "rows": payload.get("rows") or [], "sources": payload.get("sources") or []}
+    return None
+
+
+async def _run(cfg, uc, model, caller, principal, session, message, res, trace, source: dict | None = None) -> None:
     g = cfg.runtime.guards
     deps = ToolDeps(principal, dict(session.resolved_slots), caller, max_steps=uc.max_steps, block_repeat=g.block_repeat_calls)
-    agent = Agent(model, output_type=RunnerAnswer, instructions=_instructions(cfg, uc, session.resolved_slots),
+    if uc.from_answer:
+        if source is None:
+            res.terminal, res.text = "cannot_do", cfg.runtime.messages.no_answer or _cannot(cfg, [], "no_data")
+            return
+        deps.results.append({"text": source["text"], "rows": source["rows"]})  # the evidence the draft is checked against
+    agent = Agent(model, output_type=RunnerAnswer,
+                  instructions=_instructions(cfg, uc, session.resolved_slots,
+                                             {"text": source["text"], "rows": source["rows"]} if uc.from_answer and source else None),
                   tools=build_tools(cfg, uc.tools), deps_type=ToolDeps, model_settings=sampling_settings(cfg.llm))
     out, stop = None, None
     try:
@@ -137,6 +183,10 @@ async def _run(cfg, uc, model, caller, principal, session, message, res, trace) 
         trace("tool_call", **c)
     ok = [c for c in deps.calls if c["ok"]]
     found = sorted({c["tool"] for c in ok})
+    # A draft written from the previous answer called nothing: it stands on that answer, and on what that answer stood on.
+    carried = [{"tool": x["tool"], "at": x.get("fetched_at", "")} for x in (source or {}).get("sources", []) if x.get("tool")]
+    if uc.from_answer and source is not None:
+        ok = ok or carried or [{"tool": uc.id, "at": ""}]
 
     res.terminal = "cannot_do"
     if any(c["error"] == "FORBIDDEN" for c in deps.calls):
@@ -144,8 +194,14 @@ async def _run(cfg, uc, model, caller, principal, session, message, res, trace) 
     elif stop and ok:
         res.text = _cannot(cfg, found, stop)
     elif not ok:  # a retry after a failed lookup is blocked too, but the true reason is that nothing came back
-        res.text = _cannot(cfg, found, "no_data")
-    elif g.ground_table_cells and uc.output.format == "table" and _ungrounded_cells(out.rows, uc.output.columns, _evidence(deps)):
+        # A tool that says in configured words why it found nothing (a document with one year has no trend) is heard.
+        res.text = next((c["reply"] for c in deps.calls if c.get("reply")), None) or _cannot(cfg, found, "no_data")
+    elif (g.ground_table_cells and uc.output.format == "table" and not uc.output.rows_from
+          and _ungrounded_cells(out.rows, uc.output.columns, _evidence(deps))):
+        res.text = _cannot(cfg, found, "ungrounded")
+    elif g.ground_text_numbers and (uc.kind == "read" or uc.from_answer) and _ungrounded_numbers(out.text, _evidence(deps)):
+        res.text = _cannot(cfg, found, "ungrounded")
+    elif _misnamed(out.text, deps.results):
         res.text = _cannot(cfg, found, "ungrounded")
     elif uc.empty_message and all(not data for data in deps.results):
         # Nothing came back: say so in the configured words. A model asked to draft from nothing will invent.
@@ -153,12 +209,48 @@ async def _run(cfg, uc, model, caller, principal, session, message, res, trace) 
         res.sources = [{"tool": c["tool"], "fetched_at": c["at"]} for c in ok]
     else:
         res.terminal, res.text = "answer", out.text
+        if lines := _metric_lines(uc, deps.results):
+            res.text = out.text.rstrip() + "\n\n" + "\n".join(lines)
         res.format = uc.output.format
         res.follow_ups = list(uc.follow_ups) if any(deps.results) else []
         res.columns = uc.output.columns if uc.output.format == "table" else []
         res.rows = out.rows if uc.output.format == "table" else []
+        if uc.output.rows_from:
+            res.columns, res.rows = _tool_table(uc, deps.results)
         res.sources = [{"tool": c["tool"], "fetched_at": c["at"]} for c in ok]
         session.last_results = [{"tool": c["tool"], "ref": f"r_{i}", "fetched_at": c["at"]} for i, c in enumerate(ok, 1)]
+
+
+def _tool_table(uc: UseCase, results: list) -> tuple[list[str], list[dict]]:
+    """The table the tool laid out (`output.rows_from` of its last result that has one), exactly as given, under the
+    use case's columns that some row fills: a bank statement's months and a statement's years share one column list."""
+    key = uc.output.rows_from
+    found = next((r[key] for r in reversed(results) if isinstance(r, dict) and isinstance(r.get(key), list)), [])
+    rows = [{c: str(r[c]) for c in uc.output.columns if r.get(c) not in (None, "")} for r in found if isinstance(r, dict)]
+    return [c for c in uc.output.columns if any(c in r for r in rows)], rows
+
+
+def _figure(v) -> str | None:
+    if isinstance(v, dict):
+        return ", ".join(f"**{n}** {k}" for k, n in v.items()) or None
+    if isinstance(v, list):
+        return ", ".join(f"**{x}**" for x in v) or None
+    return None if v in (None, "") else f"**{v}**"
+
+
+def _metric_lines(uc: UseCase, results: list) -> list[str]:
+    """The use case's key figures, from the last tool result that carries a summary: written here, so they are exact."""
+    summary = next((r["summary"] for r in reversed(results) if isinstance(r, dict) and isinstance(r.get("summary"), dict)), None)
+    if not summary:
+        return []
+    lines = []
+    for m in uc.metrics:
+        main = _figure(summary.get(m.field))
+        if main is None:
+            continue
+        extra = _figure(summary.get(m.detail)) if m.detail else None
+        lines.append(f"- {m.label}: {main}" + (f" ({extra})" if extra else ""))
+    return lines
 
 
 def _later(at: str, seconds: int) -> str:

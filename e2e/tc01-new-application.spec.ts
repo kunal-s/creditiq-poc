@@ -112,6 +112,8 @@ test("TC-01: nothing is created without confirmation", async ({ page }) => {
   await page.goto("/appraisals/new");
   await page.getByTestId("message-input").fill(MESSAGE);
   await page.getByRole("button", { name: "Read the message" }).click();
+  // The form is there before the message is read: wait for the reading.
+  await expect(page.getByTestId("message-view")).toBeVisible();
   await expect(page.getByTestId("create-application")).toBeDisabled();
 
   // Missing minimum fields also block creation.
@@ -230,4 +232,51 @@ test("the documents the application will need follow the fields on screen", asyn
     product: "bbg",
     case_type: "renewal",
   });
+});
+
+test("the message is optional: an application filled in by hand is created with no message", async ({
+  page,
+}) => {
+  const api = new MockApi();
+  await signedIn(page, api);
+  await page.goto("/appraisals/new");
+
+  // The application is on screen before any message; nothing is marked "not found".
+  await expect(page.getByTestId("proposed-case")).toBeVisible();
+  await expect(page.getByTestId("proposed-status")).toHaveCount(0);
+  await expect(page.getByTestId("create-application")).toBeDisabled();
+
+  await page.getByTestId("field-borrower").getByRole("textbox").fill("Kestrel Polymers Pvt Ltd");
+  await page.getByTestId("field-constitution").getByRole("combobox").selectOption({ index: 1 });
+  await page.getByTestId("field-facilities").getByRole("button").first().click();
+  await page.getByTestId("field-amount_inr").getByRole("textbox").fill("5000000");
+  await expect(page.getByTestId("create-application")).toBeEnabled();
+  await page.getByTestId("create-application").click();
+
+  const [created] = api.called("POST", "/api/cases");
+  const body = created!.body as CaseCreate;
+  expect(body.borrower).toBe("Kestrel Polymers Pvt Ltd");
+  expect(body.message_text ?? null).toBeNull();
+  expect(body.header?.["borrower"]?.source).toBe("person");
+});
+
+test("a message read after typing fills the rest and keeps what was typed", async ({ page }) => {
+  const api = new MockApi();
+  await signedIn(page, api);
+  await page.goto("/appraisals/new");
+
+  const borrower = page.getByTestId("field-borrower").getByRole("textbox");
+  await borrower.fill("Kestrel Polymers Limited");
+  await page.getByTestId("message-input").fill(MESSAGE);
+  await page.getByRole("button", { name: "Read the message" }).click();
+
+  await expect(page.getByTestId("message-view")).toBeVisible();
+  await expect(borrower).toHaveValue("Kestrel Polymers Limited");
+  await expect(page.getByTestId("field-amount_inr").getByRole("textbox")).toHaveValue("5000000");
+
+  // Back to the message: what it put on the form goes, what was typed stays.
+  await page.getByRole("button", { name: "Edit message" }).click();
+  await expect(page.getByTestId("message-input")).toHaveValue(MESSAGE);
+  await expect(borrower).toHaveValue("Kestrel Polymers Limited");
+  await expect(page.getByTestId("field-amount_inr").getByRole("textbox")).toHaveValue("");
 });

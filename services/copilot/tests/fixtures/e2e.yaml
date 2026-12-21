@@ -43,7 +43,7 @@ cases:
     rows: 2
 - id: draft_then_send
   say:
-  - Draft an email to the customer about them
+  - Draft an email to the customer about the rejected documents
   - Send it
   context:
     case_id: BBG-E2E
@@ -52,5 +52,18 @@ cases:
   expect:
     terminal: confirm
     use_case: send_followup_email
+    tools:
+    - get_rejection_reasons
+- id: draft_from_answer
+  say:
+  - Why was a document rejected?
+  - Draft an email from this answer
+  context:
+    case_id: BBG-E2E
+  host:
+    rows: uploaded
+  expect:
+    terminal: answer
+    use_case: draft_email_from_answer
     tools:
     - get_rejection_reasons

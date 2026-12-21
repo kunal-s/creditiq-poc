@@ -1,4 +1,4 @@
-import { Check, Copy, Eye, Mail } from "lucide-react";
+import { Check, Copy, Eye, Mail, Minus } from "lucide-react";
 import { toast } from "sonner";
 import type { QueryItem } from "@/api/types";
 import { Chip, Panel } from "@/components/common/Panel";
@@ -26,14 +26,23 @@ export function QueriesPanel({ caseId }: { caseId: string }) {
   const queries = useQueryList(caseId);
   const items = queries.data ?? [];
   const open = items.filter((i) => !i.resolved);
-  const resolved = items.filter((i) => i.resolved);
+  // Done with because the need was met, or because it no longer applies (loan against property only).
+  const resolved = items.filter((i) => i.resolved && !i.no_longer_needed);
+  const gone = items.filter((i) => i.no_longer_needed);
+  const closed = [...resolved, ...gone];
 
   return (
     <Panel
       title={t("term.queryList")}
       subtitle={
         queries.data
-          ? t("queries.subtitle", { open: open.length, resolved: items.length - open.length })
+          ? gone.length > 0
+            ? t("queries.subtitleGone", {
+                open: open.length,
+                resolved: resolved.length,
+                gone: gone.length,
+              })
+            : t("queries.subtitle", { open: open.length, resolved: items.length - open.length })
           : undefined
       }
       testId="query-list"
@@ -81,36 +90,59 @@ export function QueriesPanel({ caseId }: { caseId: string }) {
                   </ol>
                 </div>
               ))}
-              {resolved.length > 0 && open.length === 0 ? (
+              {closed.length > 0 && open.length === 0 ? (
                 // Every request resolved: one line, the list on request.
                 <details data-testid="query-group-resolved" className="group">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-[12.5px] text-foreground hover:bg-surface-muted">
                     <span className="inline-flex items-center gap-2">
                       <Check className="h-3.5 w-3.5 text-positive" aria-hidden />
-                      {t("queries.allResolved", { n: resolved.length })}
+                      {gone.length === 0
+                        ? t("queries.allResolved", { n: resolved.length })
+                        : resolved.length === 0
+                          ? t("queries.allGone", { n: gone.length })
+                          : t("queries.allClosed", {
+                              resolved: resolved.length,
+                              gone: gone.length,
+                            })}
                     </span>
                     <span className="text-[12px] font-medium text-primary group-open:hidden">
                       {t("queries.show")}
                     </span>
                   </summary>
                   <ol className="divide-y divide-border border-t border-border">
-                    {resolved.map((item) => (
+                    {closed.map((item) => (
                       <QueryRow key={item.id} caseId={caseId} n={0} item={item} />
                     ))}
                   </ol>
                 </details>
-              ) : resolved.length > 0 ? (
-                <div data-testid="query-group-resolved">
-                  <p className="bg-surface-muted/70 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    {t("queries.resolvedGroup")} · {resolved.length}
-                  </p>
-                  <ol className="divide-y divide-border">
-                    {resolved.map((item) => (
-                      <QueryRow key={item.id} caseId={caseId} n={0} item={item} />
-                    ))}
-                  </ol>
-                </div>
-              ) : null}
+              ) : (
+                <>
+                  {resolved.length > 0 && (
+                    <div data-testid="query-group-resolved">
+                      <p className="bg-surface-muted/70 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        {t("queries.resolvedGroup")} · {resolved.length}
+                      </p>
+                      <ol className="divide-y divide-border">
+                        {resolved.map((item) => (
+                          <QueryRow key={item.id} caseId={caseId} n={0} item={item} />
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+                  {gone.length > 0 && (
+                    <div data-testid="query-group-no-longer-needed">
+                      <p className="bg-surface-muted/70 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        {t("queries.noLongerNeeded")} · {gone.length}
+                      </p>
+                      <ol className="divide-y divide-border">
+                        {gone.map((item) => (
+                          <QueryRow key={item.id} caseId={caseId} n={0} item={item} />
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
             <p className="border-t border-border px-4 py-2 text-[11.5px] text-muted-foreground">
               {t("queries.nothingSent")}
@@ -133,9 +165,16 @@ function QueryRow({ caseId, n, item }: { caseId: string; n: number; item: QueryI
       )}
       data-testid="query-item"
       data-resolved={item.resolved}
+      data-no-longer-needed={item.no_longer_needed}
     >
       <span className="tabular w-6 shrink-0 text-[12.5px] font-medium text-foreground">
-        {item.resolved ? <Check className="mt-0.5 h-3.5 w-3.5 text-positive" /> : `${n}.`}
+        {item.no_longer_needed ? (
+          <Minus className="mt-0.5 h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+        ) : item.resolved ? (
+          <Check className="mt-0.5 h-3.5 w-3.5 text-positive" />
+        ) : (
+          `${n}.`
+        )}
       </span>
       <span
         className={cn(
@@ -145,7 +184,11 @@ function QueryRow({ caseId, n, item }: { caseId: string; n: number; item: QueryI
       >
         {item.text}
       </span>
-      {item.resolved && <Chip tone="positive">{t("queries.resolved")}</Chip>}
+      {item.no_longer_needed ? (
+        <Chip tone="muted">{t("queries.noLongerNeeded")}</Chip>
+      ) : (
+        item.resolved && <Chip tone="positive">{t("queries.resolved")}</Chip>
+      )}
       {evidence && (
         <button
           type="button"

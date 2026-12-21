@@ -8,6 +8,7 @@ import io
 
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import column_index_from_string, coordinate_from_string
 
 from ..pageindex import Word
 
@@ -54,6 +55,18 @@ def _words(rows: list[list]) -> list[list[Word]]:
                 pos += len(tok) + 1
         out.append(ws)
     return out
+
+
+def sheet_size(words: list[Word]) -> tuple[float, float]:
+    """The sheet's extent in layout units: to the last column and row holding text.
+    The evidence viewer draws the sheet on the same extent (engine/pages.py), so a
+    cell's box, normalised by it, lands on that cell. (0, 0) for a blank sheet."""
+    cols = rows = 0
+    for w in words:
+        if w.cell:
+            letters, row = coordinate_from_string(w.cell)
+            cols, rows = max(cols, column_index_from_string(letters)), max(rows, row)
+    return cols * COL_W, rows * ROW_H
 
 
 def read_xlsx(data: bytes, max_cells: int) -> list[tuple[str, list[list[Word]]]]:

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -34,6 +35,7 @@ from .contracts.ingest import IngestDocument, IngestField
 from . import case_types
 from .db import log_decision, transaction
 from .ingest_client import IngestError
+from .pages import sheet_range_box
 from .review_items import close_item, raise_item
 from .store import case_files_dir
 from .util import dumps, now_iso, stable_id
@@ -146,6 +148,12 @@ def _norm_bbox(bbox: list[float] | None, dims: tuple[float, float] | None) -> li
     return [round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4)]
 
 
+def _source_box(bbox: list[float] | None, cell_range: str | None) -> list[float] | None:
+    """The evidence box in the page's own units: as read, or, for a spreadsheet value
+    (evidence is a cell, not a box), the cell's place on the sheet as drawn."""
+    return bbox or sheet_range_box(cell_range)
+
+
 def _flatten(doc: IngestDocument, dims: dict[int, tuple[float, float]]) -> list[Flat]:
     out: list[Flat] = []
     # A value named by a check that failed (a malformed DIN, a total above its gross) is held for review, whatever its confidence.
@@ -157,7 +165,7 @@ def _flatten(doc: IngestDocument, dims: dict[int, tuple[float, float]]) -> list[
 
     def field_row(name: str, f: IngestField) -> None:
         page = f.source.page if f.source else None
-        bbox = _norm_bbox(f.source.bbox, dims.get(page)) if f.source and page else None
+        bbox = _norm_bbox(_source_box(f.source.bbox, f.source.range), dims.get(page)) if f.source and page else None
         if f.status == "missing" or f.value is None:
             out.append(Flat(name, None, f.raw_text, page, None, METHOD.get(f.method or "pattern", "deterministic"), None, {}, "missing",
                             f.reason or "not_found", origin=f.origin, label=f.label))
@@ -191,7 +199,7 @@ def _flatten(doc: IngestDocument, dims: dict[int, tuple[float, float]]) -> list[
             continue
         for i, row in enumerate(t.rows):
             page = row.source.get("page")
-            bbox = _norm_bbox(row.source.get("bbox"), dims.get(page))
+            bbox = _norm_bbox(_source_box(row.source.get("bbox"), row.source.get("range")), dims.get(page))
             line = row.source.get("line")
             # A table the model mapped (no layout found it) keeps that: its figures were still read from the page.
             method = "model" if t.method == "model" else "deterministic"
@@ -474,6 +482,16 @@ def _ingest_file(r: sqlite3.Row, assigned_type: str | None = None) -> IngestFile
                       label_hint=r["label_hint"], assigned_type=assigned_type)
 
 
+def case_product(conn: sqlite3.Connection, case_id: str) -> str | None:
+    """The case's product, sent with every request to the service, which classifies the case's files among that
+    product's document types only (config/ingestion/document_types.json `products`). A case created before products
+    were recorded is of the default product."""
+    from .config import option_default
+
+    row = conn.execute("SELECT product FROM cases WHERE id = ?", (case_id,)).fetchone()
+    return (row["product"] if row is not None else None) or option_default("products")
+
+
 def _check_version(result: IngestResult, ctx: Context) -> None:
     if result.config.version != ctx.version:
         raise IngestError(f"the service used configuration {result.config.version}, expected {ctx.version}")
@@ -501,10 +519,11 @@ def process_files(conn: sqlite3.Connection, root: Path, job_id: str, case_id: st
 
         ctx = Context.load(root)
         files_dir = case_files_dir(case_id, root)
+        product = case_product(conn, case_id)
 
         def read(r: sqlite3.Row) -> tuple[IngestResult, str, float]:
             """On a worker thread: the service call only. Storing stays on this thread's connection."""
-            request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[_ingest_file(r)])
+            request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[_ingest_file(r)], product=product)
             started_at = now_iso()
             t0 = time.perf_counter()
             answer = client.process(request, {r["id"]: (files_dir / r["stored_name"]).read_bytes()})
@@ -546,13 +565,14 @@ def process_files(conn: sqlite3.Connection, root: Path, job_id: str, case_id: st
 
 
 def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_id: str, document_id: str, client,
-                       pages: list[int] | None = None) -> None:
-    """After a person assigns a type (F-09.5): read the file again as that type. The document
-    keeps its row; further instances the new type finds in the file become new rows. With `pages`,
-    only those pages are read (a document read again without a page a person gave its own type)."""
+                       pages: list[int] | None = None, *, refresh: bool = True) -> None:
+    """After a person assigns a type (F-09.5): read the document's own pages again as that type. The document
+    keeps its row; further instances the new type finds on those pages become new rows. Never the whole file: in a
+    file holding several documents, the others' pages are theirs."""
     doc = conn.execute("SELECT * FROM documents WHERE id = ? AND case_id = ?", (document_id, case_id)).fetchone()
     if doc is None or not doc["assigned_types"]:
         return
+    pages = pages or document_pages(doc)
     file_row = conn.execute("SELECT * FROM files WHERE id = ?", (doc["file_id"],)).fetchone()
     ctx = Context.load(root)
     types = json.loads(doc["assigned_types"])
@@ -566,7 +586,7 @@ def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_i
         spec = _ingest_file(file_row, assigned_type=types[0])
     if pages:
         spec = spec.model_copy(update={"pages": sorted(pages)})
-    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec])
+    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec], product=case_product(conn, case_id))
     payloads = {file_row["id"]: (case_files_dir(case_id, root) / file_row["stored_name"]).read_bytes()}
     started_at = now_iso()
     t0 = time.perf_counter()
@@ -577,7 +597,7 @@ def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_i
     units = units_of(fr) if fr.status == "processed" else []
     # The document read as the assigned type, on the same pages; never a part of another type found in the file.
     own = [u for u in units if types[0] in u.classification.types] or units
-    mine = (None if pages else next((u for u in own if (u.page_from, u.page_to) == (doc["page_from"], doc["page_to"])), None)) \
+    mine = next((u for u in own if (u.page_from, u.page_to) == (doc["page_from"], doc["page_to"])), None) \
         or (own[0] if own else None)
     if mine is None:
         raise IngestError(f"the service returned no document for {file_row['original_name']} read as {types[0]}")
@@ -602,7 +622,8 @@ def reextract_document(conn: sqlite3.Connection, root: Path, job_id: str, case_i
             conn, at=now_iso(), actor="system", case_id=case_id, action="processing.reextract",
             detail=dumps({"job_id": job_id, "document_id": document_id, "type_id": types[0], "config_version": result.config.version}),
         )
-    refresh_case(conn, root, case_id, running_job=job_id, client=client)
+    if refresh:
+        refresh_case(conn, root, case_id, running_job=job_id, client=client)
 
 
 def document_pages(doc: sqlite3.Row) -> list[int]:
@@ -611,43 +632,62 @@ def document_pages(doc: sqlite3.Row) -> list[int]:
     return sorted(set(nos)) or list(range(doc["page_from"], doc["page_to"] + 1))
 
 
-def retype_page(conn: sqlite3.Connection, root: Path, job_id: str, case_id: str, document_id: str, page: int,
-                type_id: str, client) -> None:
-    """Story 7.2: a person gave one page of a document its own type. The page is read as that type into a document of
-    its own; the document it came from is read again, as its own type, without it, or is superseded when that was its
-    only page. A type assigned to a whole document stays the review decision `assign` (F-09.5)."""
-    doc = conn.execute("SELECT * FROM documents WHERE id = ? AND case_id = ?", (document_id, case_id)).fetchone()
-    if doc is None:
-        return
-    file_row = conn.execute("SELECT * FROM files WHERE id = ?", (doc["file_id"],)).fetchone()
-    ctx = Context.load(root)
-    spec = _ingest_file(file_row, assigned_type=type_id).model_copy(update={"pages": [page]})
-    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec])
+def retype_document(conn: sqlite3.Connection, root: Path, job_id: str, case_id: str, payload: dict, client) -> None:
+    """A person set the types a document's pages are read as (engine/corrections.py apply_types). Each document given
+    a new type is read again as it, and the same pages are read as each type added, into a document of its own; then
+    the case's checks run once."""
+    for document_id in payload.get("reread", []):
+        reextract_document(conn, root, job_id, case_id, document_id, client, refresh=False)
+    doc = conn.execute("SELECT * FROM documents WHERE id = ? AND case_id = ?", (payload["document_id"], case_id)).fetchone()
+    if doc is not None and payload.get("add"):
+        file_row = conn.execute("SELECT * FROM files WHERE id = ?", (doc["file_id"],)).fetchone()
+        ctx = Context.load(root)
+        from .corrections import same_pages
+
+        held = {t for r in same_pages(conn, doc) for t in effective_types(r)[:1]}
+        for type_id in payload["add"]:
+            # A type the pages hold already (read since the change was asked for) is not read twice.
+            if type_id not in held:
+                _read_as(conn, root, ctx, job_id, case_id, file_row, payload["pages"], type_id, client)
+    refresh_case(conn, root, case_id, running_job=job_id, client=client)
+
+
+def _read_as(conn: sqlite3.Connection, root: Path, ctx: Context, job_id: str, case_id: str, file_row: sqlite3.Row,
+             pages: list[int], type_id: str, client) -> None:
+    """Pages of a file read as one type a person gave them, each document found a new row of that type."""
+    if case_types.is_case_type(type_id):
+        own = case_types.get(conn, case_id, type_id)
+        if own is None:
+            raise IngestError(f"no case document type {type_id} on case {case_id}")
+        spec = _ingest_file(file_row).model_copy(update={"case_type": case_types.as_ingest(own)})
+    else:
+        spec = _ingest_file(file_row, assigned_type=type_id)
+    spec = spec.model_copy(update={"pages": sorted(pages)})
+    request = IngestRequest(case_ref=case_id, config_version=ctx.version, files=[spec], product=case_product(conn, case_id))
     payloads = {file_row["id"]: (case_files_dir(case_id, root) / file_row["stored_name"]).read_bytes()}
+    started_at = now_iso()
+    t0 = time.perf_counter()
     result = client.process(request, payloads)
+    ms = (time.perf_counter() - t0) * 1000
     _check_version(result, ctx)
     fr = result.files[0]
-    units = [u for u in (units_of(fr) if fr.status == "processed" else []) if type_id in u.classification.types]
+    found = units_of(fr) if fr.status == "processed" else []
+    # A case document type is read as the person described it, so whatever the service returned is that type.
+    units = [u for u in found if type_id in u.classification.types] or (found if case_types.is_case_type(type_id) else [])
     if not units:
-        raise IngestError(f"the service returned no document for page {page} of {file_row['original_name']} read as {type_id}")
-    rest = [n for n in document_pages(doc) if n != page]
-    own_types = effective_types(doc)
+        raise IngestError(f"the service returned no document for {_pages_label(sorted(pages))} of {file_row['original_name']} read as {type_id}")
     with transaction(conn):
         for unit in units:
+            if conn.execute("SELECT 1 FROM documents WHERE id = ?", (stable_id("DOC", case_id, file_row["id"], unit.doc_key),)).fetchone():
+                # The pages were read as this type before (a row set aside, or one since given another type): a row of its own.
+                unit.doc_key = hashlib.sha256(f"{unit.doc_key}|{job_id}".encode()).hexdigest()[:16]
             new_id = _store_document(conn, ctx, case_id, file_row, unit)
             if new_id:
                 conn.execute("UPDATE documents SET assigned_types = ? WHERE id = ?", (json.dumps([type_id]), new_id))
-        if not rest or not own_types:
-            conn.execute("UPDATE documents SET status = 'superseded' WHERE id = ?", (document_id,))
-        else:
-            conn.execute("UPDATE documents SET assigned_types = ? WHERE id = ?", (json.dumps(own_types), document_id))
-        log_decision(conn, at=now_iso(), actor="system", case_id=case_id, action="processing.page_retyped",
-                     detail=dumps({"job_id": job_id, "document_id": document_id, "page": page, "type_id": type_id,
-                                   "remaining": rest}))
-    if rest and own_types:
-        reextract_document(conn, root, job_id, case_id, document_id, client, pages=rest)
-    else:
-        refresh_case(conn, root, case_id, running_job=job_id, client=client)
+                _timing(conn, case_id, new_id, "extract", started_at, ms)
+        log_decision(conn, at=now_iso(), actor="system", case_id=case_id, action="processing.read_as_type",
+                     detail=dumps({"job_id": job_id, "file_id": file_row["id"], "pages": sorted(pages), "type_id": type_id,
+                                   "documents": len(units), "config_version": result.config.version}))
 
 
 def recheck_integrity(conn: sqlite3.Connection, root: Path, job_id: str, case_id: str, file_id: str, client) -> None:
@@ -665,8 +705,10 @@ def recheck_integrity(conn: sqlite3.Connection, root: Path, job_id: str, case_id
         kinds.add(types[0] if types else None)
     the_type = next(iter(kinds)) if len(kinds) == 1 else None
     ctx = Context.load(root)
+    if the_type not in ctx.types:
+        the_type = None  # a type assigned by hand that is not published (loan against property) is not the service's to read
     request = IngestRequest(case_ref=case_id, config_version=ctx.version,
-                            files=[_ingest_file(file_row, assigned_type=the_type)])
+                            files=[_ingest_file(file_row, assigned_type=the_type)], product=case_product(conn, case_id))
     payloads = {file_row["id"]: (case_files_dir(case_id, root) / file_row["stored_name"]).read_bytes()}
     result = client.process(request, payloads)
     _check_version(result, ctx)
@@ -716,7 +758,22 @@ def refresh_case(conn: sqlite3.Connection, root: Path, case_id: str, *, running_
             # existed: the checks wait for the next publish.
             pass
     queries.refresh(conn, root, case_id)
+    if case is not None and case.product == "lap":
+        _sync_verifications(conn, case_id)
     _update_stage(conn, root, case_id, running_job)
+
+
+def _sync_verifications(conn: sqlite3.Connection, case_id: str) -> None:
+    """A loan against property case's verifications: a report that arrived is linked to its task and read (L-15.4).
+    A failure here is reported in the log and never stops the case's other checks."""
+    from .lap import verifications
+
+    try:
+        verifications.sync(conn, case_id)
+    except verifications.VerificationError:
+        pass   # a case with no loan against property form has no verifications
+    except Exception:   # noqa: BLE001 - the verifications are read again on their own screen
+        logging.getLogger(__name__).exception("case %s: the verifications could not be synced", case_id)
 
 
 def _update_stage(conn: sqlite3.Connection, root: Path, case_id: str, running_job: str | None) -> None:

@@ -5,7 +5,8 @@ export const ACCEPT =
   ".pdf,.jpg,.jpeg,.png,.tif,.tiff,.xlsx,.xls,.csv,.docx,.zip,application/pdf,image/*,application/zip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { api } from "@/api/client";
 import type {
   CaseDocumentType,
@@ -16,6 +17,7 @@ import type {
   FileRecord,
   Grade,
   LogicalDocument,
+  UserDocumentType,
 } from "@/api/types";
 
 /** Statuses a document may still leave without a person acting (FRD §7). */
@@ -35,7 +37,7 @@ const POLL_MS = 3000;
 
 /** A registered file whose documents have not appeared yet is still being read. */
 function pending(files: FileRecord[] | undefined, docs: LogicalDocument[] | undefined): boolean {
-  if (docs?.some(isDocumentInProgress)) return true;
+  if (docs?.some((d) => isDocumentInProgress(d) || d.type_change?.state === "reading")) return true;
   if (!files || !docs) return false;
   const withDocs = new Set(docs.map((d) => d.file_id));
   return files.some((f) => f.status === "registered" && !withDocs.has(f.id));
@@ -101,6 +103,15 @@ export function useDocumentTypes() {
     queryFn: api.documentTypes,
     staleTime: Infinity,
   });
+  // The loan against property types not published yet (a file marked as one by hand). Read from
+  // the cache only: the case workspace loads them for a loan against property case, so another
+  // product's screens never ask for them.
+  const lapTypes = useQuery({
+    queryKey: ["lap", "document-types"],
+    queryFn: api.lapDocumentTypes,
+    enabled: false,
+    staleTime: Infinity,
+  });
   const { caseId } = useParams({ strict: false }) as { caseId?: string };
   const own = useCaseDocumentTypes(caseId ?? "");
   const byId = useCallback(
@@ -111,9 +122,10 @@ export function useDocumentTypes() {
     (id: string) =>
       byId(id)?.name ??
       own.data?.find((c) => c.id === id)?.name ??
+      lapTypes.data?.find((d) => d.id === id)?.name ??
       // The cross-checks' one source for every document of a type made on the appraisal (F-19.10).
       (id === "case_documents" ? t("caseType.source") : id.replace(/_/g, " ")),
-    [byId, own.data],
+    [byId, own.data, lapTypes.data],
   );
   return { ...query, byId, name, caseTypes: own.data ?? [] };
 }
@@ -132,14 +144,48 @@ export function useCaseDocumentTypes(caseId: string) {
   });
 }
 
-/** Give one page of a document its own type: the engine records it and reads the page again as that type. */
-export function useRetypePage(caseId: string, documentId: string) {
+/** Set the types a document's pages are read as: the engine records it and reads the pages again as each type
+ * added, in a document of its own; a type taken off is set aside. */
+export function useSetDocumentTypes(caseId: string, documentId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ page, typeId, reason }: { page: number; typeId: string; reason: string }) =>
-      api.retypePage(caseId, documentId, page, typeId, reason),
+    mutationFn: ({ typeIds, reason }: { typeIds: string[]; reason: string }) =>
+      api.setDocumentTypes(caseId, documentId, typeIds, reason),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["cases", caseId] }),
   });
+}
+
+/** The most types one set of pages is read as (the engine's limit). */
+export const MAX_DOCUMENT_TYPES = 5;
+
+/** The page numbers a document was read from. */
+function pageKey(d: LogicalDocument): string {
+  const nos = d.pages.length
+    ? d.pages.map((p) => p.n)
+    : Array.from({ length: d.page_to - d.page_from + 1 }, (_, i) => d.page_from + i);
+  return [...new Set(nos)].sort((a, b) => a - b).join(",");
+}
+
+/** A file's documents, those read from the same pages together: one per type the pages were read as, shown as one.
+ * A document set aside or held as a duplicate stays on its own. Order is kept, by each group's first document. */
+export function groupBySamePages(documents: LogicalDocument[]): LogicalDocument[][] {
+  const groups: LogicalDocument[][] = [];
+  const byKey = new Map<string, LogicalDocument[]>();
+  for (const d of documents) {
+    if (d.status === "superseded" || d.status === "duplicate") {
+      groups.push([d]);
+      continue;
+    }
+    const key = pageKey(d);
+    const group = byKey.get(key);
+    if (group) group.push(d);
+    else {
+      const fresh = [d];
+      byKey.set(key, fresh);
+      groups.push(fresh);
+    }
+  }
+  return groups;
 }
 
 /** Set the period a document covers: the engine records it, with what was there before, and runs the checks again. */
@@ -152,16 +198,68 @@ export function useSetDocumentPeriod(caseId: string, documentId: string) {
   });
 }
 
-/** Make a type for this appraisal; the engine records who made it and when. */
+/** Whether a query key holds user-defined document types (one appraisal's or all of them). */
+const isUserTypesKey = (key: readonly unknown[]) =>
+  key[0] === "user-document-types" || (key[0] === "cases" && key[2] === "user-document-types");
+
+/** Make a type for this appraisal; the engine records who made it and when, and saves it for every
+ * appraisal of the product too (F-09.11), so the user-defined types are read again. */
 export function useMakeCaseDocumentType(caseId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: NewCaseDocumentType) => api.makeCaseDocumentType(caseId, body),
-    onSuccess: (made) =>
+    onSuccess: (made) => {
       client.setQueryData<CaseDocumentType[]>(["cases", caseId, "document-types"], (old) => [
         ...(old ?? []),
         made,
-      ]),
+      ]);
+      void client.invalidateQueries({ predicate: (query) => isUserTypesKey(query.queryKey) });
+    },
+  });
+}
+
+/** A type name as the engine compares names: spaces collapsed, case ignored (F-09.11). */
+export function foldTypeName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** The user-defined types to offer on a row: those the appraisal has no type of the same name
+ * for (that one is offered as the appraisal's own). */
+export function offeredUserTypes(
+  saved: UserDocumentType[],
+  caseTypes: CaseDocumentType[],
+): UserDocumentType[] {
+  const own = new Set(caseTypes.map((c) => foldTypeName(c.name)));
+  return saved.filter((s) => !own.has(foldTypeName(s.name)));
+}
+
+/** The user-defined document types of this appraisal's product (F-09.11). */
+export function useUserDocumentTypes(caseId: string) {
+  return useQuery({
+    queryKey: ["cases", caseId, "user-document-types"],
+    queryFn: () => api.caseUserDocumentTypes(caseId),
+    enabled: Boolean(caseId),
+  });
+}
+
+/** Every user-defined document type, of every product (Administration). */
+export function useAllUserDocumentTypes() {
+  return useQuery({
+    queryKey: ["user-document-types"],
+    queryFn: () => api.userDocumentTypes(),
+  });
+}
+
+/** Take a user-defined type onto this appraisal: the engine makes the appraisal's own type from it
+ * (or returns the one of that name it has), which is then assigned like any case type. */
+export function useUseUserDocumentType(caseId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (typeId: string) => api.takeUserDocumentType(caseId, typeId),
+    onSuccess: (made) =>
+      client.setQueryData<CaseDocumentType[]>(["cases", caseId, "document-types"], (old) =>
+        old?.some((c) => c.id === made.id) ? old : [...(old ?? []), made],
+      ),
   });
 }
 
@@ -524,4 +622,25 @@ export function useFileFigures(caseId: string, fileId: string | undefined, enabl
     enabled: enabled && Boolean(fileId),
     staleTime: Infinity,
   });
+}
+
+/** Changes of type already announced as read: a row set aside by its own change says it once, not again. */
+const announced = new Set<string>();
+
+/** Says once, when a change of type to these documents' pages has been read to the end (the engine's `type_change`
+ * goes away), what the pages are now read as. A change that could not be read stays on the row instead. */
+export function useTypeChangeDone(group: LogicalDocument[]) {
+  const types = useDocumentTypes();
+  const reading = group.find((d) => d.type_change?.state === "reading")?.type_change ?? null;
+  const failed = group.some((d) => d.type_change?.state === "failed");
+  const last = useRef(reading);
+  useEffect(() => {
+    const before = last.current;
+    last.current = reading;
+    if (!before || reading || failed || announced.has(before.job_id)) return;
+    announced.add(before.job_id);
+    toast.success(
+      t("validation.documentTypes.done", { types: before.types.map(types.name).join(" + ") }),
+    );
+  }, [reading, failed, types]);
 }

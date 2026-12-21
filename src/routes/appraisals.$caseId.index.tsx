@@ -1,18 +1,23 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { CaseDetail, CaseProgress } from "@/api/types";
 import { CaseProgressCard } from "@/components/case/CaseProgress";
+import { CaseTrail } from "@/components/case/CaseTrail";
 import { Panel } from "@/components/common/Panel";
 import { QueryView } from "@/components/common/States";
 import { reviewItemPath } from "@/components/review/reviewLinks";
 import { CaseScreen } from "@/components/shell/CaseScreen";
 import { t } from "@/config/terminology";
 import { OverviewReadiness } from "@/components/case/checklist/Glance";
+import { IndicativeEligibility } from "@/components/lap/IndicativeEligibility";
+import { LapCaseBlock } from "@/components/lap/LapCaseBlock";
+import { LapVerificationStatus } from "@/components/lap/LapVerificationStatus";
+import { LAP_PRODUCT } from "@/domain/lap";
 import { useCaseProgress } from "@/domain/progress";
 import { useReviewQueue } from "@/domain/review";
 import { useCan } from "@/domain/session";
 
 // The case Overview (FRD §6): where the case is, what needs a person next,
-// and the counts behind each stage. It updates while processing runs.
+// the counts behind each stage, and the case trail. It updates while processing runs.
 
 export const Route = createFileRoute("/appraisals/$caseId/")({
   head: () => ({
@@ -45,8 +50,14 @@ function Overview({ c, progress }: { c: CaseDetail; progress: CaseProgress }) {
       {/* Document readiness in detail (whether it can go to credit review, the counts, every
           document by section), folded into one line under the progress. */}
       <OverviewReadiness caseId={progress.case_id} progress={progress} />
+      {/* A loan against property case: its applicants, properties and loan, and how to change them. */}
+      {c.product === LAP_PRODUCT && <LapCaseBlock caseId={c.id} />}
+      {c.product === LAP_PRODUCT && <IndicativeEligibility caseId={c.id} />}
+      {c.product === LAP_PRODUCT && <LapVerificationStatus caseId={c.id} />}
 
       <WaitingForDecision caseId={progress.case_id} />
+      {/* What happened on the case so far, newest first: files, processing, decisions, emails sent. */}
+      <CaseTrail caseId={progress.case_id} />
     </div>
   );
 }

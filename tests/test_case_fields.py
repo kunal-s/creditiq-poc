@@ -12,6 +12,7 @@ from engine import db
 from tests.conftest import ANALYST, RM, new_case, sign_in
 
 
+
 def test_defaults_are_filled_and_their_source_kept(client: TestClient):
     created = client.post("/api/cases", json=new_case(), headers=sign_in(client, RM))
     assert created.status_code == 201, created.text
@@ -46,7 +47,9 @@ def test_confirmed_values_are_stored_as_given(client: TestClient):
 
 def test_unknown_choices_are_refused(client: TestClient):
     rm = sign_in(client, RM)
-    for field, value in (("product", "lap"), ("case_type", "refinance"), ("branch", "pune"), ("bank_stage", "disbursal")):
+    for field, value in (("product", "car_loan"), ("case_type", "refinance"), ("branch", "pune"),
+                         ("bank_stage", "disbursal"), ("case_type", "top_up"), ("customer_type", "salaried"),
+                         ("program", "rental")):
         assert client.post("/api/cases", json=new_case(**{field: value}), headers=rm).status_code == 422, field
 
 
@@ -128,5 +131,29 @@ def test_preview_is_provisional_until_the_constitution_is_known(client: TestClie
 def test_preview_refuses_unknown_choices_and_needs_create_permission(client: TestClient):
     rm = sign_in(client, RM)
     assert client.post("/api/cases/checklist-preview", json={"facilities": ["mortgage"]}, headers=rm).status_code == 422
-    assert client.post("/api/cases/checklist-preview", json={"product": "lap"}, headers=rm).status_code == 422
+    assert client.post("/api/cases/checklist-preview", json={"product": "car_loan"}, headers=rm).status_code == 422
     assert client.post("/api/cases/checklist-preview", json={}).status_code == 401
+
+
+# --- Products (plan 2026-11-27 section 14) ---
+
+
+def test_a_business_customer_type_is_its_constitution(client: TestClient):
+    rm = sign_in(client, RM)
+    case = client.post("/api/cases", json=new_case(constitution="unknown", customer_type="partnership"),
+                       headers=rm).json()
+    assert (case["constitution"], case["customer_type"]) == ("partnership", "partnership")
+    clash = client.post("/api/cases", json=new_case(borrower="Other Works", customer_type="partnership"), headers=rm)
+    assert clash.status_code == 422   # new_case's constitution is private_limited
+
+
+def test_cases_from_before_products_get_the_new_columns_empty(tmp_path):
+    path = tmp_path / "creditiq.sqlite3"
+    conn = sqlite3.connect(path, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    for n, script in enumerate(db.MIGRATIONS[:27], start=1):
+        conn.executescript(f"BEGIN IMMEDIATE; {script}; PRAGMA user_version = {n}; COMMIT;")
+    conn.execute("INSERT INTO case_seq (year, last) VALUES (2026, 12)")
+    db.migrate(conn)
+    assert conn.execute("SELECT last FROM case_seq_prefix WHERE prefix = 'BBG' AND year = 2026").fetchone()[0] == 12
+    conn.close()

@@ -93,6 +93,20 @@ INPUT_LABELS = {
     "current_tax_liabilities": "Current tax liabilities",
     "current_assets": "Current assets",
     "current_liabilities": "Current liabilities",
+    # Lines and derived lines of the bank's spread template (config/statements.yaml).
+    "share_warrants_money": "Money received against share warrants",
+    "intangible_assets_under_development": "Intangible assets under development",
+    "extraordinary_items": "Extraordinary items",
+    "current_tax": "Current tax",
+    "deferred_tax": "Deferred tax",
+    "interest_on_partners_capital": "Interest on partners' capital",
+    "partners_remuneration": "Partners' remuneration",
+    "total_assets": "Total assets",
+    "total_equity_and_liabilities": "Total equity and liabilities",
+    "pbit": "PBIT",
+    "cash_profit": "Cash profit",
+    "fixed_assets_total": "Total fixed assets",
+    "capital_employed": "Capital employed",
     "amount_requested": "Amount requested",
     "vintage_years": "Years in business",
     "bureau_rank": "Commercial bureau rank",
@@ -467,14 +481,20 @@ def evaluate(norm: PolicyNorm, ratio: PolicyRatio | None, case: CaseDetail, inpu
             result.reason = "zero_denominator" if all(value == 0 for _, value in bad) else "denominator_not_positive"
         return result
     result.actual = round(actual, 4)
-    # Inclusive, and compared at 9 decimals so a value equal to the threshold is never lost to floating point.
-    value = round(actual, 9)
-    ok = value >= threshold if kind == "min" else value <= threshold
+    ok = within(actual, kind, threshold)
     result.outcome = "pass" if ok else "deviation"
     result.actual_text = actual_text(actual, unit, threshold, result.outcome, shown)
     if ratio:
-        result.band = band(value, kind, ok, ratio.marginal)
+        result.band = band(round(actual, 9), kind, ok, ratio.marginal)
     return result
+
+
+def within(actual: float, kind: str, threshold: float) -> bool:
+    """Whether the actual meets the threshold: inclusive, and compared at 9 decimals so a value equal to the
+    threshold is never lost to floating point. The judging core business banking's norms and loan against
+    property's (engine/lap/norms.py) share."""
+    value = round(actual, 9)
+    return value >= threshold if kind == "min" else value <= threshold
 
 
 def band(value: float, kind: str, ok: bool, marginal: float) -> str:
@@ -493,6 +513,12 @@ HIGHLIGHTS = 3
 
 
 def assess(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> PolicyAssessment:
+    """The case's norms: a loan against property case's are its own (engine/lap/norms.py); every other
+    case's are business banking's."""
+    if case.product == "lap":
+        from .lap import norms as lap_norms  # imports this module for the judging core, so it is read here
+
+        return lap_norms.assess(conn, root, case)
     policy = reader.load_policy(root)
     ratios = {r.key: r for r in policy.ratios}
     categories = {c.key: c.label for c in policy.deviation_categories}
@@ -504,20 +530,20 @@ def assess(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> PolicyAsse
         period=inputs.period,
         norms=norms,
         config_version=reader.published_version(root)["version"],
-        counts=_counts(norms),
-        groups=[_group(family, [n for n in norms if n.family == family]) for family in FAMILIES],
+        counts=count_outcomes(norms),
+        groups=[family_group(family, [n for n in norms if n.family == family]) for family in FAMILIES],
     )
 
 
-def _counts(norms: list[NormResult]) -> PolicyCounts:
+def count_outcomes(norms: list[NormResult]) -> PolicyCounts:
     outcomes = [n.outcome for n in norms]
     return PolicyCounts(deviations=outcomes.count("deviation"), cannot_evaluate=outcomes.count("cannot_evaluate"),
                         passed=outcomes.count("pass"), not_applicable=outcomes.count("not_applicable"))
 
 
-def _group(family: str, norms: list[NormResult]) -> PolicyGroup:
+def family_group(family: str, norms: list[NormResult]) -> PolicyGroup:
     """A family's overview card: its counts, where it stands, and the norms to show first."""
-    counts = _counts(norms)
+    counts = count_outcomes(norms)
     status = ("no_norms" if not norms else "deviation" if counts.deviations
               else "cannot_evaluate" if counts.cannot_evaluate else "clear")
     picks = [n.id for outcome in ("deviation", "cannot_evaluate", "pass") for n in norms if n.outcome == outcome]

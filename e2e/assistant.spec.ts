@@ -111,7 +111,9 @@ test("the launcher opens the panel with the suggested questions and nothing else
   await expect(panel).not.toContainText("Grounding");
   await expect(panel.getByRole("button", { name: "Why was a document rejected?" })).toBeVisible();
   await expect(
-    panel.getByRole("button", { name: "Draft an email to the customer about them" }),
+    panel.getByRole("button", {
+      name: "Draft an email to the customer about the rejected documents",
+    }),
   ).toBeVisible();
   await expect(panel.getByRole("button", { name: "Send" })).toBeDisabled();
 });
@@ -433,7 +435,7 @@ test("the starting questions follow the open tab", async ({ page }) => {
   const documents = [
     "Why was a document rejected?",
     "Which documents have a problem?",
-    "Draft an email to the customer about them",
+    "Draft an email to the customer about the rejected documents",
   ];
   const offered = (panel: ReturnType<Page["getByTestId"]>, names: string[]) =>
     Promise.all(names.map((name) => expect(panel.getByRole("button", { name })).toBeVisible()));

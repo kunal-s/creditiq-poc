@@ -23,6 +23,8 @@ source_modules =
     engine.cam_copilot
     engine.cam_review
     engine.cam_templates
+    engine.case_create
+    engine.case_proposal
     engine.case_types
     engine.cases
     engine.checklist
@@ -30,9 +32,13 @@ source_modules =
     engine.completeness
     engine.config
     engine.crosschecks
+    engine.dashboard
     engine.contracts
+    engine.document_content
     engine.db
     engine.deps
+    engine.migrations
+    engine.multipart
     engine.corrections
     engine.exports
     engine.extra_data
@@ -40,11 +46,14 @@ source_modules =
     engine.filetypes
     engine.identifiers
     engine.ingest_client
+    engine.intake
+    engine.intake_rules
     engine.jobs
     engine.model_log
     engine.model_retry
     engine.model_usage
     engine.keys
+    engine.lap
     engine.names
     engine.outbox
     engine.output_sources
@@ -64,6 +73,7 @@ source_modules =
     engine.review_items
     engine.spread
     engine.reconcile
+    engine.scoring
     engine.statement_edits
     engine.statements
     engine.workings
@@ -104,6 +114,8 @@ source_modules =
     engine.crosschecks
     engine.exports
     engine.facts
+    engine.intake
+    engine.intake_rules
     engine.output_sources
     engine.pd_note
     engine.pending

@@ -55,6 +55,10 @@ MODEL_LOG_COLUMNS = ("id", "at", "service", "task", "provider", "model", "mode",
                      "ratelimit_remaining_requests", "retry_after_s", "message", "kind")
 
 
+#: How long a write waits for another process's write to finish before it fails.
+BUSY_TIMEOUT_S = 60
+
+
 def _j(v) -> str:
     return json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -64,7 +68,8 @@ class Store:
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        # Reader processes (lanes.py) write to the same file: a writer waits its turn rather than failing at once.
+        self._conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None, timeout=BUSY_TIMEOUT_S)
         self._lock = threading.RLock()
         if sqlite3.sqlite_version_info < (3, 45, 0):
             raise RuntimeError(f"SQLite {sqlite3.sqlite_version} is too old: JSONB needs 3.45 or newer")
@@ -157,6 +162,17 @@ class Store:
         if not r:
             return None
         return {**json.loads(r[0][0]), "text": r[0][1], "lines": json.loads(r[0][2])}
+
+    def page_texts(self, case_ref: str, sha256: str, first: int, last: int) -> list[dict]:
+        """The text of pages `first` to `last` of one file of a case, each from the latest run that read that page (a
+        re-read of some pages is newer than the first reading of the whole file). Pages never read are left out."""
+        rows = self._q("SELECT p.page_no, p.text FROM pages p JOIN runs r ON r.id = p.run_id "
+                       "WHERE r.case_ref=? AND r.document_sha256=? AND p.page_no BETWEEN ? AND ? "
+                       "ORDER BY p.page_no, r.created_at DESC, r.rowid DESC", (case_ref, sha256, first, last))
+        out: dict[int, str] = {}
+        for no, text in rows:
+            out.setdefault(no, text or "")
+        return [{"page": no, "text": text} for no, text in out.items()]
 
     def query_words(self, run_id: str, needle: str) -> list[dict]:
         """Example of querying inside the JSONB: pages whose words contain the needle."""

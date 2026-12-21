@@ -60,6 +60,11 @@ import type {
   SettingsChanges,
   SettingsPreview,
   SettingsPublished,
+  FieldCheck,
+  FieldDraft,
+  FieldTrial,
+  FieldTrialRequest,
+  VerificationCatalogue,
   SettingsPublishRequest,
   Spread,
   TxnCategoryRequest,
@@ -205,7 +210,7 @@ export const api = {
       ...(reason ? { body: JSON.stringify({ reason }) } : {}),
     }),
   /** Take the PAN, GSTIN or CIN every document agrees on onto the case (F-10). */
-  recordIdentifier: (id: string, field: "pan" | "gstin" | "cin", value: string) =>
+  recordIdentifier: (id: string, field: "pan" | "gstin" | "cin" | "udyam", value: string) =>
     request<CaseDetail>(`/api/cases/${q(id)}/identifiers/${q(field)}`, {
       method: "POST",
       body: JSON.stringify({ value }),
@@ -443,6 +448,20 @@ export const api = {
   /** Publish the changes as a new version; 422 with `detail.problems` when they cannot be. */
   publishSettings: (body: SettingsPublishRequest) =>
     request<SettingsPublished>("/api/admin/settings/publish", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** The verification fields as published, and everything a field may be built from. */
+  verificationCatalogue: () => request<VerificationCatalogue>("/api/admin/verification-fields"),
+  /** Why a draft verification field could not be published; nothing is kept. */
+  checkVerificationField: (body: FieldDraft) =>
+    request<FieldCheck>("/api/admin/verification-fields/check", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** What a draft verification field makes of one appraisal; nothing is recorded. */
+  tryVerificationField: (body: FieldTrialRequest) =>
+    request<FieldTrial>("/api/admin/verification-fields/try", {
       method: "POST",
       body: JSON.stringify(body),
     }),

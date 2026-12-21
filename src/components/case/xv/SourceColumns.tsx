@@ -7,11 +7,17 @@ import {
   User,
   type LucideIcon,
 } from "lucide-react";
-import type { Finding, Provenance, SourceColumn } from "@/api/types";
+import type { Finding, FindingOutcome, Provenance, SourceColumn } from "@/api/types";
 import { Chip } from "@/components/common/Panel";
 import { evidenceRequest, useDocViewer } from "@/components/docviewer/DocViewer";
 import { t } from "@/config/terminology";
-import { columnValue, diffSegments, sourceColumns } from "@/domain/crossVerification";
+import {
+  columnValue,
+  diffSegments,
+  sideStanding,
+  sourceColumns,
+  type SideStanding,
+} from "@/domain/crossVerification";
 import { cn } from "@/lib/utils";
 import { ReviewValue } from "./ReviewValue";
 import { PROVENANCE_TONE } from "./styles";
@@ -26,6 +32,14 @@ const PROVENANCE_ICON: Record<Provenance, LucideIcon> = {
 // not the window's; a single column where it is narrow.
 /** A label longer than this (characters) takes the full width of its column. */
 const LONG_LABEL = 48;
+
+/** A source that agrees, or one that differs: a pale tint over the box and a thin rule along its
+ * top, the word in its chip (the tint ladder: the wider the element, the paler its colour). */
+const STANDING_CELL: Record<SideStanding, string> = {
+  agrees: "bg-positive-soft/50 shadow-[inset_0_2px_0_var(--color-positive)]",
+  differs: "bg-critical-soft/60 shadow-[inset_0_2px_0_var(--color-destructive)]",
+  none: "bg-surface",
+};
 
 const GRID: Record<number, string> = {
   2: "@min-[30rem]/sources:grid-cols-2",
@@ -58,6 +72,7 @@ export function SourceColumns({
             caseId={caseId}
             column={column}
             reference={finding.reference ?? null}
+            outcome={finding.outcome}
             active={active === column.key}
             onToggle={() => onToggle(column.key)}
             className={
@@ -76,6 +91,7 @@ function ColumnCell({
   caseId,
   column,
   reference,
+  outcome,
   active,
   onToggle,
   className,
@@ -83,6 +99,7 @@ function ColumnCell({
   caseId: string;
   column: SourceColumn;
   reference: string | null;
+  outcome: FindingOutcome;
   active: boolean;
   onToggle: () => void;
   className?: string | undefined;
@@ -105,6 +122,7 @@ function ColumnCell({
   // wider columns show the provenance at the top right and the value at full size. A long label
   // (the documents of a group that agrees) keeps the full width, the provenance under it.
   const longLabel = column.label.length > LONG_LABEL;
+  const standing = sideStanding(outcome, column.differs);
   const coverage =
     column.coverage &&
     !(first && column.coverage === t("crossVerification.column.page", { page: first.page }))
@@ -113,13 +131,14 @@ function ColumnCell({
   return (
     <div
       className={cn(
-        "@container min-w-0 bg-surface p-3 transition-colors",
-        active && "bg-accent ring-1 ring-inset ring-primary/40",
+        "@container min-w-0 p-3 transition-colors",
+        active ? "bg-accent ring-1 ring-inset ring-primary/40" : STANDING_CELL[standing],
         className,
       )}
       data-testid={`xv-column-${column.key}`}
       data-active={active ? "true" : "false"}
       data-differs={column.differs ? "true" : "false"}
+      data-standing={standing}
     >
       {/* The source and, right after it, where it comes from: read together, not across the
           block. A long label (the documents of a group that agrees) puts the tag under it. */}
@@ -155,8 +174,14 @@ function ColumnCell({
             )
           : columnValue(column)}
       </p>
-      {(column.differs || column.relies_on_manual || column.awaiting_review) && (
+      {(standing !== "none" ||
+        column.differs ||
+        column.relies_on_manual ||
+        column.awaiting_review) && (
         <p className="mt-1.5 flex flex-wrap gap-1">
+          {standing === "agrees" && (
+            <Chip tone="positive">{t("crossVerification.column.agrees")}</Chip>
+          )}
           {column.differs && <Chip tone="critical">{t("crossVerification.column.differs")}</Chip>}
           {column.relies_on_manual && (
             <Chip tone="flag">

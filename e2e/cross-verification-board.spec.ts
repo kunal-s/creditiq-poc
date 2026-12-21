@@ -7,7 +7,7 @@
 // them. Submission is blocked while a blocking discrepancy is open. The board is the engine's
 // view: the screen ranks, measures, counts and decides nothing itself.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { SessionUser, XvItem } from "../src/api/types";
+import type { Evidence, SessionUser, XvItem } from "../src/api/types";
 import {
   ANALYST,
   DOCUMENTS,
@@ -851,6 +851,15 @@ test("a check of amounts is a block a year, its sources side by side, a sum's mo
           legs: "GSTR-3B against Bank statement",
           breached: false,
         },
+        {
+          label: "Gap between Audited financial statements and Bank statement",
+          amount: 0,
+          pct: 0,
+          base: "Bank statement",
+          legs: "Audited financial statements against Bank statement",
+          breached: false,
+          tolerance: "5%",
+        },
       ],
       gap_tolerance: "1%",
     }),
@@ -880,6 +889,9 @@ test("a check of amounts is a block a year, its sources side by side, a sum's mo
   // Three sources side by side: the same height on the page, left to right.
   const columns = block.locator('[data-testid^="xv-column-"][data-differs]');
   await expect(columns).toHaveCount(3);
+  // The sources agree: each box is green and says so.
+  await expect(block.locator('[data-testid^="xv-column-"][data-standing="agrees"]')).toHaveCount(3);
+  await expect(block.getByTestId("xv-column-gstr_3b")).toContainText("Agrees");
   const boxes = await columns.evaluateAll((els) =>
     els.map((e) => {
       const b = e.getBoundingClientRect();
@@ -897,6 +909,9 @@ test("a check of amounts is a block a year, its sources side by side, a sum's mo
   );
   // The gap within its limit, on one line.
   await expect(block.getByTestId("xv-gap-row")).toContainText("limit 1%");
+  // A source held to a limit of its own says it beside its leg; the others share the one after.
+  await expect(block.getByTestId("xv-leg-limit")).toHaveCount(1);
+  await expect(block.getByTestId("xv-leg-limit")).toContainText("5%");
 
   // The months behind the sum, on request: each with its page, then the total the block shows.
   await expect(block.getByTestId("xv-evidence-panel")).toHaveCount(0);
@@ -969,6 +984,7 @@ test("a check of amounts is one card: the latest completed year first, its other
     outcome: XvItem["finding"]["outcome"],
     a: number | null,
     b: number,
+    gstEvidence: Evidence[] = [{ document_id: "doc-gstr3b", page: 1 }],
   ) =>
     xvItem(
       xvFinding({
@@ -984,10 +1000,16 @@ test("a check of amounts is one card: the latest completed year first, its other
         explanation: outcome === "fail" ? "Turnover (2024-25) gap of 9.0% exceeds tolerance." : "",
         sides: [
           xvSide("Audited financial statements", a, [{ document_id: "doc-bs", page: 4 }]),
-          xvSide("GSTR-3B", b, [{ document_id: "doc-gstr3b", page: 1 }]),
+          xvSide("GSTR-3B", b, gstEvidence),
         ],
       }),
     );
+  // The year to date is added from several returns: three lines over two pages.
+  const ytdLines: Evidence[] = [
+    { document_id: "doc-gstr3b", page: 1, bbox: [0.06, 0.2, 0.94, 0.21] },
+    { document_id: "doc-gstr3b", page: 1, bbox: [0.06, 0.3, 0.94, 0.31] },
+    { document_id: "doc-gstr3b", page: 2, bbox: [0.06, 0.4, 0.94, 0.41] },
+  ];
   const rules = [...XV_RULES, ["VF-05", "turnover"]] as typeof XV_RULES;
   const api = new MockApi();
   api.xvRules = rules;
@@ -999,7 +1021,7 @@ test("a check of amounts is one card: the latest completed year first, its other
         ...kestrelBoard().items.filter((i) => i.finding.area !== "turnover"),
         period("t-2425", "2024-25", "fail", 200_000_000, 182_000_000),
         period("t-2526", "2025-26", "pass", 174_340_000, 174_340_000),
-        period("t-ytd", "Apr–Nov 2026", "not_applicable", null, 100_160_000),
+        period("t-ytd", "Apr–Nov 2026", "not_applicable", null, 100_160_000, ytdLines),
       ],
       undefined,
       rules,
@@ -1028,11 +1050,29 @@ test("a check of amounts is one card: the latest completed year first, its other
   ]);
   await expect(others.nth(0)).toContainText("Apr–Nov 2026");
   await expect(others.nth(1)).toContainText("FY 2024-25");
+  // The latest year agrees: its sources are green. A period not checked colours nothing.
+  await expect(
+    check
+      .getByTestId("xv-compare-block")
+      .locator('[data-testid^="xv-column-"][data-standing="agrees"]'),
+  ).toHaveCount(2);
+  await expect(
+    others.nth(0).locator('[data-testid="xv-compare-cell"]:not([data-standing="none"])'),
+  ).toHaveCount(0);
   // The earlier year's discrepancy is open, its decision under it; the year to date opens on
   // request to its sources as blocks.
   await expect(others.nth(1)).toHaveAttribute("data-expanded", "true");
   await expect(detail(page, "t-2425").getByTestId("xv-adjudication")).toBeVisible();
   await expect(others.nth(0)).toHaveAttribute("data-expanded", "false");
+  // A summed figure in the table opens every line it was added from, not the first: all three
+  // highlighted, the viewer stepping between their two pages.
+  await others.nth(0).getByTestId("xv-compare-page").click();
+  const viewer = page.getByTestId("evidence-viewer");
+  await expect(viewer.getByTestId("viewer-evidence-count")).toHaveText("Evidence 1 of 2");
+  await expect(viewer.getByTestId("viewer-bbox")).toHaveCount(3);
+  await viewer.getByTestId("viewer-evidence-next").click();
+  await expect(viewer.getByTestId("viewer-page")).toContainText("Page 2");
+  await page.keyboard.press("Escape");
   await others.nth(0).getByTestId("xv-compare-toggle").click();
   await expect(
     detail(page, "t-ytd").locator('[data-testid^="xv-column-"][data-differs]'),
@@ -1053,6 +1093,7 @@ test("an open discrepancy lines up the sources, the gap on each leg and the limi
   await expect(columns(ob2)).toHaveCount(2);
   const instalments = ob2.getByTestId("xv-column-instalments");
   await expect(instalments).toHaveAttribute("data-differs", "true");
+  await expect(instalments).toHaveAttribute("data-standing", "differs");
   await expect(instalments).toContainText("Instalments in bank statements");
   await expect(instalments).toContainText("Borrower-supplied");
   await expect(instalments).toContainText("Apr 2025 to Mar 2026 · Lotuscrest Bank ·1234");

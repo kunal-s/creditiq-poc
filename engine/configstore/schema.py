@@ -361,6 +361,9 @@ class AlignmentSection(BaseModel):
     name_noise_words: list[str]
     own_bank_names: list[str] = Field(default_factory=list)
     """The names a board resolution in favour of this bank may use (BR-03)."""
+    overlapping_statements: Literal["latest_statement", "keep_all"] = "latest_statement"
+    """Several statements of one account covering a month: read the month from the one ending latest, or
+    from every one (their shared transactions then count twice)."""
 
 
 TxnDirection = Literal["credit", "debit"]
@@ -581,6 +584,8 @@ class CrossCheckRule(BaseModel):
     severity: Literal["serious", "moderate", "mild"]
     blocking: bool
     """Blocks submission: the memo cannot be drafted while a failure is not accepted or dismissed."""
+    case_field: Literal["pan", "gstin", "cin", "udyam"] | None = None
+    """The case header identifier the value every document agrees on can be recorded onto."""
     explanation: str
     query: str | None = None
     pd_question: str | None = None
@@ -1060,19 +1065,16 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
                      for fid in sorted(set(field_ids) & set(rule_ids))]
         for f in fields.verification_fields:
             specs = [f.compare, *(w.compare for w in (f.windows.completed_years, f.windows.year_to_date) if w),
-                     *(a.compare for a in f.attributes.values())]
+                     *(a.compare for a in f.attributes.values()), *f.sources]
             problems += [f"verification_fields.{f.id}: unknown tolerance {s.tolerance!r}"
                          for s in specs if s.tolerance and s.tolerance not in tolerance_keys]
-            # A line read from a document must be one statements.yaml names: a return's from itr_lines.
+        # Every path must name a field, a table column or a statement line the documents are read for, every
+        # comparison must suit the kind of value it compares, and every row filter, row selector and match
+        # key must name something there (engine/xv_catalogue.py).
+        if ingestion is not None and "document_types" in ingestion:
+            from .. import xv_catalogue
             statements = sections.get("statements")
-            if isinstance(statements, StatementsSection):
-                for s in f.sources:
-                    m = re.match(r"^(.+)\.(line_itr|line):(.+)$", s.from_ or "")
-                    if not m or "{" in m[3]:   # a templated line ({line}) is named per line elsewhere
-                        continue
-                    itr = m[2] == "line_itr" or m[1] == "income_tax_return"
-                    known = statements.itr_lines if itr else statements.lines
-                    if m[3] not in known:
-                        problems.append(f"verification_fields.{f.id}: {s.from_!r} names no line in statements."
-                                        f"{'itr_lines' if itr else 'lines'}")
+            problems += xv_catalogue.problems(
+                fields, xv_catalogue.build(ingestion["document_types"]),
+                statements if isinstance(statements, StatementsSection) else None)
     return problems

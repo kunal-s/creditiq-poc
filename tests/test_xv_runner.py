@@ -89,32 +89,38 @@ class TestExtraByField:
 # ---------------------------------------------------------------------------
 
 class TestTolText:
-    def _tol(self, unit, value):
+    """A limit in words, whether the rule states it or names a shared one."""
+
+    def _named(self, unit, value, **extra):
         from engine.configstore.schema import Tolerance
-        return Tolerance(key="t", label="t", value=value, unit=unit, source="provisional")
+        from engine.xv_compare import limit_of
+        from engine.xv_config import CompareSpec
+        t = Tolerance(key="t", label="t", value=value, unit=unit, source="provisional", **extra)
+        return limit_of(CompareSpec(method="amount" if unit != "ratio" else "name", tolerance="t"), {"t": t})
 
     def test_percent(self):
         from engine.xv_runner import _tol_text
-        t = self._tol("%", 1.5)
-        assert _tol_text("t", {"t": t}) == "1.5%"
+        assert _tol_text(self._named("%", 1.5)) == "1.5%"
 
     def test_ratio(self):
         from engine.xv_runner import _tol_text
-        t = self._tol("ratio", 0.90)
-        assert _tol_text("t", {"t": t}) == "90%"
+        assert _tol_text(self._named("ratio", 0.90)) == "90%"
 
-    def test_days(self):
+    def test_a_count_or_days_is_no_limit_for_a_comparison(self):
         from engine.xv_runner import _tol_text
-        t = self._tol("days", 214)
-        assert _tol_text("t", {"t": t}) == "214 days"
+        assert self._named("days", 214) is None
+        assert _tol_text(None) is None
 
-    def test_missing_key(self):
+    def test_a_shared_limit_with_rupees(self):
         from engine.xv_runner import _tol_text
-        assert _tol_text("not_there", {}) is None
+        assert _tol_text(self._named("%", 1, percent=1, amount=50000, pass_when="both")) == "1% and INR 50,000"
 
-    def test_none_key(self):
+    def test_the_rules_own_limit(self):
+        from engine.xv_config import Limit
         from engine.xv_runner import _tol_text
-        assert _tol_text(None, {}) is None
+        assert _tol_text(Limit(percent=2, amount=100000)) == "2% or INR 1,00,000"
+        assert _tol_text(Limit(amount=25000)) == "INR 25,000"
+        assert _tol_text(Limit(similarity=0.85)) == "85%"
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +203,8 @@ class TestFieldResultToFindings:
         vf.windows.completed_years.compare.tolerance = "turnover_variance"
         vf.windows.year_to_date = None
         vf.compare.tolerance = None
+        vf.line = None
+        vf.case_field = None
         return FieldResult(field_id="VF-05", title="Turnover", area="turnover", enabled=True,
                            windows=[wr]), vf
 
@@ -598,6 +606,16 @@ class TestSourceColumns:
         assert year.value == 12.0
         assert [p.period_key for p in year.parts][:2] == ["2025-04", "2025-05"]
         assert len(year.parts) == 12
+
+    def test_whole_years_keep_every_line_their_months_add(self):
+        # A month of bank credits rests on each credit in it: the year opens all of them, in month order.
+        from engine.xv_combine import CombinedValue, _whole_years
+        months = [CombinedValue(source_index=0, doc_type="bank_statement", period_key=f"{2025 + (m > 12)}-{(m - 1) % 12 + 1:02d}",
+                                value=3.0, grain="month",
+                                evidence=[f"{m}-{i}" for i in range(3)]) for m in range(15, 3, -1)]
+        (year,) = _whole_years(months, 4)
+        assert len(year.evidence) == 36
+        assert year.evidence[:4] == ["4-0", "4-1", "4-2", "5-0"]
 
     def test_year_to_date_keeps_its_months(self):
         from engine.xv_combine import CombinedValue

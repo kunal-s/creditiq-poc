@@ -1,5 +1,7 @@
 # Cross-check tolerances (docs/functional-requirements.md F-19).
 # Schema: docs/cross-verification-schema.md §2.5.
+# The one source of these settings: a publish from Administration → Settings writes its edits into this
+# file (only the lines that change), then publishes it. Commit the file to share them.
 #
 # Every amount tolerance carries both the legacy keys (value + unit) for the existing
 # crosschecks engine, and the new XV keys (percent, amount, pass_when) for the

@@ -59,6 +59,9 @@ import type {
   XvHighlight,
   XvItem,
   XvRun,
+  FieldTrial,
+  VerificationCatalogue,
+  VerificationField,
 } from "../../src/api/types";
 
 export const API = "http://localhost:8201";
@@ -1453,6 +1456,7 @@ const PAN_GROUP =
 const ID1 = xvFinding({
   id: "fnd-id1",
   rule_id: "ID-01",
+  case_field: "pan",
   title: "Entity PAN consistent across documents",
   finding_title: "Entity PAN differs between documents",
   area: "identity",
@@ -1527,6 +1531,7 @@ const ID1 = xvFinding({
 const ID5 = xvFinding({
   id: "fnd-id5",
   rule_id: "ID-05",
+  case_field: "cin",
   title: "CIN consistent across documents",
   finding_title: "CIN differs between documents",
   area: "identity",
@@ -1913,6 +1918,7 @@ const PASSED = [
   xvFinding({
     id: "fnd-id2",
     rule_id: "ID-02",
+    case_field: "gstin",
     title: "GSTIN consistent across documents",
     finding_title: "GSTIN differs between documents",
     area: "identity",
@@ -4258,3 +4264,271 @@ export const POLICY_CONFIG = {
     },
   ],
 } satisfies PolicyConfig;
+
+// --- Verification fields (Settings → Cross-verification rules → View and edit) ---
+
+const vfSource = (
+  from: string,
+  extra: Partial<NonNullable<VerificationField["sources"]>[number]> = {},
+) => ({
+  from,
+  derive: null,
+  label: null,
+  grain: "document" as const,
+  combine: "each" as const,
+  rows: null,
+  column: null,
+  period_offset: 0,
+  only: null,
+  optional: false,
+  role: "judged" as const,
+  tolerance: null,
+  coverage: null,
+  documents_differ: "review" as const,
+  enabled: true,
+  ...extra,
+});
+
+/** Two published verification fields: an identifier that must be identical across documents, and
+ * a figure compared over the last two completed years. */
+export const VF_FIELDS: VerificationField[] = [
+  {
+    id: "VF-02",
+    title: "GSTIN",
+    area: "identity",
+    enabled: true,
+    kind: "scalar",
+    severity: "serious",
+    blocking: true,
+    case_field: "gstin",
+    sources: [vfSource("gstr_3b.gstin"), vfSource("commercial_bureau_report.gstin")],
+    windows: { completed_years: null, year_to_date: null },
+    compare: { method: "exact", tolerance: null, base: null },
+    lines: [],
+    members: null,
+    attributes: {},
+  },
+  {
+    id: "VF-07",
+    title: "Profit before tax",
+    area: "turnover",
+    enabled: true,
+    kind: "scalar",
+    severity: "moderate",
+    blocking: false,
+    case_field: null,
+    sources: [
+      vfSource("audited_financial_statements.line:profit_before_tax", {
+        grain: "year",
+        combine: "as_is",
+      }),
+      vfSource("income_tax_return.line:profit_before_tax", { grain: "year", combine: "as_is" }),
+    ],
+    windows: {
+      completed_years: {
+        count: 2,
+        compare: {
+          method: "amount",
+          tolerance: "profit_variance",
+          base: "audited_financial_statements",
+        },
+      },
+      year_to_date: null,
+    },
+    compare: { method: "exact", tolerance: null, base: null },
+    lines: [],
+    members: null,
+    attributes: {},
+  },
+];
+
+/** What the rule editor builds from (GET /api/admin/verification-fields). */
+export const VF_CATALOGUE: VerificationCatalogue = {
+  version: "v2hash",
+  legacy_rules: false,
+  fields: VF_FIELDS,
+  filters: {
+    directors_and_promoters: {
+      column: "relationship",
+      values: ["director", "promoter"],
+      match: "contains",
+    },
+  },
+  keys: {},
+  document_types: [
+    {
+      id: "gstr_3b",
+      name: "GSTR-3B",
+      fields: [
+        { name: "gstin", kind: "identifier" },
+        { name: "legal_name", kind: "name" },
+        { name: "tax_period", kind: "period" },
+      ],
+      tables: [
+        {
+          name: "outward_supplies",
+          columns: [
+            { name: "description", kind: "text" },
+            { name: "taxable_value", kind: "amount" },
+          ],
+        },
+      ],
+      line_families: [],
+    },
+    {
+      id: "commercial_bureau_report",
+      name: "Commercial bureau report",
+      fields: [
+        { name: "company_name", kind: "name" },
+        { name: "gstin", kind: "identifier" },
+      ],
+      tables: [],
+      line_families: [],
+    },
+    {
+      id: "audited_financial_statements",
+      name: "Audited financial statements",
+      fields: [{ name: "company_name", kind: "name" }],
+      tables: [],
+      line_families: ["statement"],
+    },
+    {
+      id: "income_tax_return",
+      name: "Income tax return",
+      fields: [{ name: "taxpayer_name", kind: "name" }],
+      tables: [],
+      line_families: ["itr"],
+    },
+  ],
+  lines: [
+    { id: "profit_before_tax", label: "Profit before tax", family: "statement" },
+    { id: "revenue_from_operations", label: "Revenue from operations", family: "statement" },
+    { id: "profit_before_tax", label: "Profit as per profit and loss", family: "itr" },
+  ],
+  row_selectors: [{ key: "gst_outward", table: "outward_supplies", column: "taxable_value" }],
+  derives: [
+    {
+      name: "pan_from_gstin",
+      label: "PAN within the GSTIN",
+      kind: "transform",
+      value_kind: "identifier",
+      doc_type: null,
+      coverage: [],
+      member_key: null,
+      available: true,
+    },
+  ],
+  tolerances: [
+    {
+      key: "name_match",
+      label: "Minimum name similarity to treat two names as one",
+      value: 0.9,
+      unit: "ratio",
+    },
+    {
+      key: "profit_variance",
+      label: "Profit variance between sources",
+      value: 10,
+      unit: "%",
+      percent: 10,
+    },
+  ],
+  options: {
+    areas: ["identity", "authority", "turnover", "tax", "financials", "accounts", "obligations"],
+    kinds: ["scalar", "set"],
+    severities: ["serious", "moderate", "mild"],
+    grains: ["document", "year", "month", "return_period"],
+    combines: ["each", "as_is", "sum", "latest"],
+    methods: ["exact", "name", "name_parts", "amount", "none"],
+    method_kinds: {
+      exact: ["date", "flag", "identifier", "number", "period", "text"],
+      name: ["name"],
+      name_parts: ["name"],
+      amount: ["amount", "number"],
+      none: ["amount", "date", "flag", "identifier", "list", "name", "number", "period", "text"],
+    },
+    roles: ["judged", "reference"],
+    coverage: ["every_account", "any_account"],
+    documents_differ: ["review", "first", "latest"],
+    set_reports: ["missing_from_a_list", "declared_without_statement", "statement_not_declared"],
+    case_fields: ["pan", "gstin", "cin", "udyam"],
+    window_to: ["last_full_month"],
+    snap: ["coarsest_grain"],
+    filter_match: ["equals", "contains"],
+    normalise: ["identifier", "name"],
+    list_sides: ["declared", "evidenced"],
+    pass_when: ["either", "both"],
+  },
+};
+
+/** The rules list as the settings screen reads it when the verification fields run. */
+export const VF_RULES: EditableSettings["rules"] = VF_FIELDS.map((f) => ({
+  id: f.id,
+  title: f.title,
+  area: f.area,
+  enabled: f.enabled,
+  severity: f.severity,
+  blocking: f.blocking,
+}));
+
+/** A draft tried on an appraisal (POST /api/admin/verification-fields/try). */
+export const VF_TRIAL: FieldTrial = {
+  problems: [],
+  case: "BBG-2026-000021",
+  as_of: "2026-09-29",
+  steps: [
+    {
+      line: null,
+      collected: [
+        {
+          source: "GSTR-3B",
+          document: "d1",
+          document_name: "GSTR3B_Sep2026.pdf",
+          period: null,
+          value: "KESTREL POLYMERS PVT LTD",
+          awaiting_review: false,
+          corrected: false,
+        },
+        {
+          source: "Commercial bureau report",
+          document: "d2",
+          document_name: "Bureau_report.pdf",
+          period: null,
+          value: "Kestrel Polymers Pvt Ltd",
+          awaiting_review: false,
+          corrected: false,
+        },
+      ],
+      combined: [
+        {
+          source: "GSTR-3B",
+          period: null,
+          value: "KESTREL POLYMERS PVT LTD",
+          documents: 1,
+          documents_differ: [],
+        },
+        {
+          source: "Commercial bureau report",
+          period: null,
+          value: "Kestrel Polymers Pvt Ltd",
+          documents: 1,
+          documents_differ: [],
+        },
+      ],
+    },
+  ],
+  findings: [
+    {
+      title: "Legal name (returns and bureau)",
+      outcome: "pass",
+      scope: null,
+      explanation: "Values are consistent.",
+      gaps: [],
+      missing: [],
+      sides: [
+        { source: "GSTR-3B", value: "KESTREL POLYMERS PVT LTD", differs: false },
+        { source: "Commercial bureau report", value: "Kestrel Polymers Pvt Ltd", differs: false },
+      ],
+    },
+  ],
+};

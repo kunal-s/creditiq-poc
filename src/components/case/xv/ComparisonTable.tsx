@@ -1,8 +1,8 @@
 import { ChevronRight, Lock } from "lucide-react";
-import type { FindingSide, XvItem } from "@/api/types";
+import type { FindingOutcome, FindingSide, XvItem } from "@/api/types";
 import { Chip } from "@/components/common/Panel";
 import { StackTable } from "@/components/common/StackTable";
-import { useDocViewer } from "@/components/docviewer/DocViewer";
+import { evidenceRequest, useDocViewer } from "@/components/docviewer/DocViewer";
 import { t } from "@/config/terminology";
 import {
   cardElementId,
@@ -14,6 +14,8 @@ import {
   widestGap,
   type AgreementRow,
   type CompareTable,
+  sideStanding,
+  type SideStanding,
 } from "@/domain/crossVerification";
 import { cn } from "@/lib/utils";
 import { CheckBody, ComparePages, DiscrepancyBody } from "./DiscrepancyCard";
@@ -144,7 +146,13 @@ export function FigureBlocks({
                     blocks
                   >
                     {row.cells.map((side, i) => (
-                      <Cell key={table.columns[i]} caseId={caseId} side={side} amount />
+                      <Cell
+                        key={table.columns[i]}
+                        caseId={caseId}
+                        side={side}
+                        outcome={row.item.finding.outcome}
+                        amount
+                      />
                     ))}
                   </Row>
                 ))}
@@ -286,7 +294,13 @@ export function CheckTable({
                 indent={indent}
               >
                 {row.cells.map((side, i) => (
-                  <Cell key={table.columns[i]} caseId={caseId} side={side} amount={table.amounts} />
+                  <Cell
+                    key={table.columns[i]}
+                    caseId={caseId}
+                    side={side}
+                    outcome={row.item.finding.outcome}
+                    amount={table.amounts}
+                  />
                 ))}
               </Row>
             ))}
@@ -375,27 +389,21 @@ export function AgreementTable({
   );
 }
 
-/** The documents stating a value, each opening the page it was read from. */
+/** The documents stating a value, each opening every page it was read from. */
 function Documents({ caseId, sides }: { caseId: string; sides: FindingSide[] }) {
   const viewer = useDocViewer();
   return (
     <span className="mt-0.5 block break-words text-[11.5px] text-muted-foreground">
       {sides.map((side, i) => {
         const page = side.evidence?.[0];
+        const trace = evidenceRequest(caseId, side.evidence ?? []);
         return (
           <span key={`${side.label}-${i}`}>
             {i > 0 && ", "}
-            {page ? (
+            {page && trace ? (
               <button
                 type="button"
-                onClick={() =>
-                  viewer.open({
-                    caseId,
-                    documentId: page.document_id,
-                    page: page.page,
-                    bbox: page.bbox ?? null,
-                  })
-                }
+                onClick={() => viewer.open(trace)}
                 title={t("crossVerification.table.openPage", { page: page.page })}
                 className="text-left underline decoration-border underline-offset-2 hover:text-primary hover:decoration-primary"
                 data-testid="xv-agreement-source"
@@ -522,26 +530,44 @@ function Row({
   );
 }
 
-/** A source's figure for the row, opening the page it was read from; empty where the source
- * states nothing for it. */
+/** A value that agrees or differs: a pale tint over its cell, a dot and the word beside it. */
+const STANDING_CELL: Record<SideStanding, string> = {
+  agrees: "bg-positive-soft/50",
+  differs: "bg-critical-soft/60",
+  none: "",
+};
+
+/** A source's figure for the row, opening every page it was read from (a sum opens each line it
+ * adds, highlighted); empty where the source states nothing for it. */
 function Cell({
   caseId,
   side,
+  outcome,
   amount,
 }: {
   caseId: string;
   side: FindingSide | undefined;
+  outcome: FindingOutcome;
   amount: boolean;
 }) {
   const viewer = useDocViewer();
   const text = side ? cellText(side.value) : "";
   const page = side?.evidence?.[0];
+  const trace = side ? evidenceRequest(caseId, side.evidence ?? []) : null;
+  // A source that states nothing is not coloured.
+  const standing: SideStanding = side && text ? sideStanding(outcome, side.differs) : "none";
   return (
     <td
       // On a phone a row is a card of its values: a source that states nothing is left out.
-      className={cn(bodyCell, amount && "tabular text-right", !text && "max-sm:hidden!")}
+      className={cn(
+        bodyCell,
+        amount && "tabular text-right",
+        !text && "max-sm:hidden!",
+        STANDING_CELL[standing],
+      )}
       data-testid="xv-compare-cell"
       data-differs={side?.differs ? "true" : "false"}
+      data-standing={standing}
     >
       {!side || !text ? (
         <span className="sr-only">{t("crossVerification.table.notOnFile")}</span>
@@ -552,23 +578,19 @@ function Cell({
             side.differs ? "text-critical-text" : "text-foreground",
           )}
         >
-          {side.differs && (
+          {standing !== "none" && (
             <span
-              className="size-1.5 shrink-0 self-center rounded-full bg-destructive"
+              className={cn(
+                "size-1.5 shrink-0 self-center rounded-full",
+                standing === "agrees" ? "bg-positive" : "bg-destructive",
+              )}
               aria-hidden
             />
           )}
-          {page ? (
+          {page && trace ? (
             <button
               type="button"
-              onClick={() =>
-                viewer.open({
-                  caseId,
-                  documentId: page.document_id,
-                  page: page.page,
-                  bbox: page.bbox ?? null,
-                })
-              }
+              onClick={() => viewer.open(trace)}
               title={t("crossVerification.table.openPage", { page: page.page })}
               className="break-words text-left underline decoration-border underline-offset-4 hover:decoration-primary"
               data-testid="xv-compare-page"
@@ -578,7 +600,9 @@ function Cell({
           ) : (
             <span className="break-words">{text}</span>
           )}
-          {side.differs && <span className="sr-only">{t("crossVerification.column.differs")}</span>}
+          {standing !== "none" && (
+            <span className="sr-only">{t(`crossVerification.column.${standing}`)}</span>
+          )}
         </span>
       )}
       {side?.awaiting_review && (

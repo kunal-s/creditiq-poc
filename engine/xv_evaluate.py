@@ -28,12 +28,13 @@ from .xv_combine import (
     resolve_completed_years,
     resolve_year_to_date,
 )
-from .xv_compare import CompareResult, compare_window
+from .xv_compare import CompareResult, compare_window, limit_of
 from .xv_config import VerificationField, VerificationFieldsConfig
 
 if TYPE_CHECKING:
     from .configstore.schema import StatementsSection, Tolerance
     from .facts import Doc
+    from .xv_config import RowFilter
 
 
 # ---------------------------------------------------------------------------
@@ -60,6 +61,8 @@ class FieldResult:
     enabled: bool
     windows: list[WindowResult] = field(default_factory=list)
     """One entry per window; a document-grain field has exactly one with scope=''."""
+    line: str | None = None
+    """The statement line, for a field checked once per line (VerificationField.expand)."""
 
     @property
     def overall_outcome(self) -> str:
@@ -113,6 +116,7 @@ def _totals_by_source(values: "list[CombinedValue]") -> "list[CombinedValue]":
             grain=first.grain, role=first.role, optional=first.optional,
             doc_count=sum(v.doc_count for v in parts),
             parts=sorted(parts, key=lambda v: v.period_key or ""),
+            label=first.label, conflicts=[c for v in parts for c in v.conflicts],
         ))
     return out
 
@@ -129,6 +133,7 @@ def evaluate_scalar(
     fy_start_month: int,
     as_of: date,
     extra_collected: "list[CollectedValue] | None" = None,
+    filters: "dict[str, RowFilter] | None" = None,
 ) -> FieldResult:
     """Run the full pipeline for one scalar verification field.
 
@@ -137,16 +142,19 @@ def evaluate_scalar(
     integration layer.
     """
     result = FieldResult(
-        field_id=vf.id, title=vf.title, area=vf.area, enabled=vf.enabled
+        field_id=vf.id, title=vf.title, area=vf.area, enabled=vf.enabled, line=vf.line,
     )
     if not vf.enabled:
         return result
 
     # Step 1 — Collect
     dbt = _dbt(docs)
-    collected = collect_field(vf, dbt, cfg)
+    collected = collect_field(vf, dbt, cfg, filters)
     if extra_collected:
         collected = collected + extra_collected
+
+    # Each source's own limit, for its leg against the compare's base source.
+    legs = {i: lim for i, s in enumerate(vf.sources) if (lim := limit_of(s, tolerances)) is not None}
 
     # Step 2 — Combine
     sources_combine = [s.combine for s in vf.sources]
@@ -163,7 +171,7 @@ def evaluate_scalar(
         # Document-grain field: compare all combined values together
         compare_spec = vf.compare
         all_values = [v for v in combined if v.role != "reference"]
-        window_result = compare_window(all_values, compare_spec, tolerances)
+        window_result = compare_window(all_values, compare_spec, tolerances, legs)
         result.windows.append(WindowResult(
             scope="", period_key=None,
             result=window_result, values=combined,
@@ -177,7 +185,7 @@ def evaluate_scalar(
             for yw in cy_result.windows:
                 scope = _year_scope(yw.period_key, fy_start_month)
                 judged = [v for v in yw.values if v.role != "reference"]
-                cmp = compare_window(judged, windows_spec.completed_years.compare, tolerances)
+                cmp = compare_window(judged, windows_spec.completed_years.compare, tolerances, legs)
                 result.windows.append(WindowResult(
                     scope=scope, period_key=yw.period_key,
                     result=cmp,
@@ -190,7 +198,8 @@ def evaluate_scalar(
                                        fy_start_month, as_of)
             scope = _ytd_scope(ytd)
             totals = _totals_by_source(ytd.values)
-            ytd_cmp = compare_window(totals, windows_spec.year_to_date.compare, tolerances)
+            ytd_cmp = compare_window([v for v in totals if v.role != "reference"],
+                                     windows_spec.year_to_date.compare, tolerances, legs)
             result.windows.append(WindowResult(
                 scope=scope, period_key=ytd.end or None,
                 result=ytd_cmp, values=totals,
@@ -208,11 +217,21 @@ def evaluate_all_scalar(
     as_of: date,
     extra_by_field: "dict[str, list[CollectedValue]] | None" = None,
 ) -> "list[FieldResult]":
-    """Evaluate all enabled scalar fields in a VerificationFieldsConfig."""
+    """Evaluate all enabled scalar fields in a VerificationFieldsConfig: a field that lists statement
+    lines once per line."""
     results = []
-    for vf in config.enabled_fields:
-        if vf.kind != "scalar":
+    for field_ in config.enabled_fields:
+        if field_.kind != "scalar":
             continue
-        extra = (extra_by_field or {}).get(vf.id)
-        results.append(evaluate_scalar(vf, docs, cfg, tolerances, fy_start_month, as_of, extra))
+        extra = (extra_by_field or {}).get(field_.id)
+        for vf in field_.expand(line_labels(cfg)):
+            results.append(evaluate_scalar(vf, docs, cfg, tolerances, fy_start_month, as_of, extra, config.filters))
     return results
+
+
+def line_labels(cfg: "StatementsSection | None") -> dict[str, str]:
+    """Each statement line's name, as a field checked once per line titles it."""
+    if cfg is None:
+        return {}
+    return {k: (v.wordings[0] if getattr(v, "wordings", None) else k.replace("_", " ").capitalize())
+            for k, v in cfg.lines.items()}

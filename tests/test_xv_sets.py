@@ -12,6 +12,15 @@ import pytest
 CONFIG = Path(__file__).parent.parent / "config"
 
 
+def _load_named():
+    from engine.xv_config import load_verification_fields
+    return load_verification_fields(CONFIG)
+
+
+_NAMED = _load_named()
+"""The configuration's row filters and composite keys, which a set's lists name."""
+
+
 # ---------------------------------------------------------------------------
 # Stub Doc (re-used pattern)
 # ---------------------------------------------------------------------------
@@ -146,11 +155,11 @@ class TestVF09Directors:
         # Same person in all three enabled lists (KYC, MOA, bureau)
         kyc = _make_doc("director_kyc", person_name="Ravi Menon", din="01234567", pan="ABCDE1234F")
         moa = _make_doc_with_rows("memorandum_articles_of_association", "directors",
-                                   [{"name": "Ravi Menon", "din": "01234567"}])
+                                   [{"name": "Ravi Menon", "din": "01234567", "relationship": "Director"}])
         bureau = _make_doc_with_rows("commercial_bureau_report", "related_parties",
-                                     [{"name": "Ravi Menon", "din": "01234567"}])
+                                     [{"name": "Ravi Menon", "din": "01234567", "relationship": "Director"}])
         tols = {"name_match": _tolerance("name_match", ratio=0.85)}
-        result = evaluate_set(vf09, [kyc, moa, bureau], _statements_cfg(), tols)
+        result = evaluate_set(vf09, [kyc, moa, bureau], _statements_cfg(), tols, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "pass"
 
     def test_missing_director_flagged(self, vf09):
@@ -158,7 +167,7 @@ class TestVF09Directors:
         # Director in KYC but not in MOA
         kyc = _make_doc("director_kyc", person_name="Ravi Menon")
         tols = {"name_match": _tolerance("name_match", ratio=0.85)}
-        result = evaluate_set(vf09, [kyc], _statements_cfg(), tols)
+        result = evaluate_set(vf09, [kyc], _statements_cfg(), tols, filters=_NAMED.filters, keys=_NAMED.keys)
         # Only one list has data; check it runs without error
         assert result.field_id == "VF-09"
 
@@ -173,7 +182,7 @@ class TestVF09Directors:
             {"name": "Lehen Zehra"},
         ])
         tols = {"name_match": _tolerance("name_match", ratio=0.85)}
-        result = evaluate_set(vf09, [kyc1, kyc2, moa], _statements_cfg(), tols)
+        result = evaluate_set(vf09, [kyc1, kyc2, moa], _statements_cfg(), tols, filters=_NAMED.filters, keys=_NAMED.keys)
         # Two distinct members expected
         assert len(result.members) == 2
         names = {m.member.canonical_name for m in result.members}
@@ -184,9 +193,9 @@ class TestVF09Directors:
         from engine.xv_sets import evaluate_set
         kyc = _make_doc("director_kyc", person_name="Ravi Menon", din="01234567")
         moa = _make_doc_with_rows("memorandum_articles_of_association", "directors",
-                                   [{"name": "Ravi Menon", "din": "01234567"}])
+                                   [{"name": "Ravi Menon", "din": "01234567", "relationship": "Director"}])
         tols = {"name_match": _tolerance("name_match", ratio=0.85)}
-        result = evaluate_set(vf09, [kyc, moa], _statements_cfg(), tols)
+        result = evaluate_set(vf09, [kyc, moa], _statements_cfg(), tols, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "pass"
 
     def test_a_director_absent_from_a_list_on_file_is_a_gap(self, vf09):
@@ -195,7 +204,7 @@ class TestVF09Directors:
         moa = _make_doc_with_rows("memorandum_articles_of_association", "directors",
                                    [{"name": "Priya Verma", "din": "07654321"}])
         tols = {"name_match": _tolerance("name_match", ratio=0.85)}
-        result = evaluate_set(vf09, [kyc, moa], _statements_cfg(), tols)
+        result = evaluate_set(vf09, [kyc, moa], _statements_cfg(), tols, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "fail"
         assert all(m.is_gap for m in result.members)
 
@@ -204,15 +213,15 @@ class TestVF09Directors:
         kyc2 = _make_doc("director_kyc", person_name="Priya Verma", din="07654321", pan="BBBPV2222B")
         kyc2.id = "doc_director_kyc_2"
         bureau = _make_doc_with_rows("commercial_bureau_report", "related_parties", [
-            {"name": "Ravi Menon", "pan": "AAAPM1111A"},
-            {"name": "Priya Verma", "pan": bureau_pan_of_second},
+            {"name": "Ravi Menon", "pan": "AAAPM1111A", "relationship": "Director"},
+            {"name": "Priya Verma", "pan": bureau_pan_of_second, "relationship": "Director"},
         ])
         return [kyc1, kyc2, bureau]
 
     def test_each_director_is_compared_with_their_own_identifiers(self, vf09):
         from engine.xv_sets import evaluate_set
         tols = {"name_match": _tolerance("name_match", ratio=0.85)}
-        result = evaluate_set(vf09, self._people(), _statements_cfg(), tols)
+        result = evaluate_set(vf09, self._people(), _statements_cfg(), tols, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "pass"
         pans = {m.member.canonical_name: [a for a in m.attributes if a.attribute == "pan"][0] for m in result.members}
         assert pans["Ravi Menon"].values == [("director_kyc", "AAAPM1111A"),
@@ -221,7 +230,7 @@ class TestVF09Directors:
     def test_a_director_whose_pan_differs_is_the_only_one_flagged(self, vf09):
         from engine.xv_sets import evaluate_set
         tols = {"name_match": _tolerance("name_match", ratio=0.85)}
-        result = evaluate_set(vf09, self._people(bureau_pan_of_second="BBBPV9999Z"), _statements_cfg(), tols)
+        result = evaluate_set(vf09, self._people(bureau_pan_of_second="BBBPV9999Z"), _statements_cfg(), tols, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "fail"
         failing = {m.member.canonical_name for m in result.members
                    if any(a.outcome == "fail" for a in m.attributes)}
@@ -230,12 +239,12 @@ class TestVF09Directors:
     def test_one_list_on_file_compares_nothing(self, vf09):
         from engine.xv_sets import evaluate_set
         kyc = _make_doc("director_kyc", person_name="Ravi Menon")
-        result = evaluate_set(vf09, [kyc], _statements_cfg(), {})
+        result = evaluate_set(vf09, [kyc], _statements_cfg(), {}, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "missing"
 
     def test_no_docs_gives_missing(self, vf09):
         from engine.xv_sets import evaluate_set
-        result = evaluate_set(vf09, [], _statements_cfg(), {})
+        result = evaluate_set(vf09, [], _statements_cfg(), {}, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "missing"
 
 
@@ -261,12 +270,12 @@ class TestVF10Accounts:
     def test_every_declared_account_has_a_statement(self, vf10):
         from engine.xv_sets import evaluate_set
         docs = [self._declared("50100012345678"), self._statement("50100012345678", "s1")]
-        assert evaluate_set(vf10, docs, _statements_cfg(), {}).outcome == "pass"
+        assert evaluate_set(vf10, docs, _statements_cfg(), {}, filters=_NAMED.filters, keys=_NAMED.keys).outcome == "pass"
 
     def test_a_declared_account_without_a_statement_is_a_gap(self, vf10):
         from engine.xv_sets import evaluate_set
         docs = [self._declared("50100012345678", "00920110001111"), self._statement("50100012345678", "s1")]
-        result = evaluate_set(vf10, docs, _statements_cfg(), {})
+        result = evaluate_set(vf10, docs, _statements_cfg(), {}, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "fail"
         assert [m.member.canonical_name for m in result.members if m.is_gap] == ["00920110001111"]
 
@@ -274,7 +283,7 @@ class TestVF10Accounts:
         from engine.xv_sets import evaluate_set
         docs = [self._declared("50100012345678"), self._statement("50100012345678", "s1"),
                 self._statement("00920110001111", "s2")]
-        result = evaluate_set(vf10, docs, _statements_cfg(), {})
+        result = evaluate_set(vf10, docs, _statements_cfg(), {}, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.outcome == "fail"
         assert [m.member.canonical_name for m in result.members if m.is_gap] == ["00920110001111"]
 
@@ -303,7 +312,7 @@ class TestVF11Obligations:
             "name_match": _tolerance("name_match", ratio=0.70),
             "facility_amount_match": _tolerance("facility_amount_match", percent=5.0),
         }
-        result = evaluate_set(vf11, [efd, bureau], _statements_cfg(), tols, name_threshold=0.70)
+        result = evaluate_set(vf11, [efd, bureau], _statements_cfg(), tols, name_threshold=0.70, filters=_NAMED.filters, keys=_NAMED.keys)
         assert result.field_id == "VF-11"
         assert len(result.members) >= 1
 
@@ -315,7 +324,7 @@ class TestVF11Obligations:
             {"lender": "HDFC Bank", "sanctioned_amount": "10000000", "emi": "100000"}
         ])
         tols = {"name_match": _tolerance("name_match", ratio=0.70)}
-        result = evaluate_set(vf11, [sl, efd], _statements_cfg(), tols, name_threshold=0.70)
+        result = evaluate_set(vf11, [sl, efd], _statements_cfg(), tols, name_threshold=0.70, filters=_NAMED.filters, keys=_NAMED.keys)
         # At least one member (HDFC) collected from both sources
         assert len(result.members) >= 1
 
@@ -361,9 +370,10 @@ class TestMemberTable:
         vf09 = load_verification_fields(CONFIG).by_id("VF-09")
         kyc = _make_doc("director_kyc", person_name="Ravi Menon", din="01234567", pan="AAAPM1111A")
         bureau = _make_doc_with_rows("commercial_bureau_report", "related_parties", [
-            {"name": "Ravi Menon", "pan": "AAAPM1111A"}, {"name": "Priya Verma", "pan": "BBBPV2222B"}])
+            {"name": "Ravi Menon", "pan": "AAAPM1111A", "relationship": "Director"},
+            {"name": "Priya Verma", "pan": "BBBPV2222B", "relationship": "Director"}])
         sr = evaluate_set(vf09, [kyc, bureau], _statements_cfg(),
-                          {"name_match": _tolerance("name_match", ratio=0.85)})
+                          {"name_match": _tolerance("name_match", ratio=0.85)}, filters=_NAMED.filters, keys=_NAMED.keys)
         table = _member_table(sr, vf09, {"director_kyc": "Director KYC",
                                          "commercial_bureau_report": "Commercial bureau report"})
         assert table.columns == ["DIN", "PAN", "Director KYC", "Commercial bureau report", "Status"]
@@ -379,8 +389,8 @@ class TestMemberTable:
         from engine.xv_sets import evaluate_set
         vf09 = load_verification_fields(CONFIG).by_id("VF-09")
         kyc = _make_doc("director_kyc", person_name="Mr. Ravi Menon", din="01234567")
-        bureau = _make_doc_with_rows("commercial_bureau_report", "related_parties", [{"name": "Ravi Menon"}])
-        sr = evaluate_set(vf09, [kyc, bureau], _statements_cfg(), {"name_match": _tolerance("name_match", ratio=0.85)})
+        bureau = _make_doc_with_rows("commercial_bureau_report", "related_parties", [{"name": "Ravi Menon", "relationship": "Director"}])
+        sr = evaluate_set(vf09, [kyc, bureau], _statements_cfg(), {"name_match": _tolerance("name_match", ratio=0.85)}, filters=_NAMED.filters, keys=_NAMED.keys)
         assert [m.member.canonical_name for m in sr.members] == ["Ravi Menon"]
 
 
@@ -420,7 +430,7 @@ class TestObligationsWithBankInstalments:
 
     def _evaluate(self, vf11, docs, bank):
         from engine.xv_sets import evaluate_set
-        return evaluate_set(vf11, docs, _statements_cfg(), self._tols(), injected=bank, same=self._same())
+        return evaluate_set(vf11, docs, _statements_cfg(), self._tols(), injected=bank, same=self._same(), filters=_NAMED.filters, keys=_NAMED.keys)
 
     def test_a_bank_narration_joins_the_declared_lender(self, vf11):
         sr = self._evaluate(vf11, [self._declared(), self._bureau()], self._bank(vf11))
@@ -458,5 +468,5 @@ def test_an_account_number_printed_with_spaces_is_one_account():
     declared = _make_doc_with_rows("existing_facilities_declaration", "bank_accounts",
                                    [{"account_number": "6020 1088 4731"}])
     statement = _make_doc("bank_statement", account_number="602010884731")
-    sr = evaluate_set(vf10, [declared, statement], _statements_cfg(), {})
+    sr = evaluate_set(vf10, [declared, statement], _statements_cfg(), {}, filters=_NAMED.filters, keys=_NAMED.keys)
     assert len(sr.members) == 1 and sr.outcome == "pass"

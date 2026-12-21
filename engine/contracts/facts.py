@@ -166,6 +166,8 @@ class AccountMonth(BaseModel):
     excluded: float
     net: float
     evidence: list[Evidence] = Field(default_factory=list)
+    credit_evidence: list[Evidence] = Field(default_factory=list)
+    """Every credit counted in `net`, one line each."""
 
 
 class AccountCredits(BaseModel):
@@ -252,3 +254,5 @@ class CaseFacts(BaseModel):
     balances: list[BalanceFact] = Field(default_factory=list)
     types_on_file: list[str] = Field(default_factory=list)
     """The document types the case has a usable document of."""
+    bank_coverage: dict[str, list[str]] = Field(default_factory=dict)
+    """Each account's months ("2025-04") its statements cover, credits or not."""

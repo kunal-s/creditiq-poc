@@ -44,11 +44,13 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "cin",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
@@ -74,11 +76,13 @@
           {
             "name": "pan",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
             "name": "tan",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -89,6 +93,7 @@
           {
             "name": "former_name",
             "type": "string",
+            "kind": "name",
             "required": false
           }
         ],
@@ -106,11 +111,13 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "cin",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -142,11 +149,13 @@
               "fields": [
                 {
                   "name": "name",
-                  "type": "string"
+                  "type": "string",
+                  "kind": "name"
                 },
                 {
                   "name": "din",
-                  "type": "string"
+                  "type": "string",
+                  "kind": "identifier"
                 }
               ]
             }
@@ -184,15 +193,18 @@
             "columns": [
               {
                 "name": "shareholder_name",
-                "type": "string"
+                "type": "string",
+                "kind": "name"
               },
               {
                 "name": "number_of_shares",
-                "type": "number"
+                "type": "number",
+                "kind": "number"
               },
               {
                 "name": "shareholding_percentage",
-                "type": "number"
+                "type": "number",
+                "kind": "number"
               }
             ]
           }
@@ -210,11 +222,13 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "pan",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
@@ -242,11 +256,13 @@
           {
             "name": "person_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "din",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -257,6 +273,7 @@
           {
             "name": "father_or_spouse_name",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
@@ -272,6 +289,7 @@
           {
             "name": "pan",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -282,6 +300,7 @@
           {
             "name": "id_number",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -292,6 +311,7 @@
           {
             "name": "document_number",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -319,6 +339,7 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -334,6 +355,7 @@
           {
             "name": "resolution_number",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -344,6 +366,7 @@
           {
             "name": "lender_name",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
@@ -378,6 +401,7 @@
           {
             "name": "cin",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -401,6 +425,7 @@
           {
             "name": "certified_by",
             "type": "string",
+            "kind": "name",
             "required": false
           }
         ],
@@ -418,16 +443,19 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "financial_year",
             "type": "string",
+            "kind": "period",
             "required": true
           },
           {
             "name": "auditor_name",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
@@ -453,16 +481,19 @@
           {
             "name": "auditor_frn",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
             "name": "auditor_membership_no",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
             "name": "udin",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -522,11 +553,13 @@
               "fields": [
                 {
                   "name": "name",
-                  "type": "string"
+                  "type": "string",
+                  "kind": "name"
                 },
                 {
                   "name": "number_of_shares",
-                  "type": "string"
+                  "type": "string",
+                  "kind": "number"
                 },
                 {
                   "name": "percentage",
@@ -605,21 +638,25 @@
           {
             "name": "pan",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
             "name": "taxpayer_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "assessment_year",
             "type": "string",
+            "kind": "period",
             "required": true
           },
           {
             "name": "financial_year",
             "type": "string",
+            "kind": "period",
             "required": false
           },
           {
@@ -630,6 +667,7 @@
           {
             "name": "acknowledgement_number",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -701,26 +739,31 @@
           {
             "name": "gstin",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
             "name": "legal_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "trade_name",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
             "name": "financial_year",
             "type": "string",
+            "kind": "period",
             "required": false
           },
           {
             "name": "tax_period",
             "type": "string",
+            "kind": "period",
             "required": true
           },
           {
@@ -736,6 +779,7 @@
           {
             "name": "arn",
             "type": "string",
+            "kind": "identifier",
             "required": false
           }
         ],
@@ -845,26 +889,31 @@
           {
             "name": "gstin",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
             "name": "legal_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "trade_name",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
             "name": "financial_year",
             "type": "string",
+            "kind": "period",
             "required": false
           },
           {
             "name": "tax_period",
             "type": "string",
+            "kind": "period",
             "required": true
           },
           {
@@ -883,7 +932,8 @@
               },
               {
                 "name": "records",
-                "type": "number"
+                "type": "number",
+                "kind": "number"
               },
               {
                 "name": "value",
@@ -921,16 +971,19 @@
           {
             "name": "account_holder_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "account_number",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
             "name": "bank_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -941,6 +994,7 @@
           {
             "name": "ifsc",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -986,6 +1040,7 @@
           {
             "name": "customer_id",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -1008,7 +1063,8 @@
               },
               {
                 "name": "reference_number",
-                "type": "string"
+                "type": "string",
+                "kind": "identifier"
               },
               {
                 "name": "debit",
@@ -1042,6 +1098,7 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -1052,16 +1109,19 @@
           {
             "name": "pan",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
             "name": "cin",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
             "name": "gstin",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -1077,7 +1137,8 @@
             "columns": [
               {
                 "name": "lender",
-                "type": "string"
+                "type": "string",
+                "kind": "name"
               },
               {
                 "name": "facility",
@@ -1103,11 +1164,13 @@
             "columns": [
               {
                 "name": "bank",
-                "type": "string"
+                "type": "string",
+                "kind": "name"
               },
               {
                 "name": "account_number",
-                "type": "string"
+                "type": "string",
+                "kind": "identifier"
               },
               {
                 "name": "account_type",
@@ -1129,11 +1192,13 @@
           {
             "name": "lender_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "borrower_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -1144,6 +1209,7 @@
           {
             "name": "reference_number",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -1193,21 +1259,25 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
             "name": "pan",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
             "name": "cin",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
             "name": "gstin",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -1233,6 +1303,7 @@
           {
             "name": "enquiries_6m",
             "type": "number",
+            "kind": "number",
             "required": false
           }
         ],
@@ -1243,7 +1314,8 @@
             "columns": [
               {
                 "name": "lender",
-                "type": "string"
+                "type": "string",
+                "kind": "name"
               },
               {
                 "name": "facility",
@@ -1273,7 +1345,8 @@
             "columns": [
               {
                 "name": "name",
-                "type": "string"
+                "type": "string",
+                "kind": "name"
               },
               {
                 "name": "relationship",
@@ -1281,7 +1354,8 @@
               },
               {
                 "name": "pan",
-                "type": "string"
+                "type": "string",
+                "kind": "identifier"
               }
             ]
           }
@@ -1300,6 +1374,7 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -1320,6 +1395,7 @@
           {
             "name": "certified_by",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
@@ -1402,6 +1478,7 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -1415,6 +1492,7 @@
           {
             "name": "prepared_by",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
@@ -1437,6 +1515,7 @@
           {
             "name": "company_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -1448,7 +1527,8 @@
               "fields": [
                 {
                   "name": "year",
-                  "type": "string"
+                  "type": "string",
+                  "kind": "period"
                 },
                 {
                   "name": "basis",
@@ -1477,6 +1557,7 @@
           {
             "name": "borrower_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -1487,11 +1568,13 @@
           {
             "name": "lender",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
             "name": "account_number",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -1567,16 +1650,19 @@
           {
             "name": "gstin",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
             "name": "legal_name",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
             "name": "financial_year",
             "type": "string",
+            "kind": "period",
             "required": true
           },
           {
@@ -1587,6 +1673,7 @@
           {
             "name": "arn",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -1614,16 +1701,19 @@
           {
             "name": "pan",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
             "name": "name",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
             "name": "assessment_year",
             "type": "string",
+            "kind": "period",
             "required": true
           },
           {
@@ -1656,16 +1746,19 @@
           {
             "name": "pan",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
             "name": "name",
             "type": "string",
+            "kind": "name",
             "required": false
           },
           {
             "name": "assessment_year",
             "type": "string",
+            "kind": "period",
             "required": true
           },
           {
@@ -1681,6 +1774,7 @@
           {
             "name": "acknowledgement_number",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -1708,6 +1802,7 @@
           {
             "name": "firm_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -1718,6 +1813,7 @@
           {
             "name": "registration_number",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {
@@ -1739,7 +1835,8 @@
               "fields": [
                 {
                   "name": "name",
-                  "type": "string"
+                  "type": "string",
+                  "kind": "name"
                 },
                 {
                   "name": "share_percent",
@@ -1767,11 +1864,13 @@
           {
             "name": "udyam_number",
             "type": "string",
+            "kind": "identifier",
             "required": true
           },
           {
             "name": "enterprise_name",
             "type": "string",
+            "kind": "name",
             "required": true
           },
           {
@@ -1792,6 +1891,7 @@
           {
             "name": "pan",
             "type": "string",
+            "kind": "identifier",
             "required": false
           },
           {

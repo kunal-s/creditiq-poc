@@ -7,7 +7,10 @@ contract in `.importlinter`. A publish is not a runtime event; it is
 something an Administrator does, ledgered with author and diff, and it never
 edits a prior version in place. Two ways in: `publish` from the configuration
 files (the command line), and `publish_edited` from the settings an
-Administrator edits on the screen (engine/admin_config.py, F-00.6).
+Administrator edits on the screen (engine/admin_config.py, F-00.6). The
+cross-verification settings edited on the screen are written into their files
+under config/ first (engine/configstore/authored.py), so the files stay the one
+source of them and are shared through git like any other change.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import yaml
 from pydantic import BaseModel
 
 from ..config import option_ids
+from . import authored
 from .schema import SECTION_MODELS, cross_check
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -106,14 +110,51 @@ def publish(*, data_root: Path, author: str, note: str = "", private_dir: Path |
 
 
 # The sections an Administrator edits on the screen (F-00.6).
-EDITABLE_SECTIONS = ("tolerances", "policy", "crosschecks", "approval_matrix", "statements")
+EDITABLE_SECTIONS = ("tolerances", "policy", "crosschecks", "verification_fields", "approval_matrix", "statements")
+
+
+def _written_back(name: str, current: dict) -> Path | None:
+    """The file a section edited on the screen is written into: config/<name>.yaml for the
+    cross-verification settings, unless the version now published took it from a private directory
+    (never written into the repository). None when it is not written back."""
+    if name not in authored.WRITTEN_BACK or name in current.get("private_sections", []):
+        return None
+    path = _section_path(name, None)
+    return path if path.is_file() else None
+
+
+def unpublished_file_edits(*, data_root: Path, names: list[str] | tuple[str, ...]) -> list[str]:
+    """The files among those a publish from the screen would write that say something other than the
+    version now published: changes made in the file and not yet published, which writing the edited
+    section into it would undo. As config/<name>.yaml paths; empty when there are none."""
+    current = _published(data_root)
+    if current is None:
+        return []
+    version_dir = Path(data_root) / "config_store" / "versions" / current["version"]
+    out = []
+    for name in names:
+        path = _written_back(name, current)
+        published = version_dir / f"{name}.json"
+        if path is None or not published.is_file():
+            continue
+        model = SECTION_MODELS[name]
+        try:
+            in_file = model.model_validate(_load_yaml(path)).model_dump(mode="json")
+        except ValueError:
+            in_file = None
+        live = model.model_validate(json.loads(published.read_text(encoding="utf-8"))).model_dump(mode="json")
+        if in_file != live:
+            out.append(f"config/{path.name}")
+    return out
 
 
 def publish_edited(*, data_root: Path, author: str, note: str, sections: dict[str, BaseModel],
                    changes: list[dict]) -> dict:
     """Publish the settings an Administrator edited on the screen: every section of the version now
-    published, with the edited ones replaced, validated as a file publish is. Recorded with
-    origin "app" and the changes, so a later publish from the files cannot drop them unnoticed."""
+    published, with the edited ones replaced, validated as a file publish is. The cross-verification
+    sections among them are written into their files first, changing only what was edited, so a
+    publish from the files gives the same. Recorded with origin "app" and the changes, so a later
+    publish from the files cannot drop the others unnoticed."""
     current = _published(data_root)
     if current is None:
         raise ValueError("no configuration is published yet")
@@ -129,6 +170,13 @@ def publish_edited(*, data_root: Path, author: str, note: str, sections: dict[st
     problems = cross_check(models, ingestion, facilities=option_ids("facilities"))
     if problems:
         raise ValueError("config cross-check failed:\n  " + "\n  ".join(problems))
+    stale = unpublished_file_edits(data_root=data_root, names=list(sections))
+    if stale:
+        raise ValueError(f"not yet published, and this publish would undo them: changes in {', '.join(stale)}")
+    files = {path: authored.render(path.read_text(encoding="utf-8"), SECTION_MODELS[name], model)
+             for name, model in sections.items() if (path := _written_back(name, current)) is not None}
+    for path, text in files.items():
+        authored.write(path, text)
     dumps.update({name: model.model_dump(mode="json") for name, model in sections.items()})
     return _write_version(data_root, dumps, author=author, note=note, origin="app",
                           private=current.get("private_sections", []), changes=changes)

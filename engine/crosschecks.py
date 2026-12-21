@@ -1333,7 +1333,7 @@ def evaluate(root: Path, case: CaseDetail, facts: CaseFacts) -> list[Finding]:
 
 
 CARD_FIELDS = {"ref", "finding_title", "compares", "policy_ref", "columns", "gaps", "gap_tolerance", "mismatch",
-               "reference", "amount", "request", "highlights"}
+               "reference", "amount", "request", "highlights", "case_field"}
 
 
 def run(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> list[Finding]:
@@ -1350,6 +1350,10 @@ def run(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> list[Finding]
     facts = facts_module.compute(conn, root, case)
     docs = facts_module.load_documents(conn, root, case.id)
     found = evaluate(root, case, facts) if reader.load_verification_fields(root).legacy_rules else []
+    # A rule of crosschecks.yaml says which case identifier its agreed value can be recorded onto, as a field does.
+    case_fields = {r.id: r.case_field for r in reader.load_crosschecks(root).rules}
+    for f in found:
+        f.case_field = f.case_field or case_fields.get(f.rule_id)
     found += xv_runner.evaluate(root, case, facts, docs)
     failing = {f"finding:{f.id}" for f in found if f.outcome == "fail"}
     with transaction(conn):

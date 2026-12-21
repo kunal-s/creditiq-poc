@@ -28,6 +28,7 @@ from . import (
     bank_conduct,
     bank_txns,
     admin_config,
+    admin_xv,
     approval,
     auth,
     cam,
@@ -111,6 +112,11 @@ from .contracts import (
     SettingsPreview,
     SettingsPublished,
     SettingsPublishRequest,
+    FieldCheck,
+    FieldDraft,
+    FieldTrial,
+    FieldTrialRequest,
+    VerificationCatalogue,
     CaseCreate,
     CaseDeleteRequest,
     IdentifierRecord,
@@ -1578,6 +1584,35 @@ def admin_settings_publish(
         raise HTTPException(status_code=422, detail={"problems": e.problems}) from e
     except configstore_reader.NoPublishedConfig as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@app.get("/api/admin/verification-fields", response_model=VerificationCatalogue)
+def admin_verification_fields(_: dict = Depends(require("config.read"))):
+    """The verification fields as published, and every document field, statement line, computed value,
+    tolerance and choice a field may be built from (the Settings screen's editor)."""
+    return _config(admin_xv.catalogue)
+
+
+@app.post("/api/admin/verification-fields/check", response_model=FieldCheck)
+def admin_verification_field_check(body: FieldDraft, _: dict = Depends(require("config.publish"))):
+    """Why a draft verification field could not be published, checked as a publish is; nothing is kept."""
+    return {"problems": _config(lambda root: admin_xv.check(root, body))}
+
+
+@app.post("/api/admin/verification-fields/try", response_model=FieldTrial)
+def admin_verification_field_try(
+    body: FieldTrialRequest,
+    user: dict = Depends(require("config.publish")),
+    conn: sqlite3.Connection = Depends(get_conn),
+):
+    """What a draft verification field makes of one case the user may read: the values each source
+    read, what was compared for each period, and the finding it would give. Nothing is recorded."""
+    if "data.read" not in user["permissions"]:
+        raise HTTPException(status_code=403, detail=f"role {user['role']!r} lacks 'data.read'")
+    case = _case_for(conn, body.case_id, user)
+    root = data_root()
+    return _config(lambda _root: admin_xv.try_on_case(root, case, facts.compute(conn, root, case),
+                                                      facts.load_documents(conn, root, case.id), body))
 
 
 @app.get("/api/config/display-unit", response_model=DisplayUnit)

@@ -15,7 +15,7 @@ import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from .config import find_user, find_user_by_id, load_app_config, load_roles_config, role_label, role_permissions
+from .config import find_user, find_user_by_id, load_app_config, load_roles_config, role_label, role_nav_groups, role_permissions
 from .db import log_decision
 
 
@@ -51,7 +51,7 @@ def user_payload(user: dict) -> dict:
         "email": user["email"],
         "branch": user["branch"],
         "initials": initials(user["name"]),
-        "navGroups": load_roles_config()["navByRole"].get(user["role"], []),
+        "navGroups": role_nav_groups(user["role"]),
         "permissions": role_permissions(user["role"]),
     }
 

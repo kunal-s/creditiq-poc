@@ -4,10 +4,14 @@ Combiner (§2.3):
   Groups CollectedValues by (source_index, period_key) and applies the
   combine operation:
     each   → one CombinedValue per document (no aggregation, no grouping)
-    as_is  → one value per period; keeps the first (all docs in the period
-              should agree — the comparator checks whether they do)
-    sum    → one value per period (sum all docs in that period)
-    latest → one value per period (most recently uploaded document wins)
+    as_is  → one value per period: the documents for it should agree; where
+              they do not, the source's documents_differ says what happens
+              (review: the first is shown and the others carried as conflicts,
+              so the check waits for a person; first or latest: that one is used)
+    sum    → one value per period: each document's rows added; documents of a
+              return_period are alternatives for it (a duplicate or a revision is
+              not added), as with as_is; documents of other grains are added
+    latest → one value per period (the document read last wins)
 
 Window resolver (§2.4):
   completed_years  → the N most-recent financial years with data: year-grain values,
@@ -55,11 +59,75 @@ class CombinedValue:
     parts: list["CombinedValue"] = field(default_factory=list)
     """The monthly or return-period values a summed value was made of, oldest first: carried so the
     card can show what was added, never added again."""
+    label: str | None = None
+    """The source's own label (SourceSpec.label)."""
+    conflicts: list["Conflict"] = field(default_factory=list)
+    """Other documents' values for the same period that differ from this one (documents_differ: review)."""
+
+
+@dataclass
+class Conflict:
+    """Documents of one source that state different values for one period."""
+    doc_type: str
+    label: str | None
+    period_key: str | None
+    values: list[tuple[str, object, list]]
+    """(document id, value, evidence) of each document, in the order read."""
 
 
 # ---------------------------------------------------------------------------
 # Combine step
 # ---------------------------------------------------------------------------
+
+def _same(a: object, b: object) -> bool:
+    """Two documents' values for one period agree: amounts to the rupee, text as written (case ignored)."""
+    try:
+        return abs(float(a) - float(b)) < 1  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return str(a or "").strip().upper() == str(b or "").strip().upper()
+
+
+def _per_document(group: list[CollectedValue], combine: Combine) -> list[CombinedValue]:
+    """Each document's value for the period: its rows added (sum), or its first (as_is, latest)."""
+    docs: dict[str, list[CollectedValue]] = {}
+    for v in group:
+        docs.setdefault(v.doc_id, []).append(v)
+    out = []
+    for rows in docs.values():
+        first = rows[0]
+        if combine == "sum":
+            total, evidence = 0.0, []
+            for v in rows:
+                try:
+                    total += float(v.value)  # type: ignore[arg-type]
+                except (TypeError, ValueError):
+                    continue
+                evidence.extend(v.evidence)
+            value: object = total
+        else:
+            value, evidence = first.value, list(first.evidence)
+        out.append(CombinedValue(
+            source_index=first.source_index, doc_type=first.doc_type, period_key=first.period_key,
+            value=value, evidence=evidence, manual=any(v.manual for v in rows),
+            pending=any(v.pending for v in rows), grain=first.grain, role=first.role,
+            optional=first.optional, doc_count=1, label=first.label,
+        ))
+    return out
+
+
+def _one_of(docs: list[CombinedValue], combine: Combine, differ: str, doc_ids: list[str]) -> CombinedValue:
+    """One value for a period that several documents state: the one they agree on, or, where they do
+    not, the one `combine` (latest) or `documents_differ` names, with the others carried for review."""
+    if len(docs) == 1:
+        return docs[0]
+    agree = all(_same(d.value, docs[0].value) for d in docs[1:])
+    pick = docs[-1] if combine == "latest" or (not agree and differ == "latest") else docs[0]
+    chosen = CombinedValue(**{**pick.__dict__, "doc_count": len(docs), "evidence": list(pick.evidence)})
+    if not agree and combine != "latest" and differ == "review":
+        chosen.conflicts = [Conflict(doc_type=pick.doc_type, label=pick.label, period_key=pick.period_key,
+                                     values=[(i, d.value, d.evidence) for i, d in zip(doc_ids, docs)])]
+    return chosen
+
 
 def combine_source(
     values: list[CollectedValue],
@@ -76,71 +144,31 @@ def combine_source(
                 source_index=v.source_index, doc_type=v.doc_type,
                 period_key=v.period_key, value=v.value,
                 evidence=v.evidence, manual=v.manual, pending=v.pending,
-                grain=v.grain, role=v.role, optional=v.optional, doc_count=1,
+                grain=v.grain, role=v.role, optional=v.optional, doc_count=1, label=v.label,
             )
             for v in values
         ]
 
-    # Group by period_key
     groups: dict[str | None, list[CollectedValue]] = {}
     for v in values:
         groups.setdefault(v.period_key, []).append(v)
 
     out: list[CombinedValue] = []
     for period_key, group in groups.items():
-        if not group:
-            continue
         first = group[0]
-        if first.grain == "return_period":
-            # A period has one return: a second one for it (a duplicate or a revision) is not added.
-            group = [v for v in group if v.doc_id == first.doc_id]
-        if combine == "as_is":
-            combined = CombinedValue(
-                source_index=first.source_index, doc_type=first.doc_type,
-                period_key=period_key, value=first.value,
-                evidence=first.evidence, manual=first.manual, pending=first.pending,
-                grain=first.grain, role=first.role, optional=first.optional,
-                doc_count=len(group),
-            )
-        elif combine == "sum":
-            total: float = 0.0
-            all_evidence: list = []
-            any_manual = False
-            any_pending = False
-            for v in group:
-                try:
-                    total += float(v.value)
-                except (TypeError, ValueError):
-                    continue
-                all_evidence.extend(v.evidence)
-                any_manual = any_manual or v.manual
-                any_pending = any_pending or v.pending
-            combined = CombinedValue(
-                source_index=first.source_index, doc_type=first.doc_type,
-                period_key=period_key, value=total,
-                evidence=all_evidence, manual=any_manual, pending=any_pending,
-                grain=first.grain, role=first.role, optional=first.optional,
-                doc_count=len(group),
-            )
-        elif combine == "latest":
-            # group preserves insertion order = document upload order; last wins
-            last = group[-1]
-            combined = CombinedValue(
-                source_index=last.source_index, doc_type=last.doc_type,
-                period_key=period_key, value=last.value,
-                evidence=last.evidence, manual=last.manual, pending=last.pending,
-                grain=last.grain, role=last.role, optional=last.optional,
-                doc_count=len(group),
-            )
-        else:
-            combined = CombinedValue(
-                source_index=first.source_index, doc_type=first.doc_type,
-                period_key=period_key, value=first.value,
-                evidence=first.evidence, manual=first.manual, pending=first.pending,
-                grain=first.grain, role=first.role, optional=first.optional,
-                doc_count=len(group),
-            )
-        out.append(combined)
+        docs = _per_document(group, combine)
+        doc_ids = list(dict.fromkeys(v.doc_id for v in group))
+        if combine == "sum" and first.grain != "return_period":
+            # Documents of a month or a year add up (the months of several accounts, say).
+            out.append(CombinedValue(
+                source_index=first.source_index, doc_type=first.doc_type, period_key=period_key,
+                value=sum(float(d.value) for d in docs),  # type: ignore[arg-type]
+                evidence=[e for d in docs for e in d.evidence], manual=any(d.manual for d in docs),
+                pending=any(d.pending for d in docs), grain=first.grain, role=first.role,
+                optional=first.optional, doc_count=len(docs), label=first.label,
+            ))
+            continue
+        out.append(_one_of(docs, combine, first.documents_differ, doc_ids))
     return out
 
 
@@ -235,15 +263,18 @@ def _whole_years(combined: list[CombinedValue], fy_start_month: int) -> list[Com
     for (source_index, fy_end), parts in groups.items():
         if len(covered[(source_index, fy_end)]) < 12:
             continue
+        parts = sorted(parts, key=lambda v: v.period_key or "")
         first = parts[0]
         out.append(CombinedValue(
             source_index=source_index, doc_type=first.doc_type, period_key=fy_end,
             value=sum(float(v.value) for v in parts),
-            evidence=[e for v in parts for e in v.evidence[:1]],
+            # Every line each month was added from (every credit in a month of bank credits), in
+            # month order: the year opens all it rests on, not one line a month.
+            evidence=[e for v in parts for e in v.evidence],
             manual=any(v.manual for v in parts), pending=any(v.pending for v in parts),
             grain="year", role=first.role, optional=first.optional,
             doc_count=sum(v.doc_count for v in parts),
-            parts=sorted(parts, key=lambda v: v.period_key or ""),
+            parts=parts, label=first.label, conflicts=[c for v in parts for c in v.conflicts],
         ))
     return out
 

@@ -127,6 +127,9 @@ class GapLeg(BaseModel):
     """The two sources compared, for "breached on ...": "audited against bank credits"."""
     breached: bool = False
     """Beyond the rule's tolerance."""
+    tolerance: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    """The limit this leg was held to, where legs have their own ("2%"); else the finding's gap_tolerance.
+    Left out where there is none."""
 
 
 class FindingDetailRow(BaseModel):
@@ -186,6 +189,8 @@ class Finding(BaseModel):
     outcome: Outcome
     severity: Severity
     blocking: bool
+    case_field: str | None = None
+    """The case header identifier (pan, gstin, cin) the agreed value of this check can be recorded onto."""
     explanation: str
     sides: list[FindingSide]
     detail: FindingDetail | None = None

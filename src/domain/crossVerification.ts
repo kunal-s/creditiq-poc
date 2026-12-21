@@ -408,6 +408,17 @@ export function blockRank(items: XvItem[]): number {
   );
 }
 
+/** Where one source stands in its check, for colouring it: every source agrees when the check
+ * passes; a source the engine marks as differing is red when it fails; otherwise (incomplete,
+ * not applicable, or a source not marked) it is left neutral. */
+export type SideStanding = "agrees" | "differs" | "none";
+
+export function sideStanding(outcome: FindingOutcome, differs: boolean | undefined): SideStanding {
+  if (outcome === "pass") return "agrees";
+  if (outcome === "fail" && differs) return "differs";
+  return "none";
+}
+
 /** The sources a finding compared, as the blocks its card shows side by side: the engine's columns,
  * or, for a finding stored before it built them, one block per stated amount (its value, whether it
  * differs and its page; no provenance or rows). Text values have no blocks of their own: the

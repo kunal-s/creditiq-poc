@@ -2,6 +2,7 @@
 thresholds, cross-check rules and the approval matrix, published as a new version from the app.
 Every name is fictional."""
 
+import difflib
 from pathlib import Path
 
 import pytest
@@ -60,7 +61,7 @@ def test_the_administrator_signs_in_to_administration_only(client):
     assert client.get("/api/cases", headers=headers).status_code == 403
 
 
-def test_the_settings_are_read_as_published(client, admin):
+def test_the_settings_are_read_as_published(legacy_rules, client, admin):
     settings = _settings(client, admin)
     tolerances = {t["key"]: t for t in settings["tolerances"]}
     assert (tolerances["turnover_variance"]["value"], tolerances["turnover_variance"]["unit"]) == (1, "%")
@@ -90,7 +91,7 @@ def test_only_the_administrator_may_preview_or_publish(client, email):
     assert _publish(client, headers, changes).status_code == 403
 
 
-def test_a_preview_lists_each_change_and_publishes_nothing(client, admin, published_data_root):
+def test_a_preview_lists_each_change_and_publishes_nothing(legacy_rules, client, admin, published_data_root):
     before = reader.published_version(published_data_root)["version"]
     settings = _settings(client, admin)
     bands = [dict(b) for b in settings["matrix"]["products"][0]["bands"]]
@@ -162,6 +163,34 @@ def test_a_rule_switched_off_on_the_screen_stops_running(legacy_rules, client, a
     assert not any(i["finding"]["rule_id"] == "TO-04" for i in board["items"])
 
 
+def test_the_rules_listed_are_the_verification_fields_the_cases_run(client, admin, published_data_root):
+    settings = _settings(client, admin)
+    fields = reader.load_verification_fields(published_data_root).verification_fields
+    assert [r["id"] for r in settings["rules"]] == [f.id for f in fields]
+    rules = {r["id"]: r for r in settings["rules"]}
+    assert (rules["VF-05"]["area"], rules["VF-05"]["blocking"], rules["VF-08"]["enabled"]) == ("turnover", True, False)
+    tolerances = {t["key"]: t for t in settings["tolerances"]}
+    # A tolerance names every rule that holds a figure to it, wherever in the rule it is named.
+    assert tolerances["turnover_variance"]["rules"] == ["VF-05"]
+    assert tolerances["name_match"]["rules"] == ["VF-04", "VF-09"]
+
+
+def test_a_verification_field_changed_on_the_screen_is_published_and_runs(client, admin, published_data_root):
+    preview = client.post("/api/admin/settings/preview", headers=admin,
+                          json={"rules": {"VF-07": {"severity": "serious", "blocking": True}, "ID-01": {}}}).json()
+    assert [(c["section"], c["item"], c["field"], c["before"], c["after"]) for c in preview["changes"]] == [
+        ("verification_fields", "VF-07", "severity", "moderate", "serious"),
+        ("verification_fields", "VF-07", "blocking", False, True)]
+    assert preview["problems"] == ["There is no cross-verification rule 'ID-01'."]
+    analyst = sign_in(client, ANALYST)
+    case_id = make_case(client, analyst, published_data_root, borrower="Kestrel Tools Pvt Ltd")
+    response = _publish(client, admin, {"rules": {"VF-11": {"enabled": False}}}, note="VF-11 paused")
+    assert response.status_code == 200, response.text
+    assert reader.load_verification_fields(published_data_root).by_id("VF-11").enabled is False
+    board = client.get(f"/api/cases/{case_id}/cross-verification", headers=analyst).json()
+    assert not any(i["finding"]["rule_id"] == "VF-11" for i in board["items"])
+
+
 def test_policy_and_matrix_changes_reach_their_screens(client, admin):
     settings = _settings(client, admin)
     bands = [dict(b) for b in settings["matrix"]["products"][1]["bands"]]
@@ -188,7 +217,7 @@ def _bands(client, headers, mutate):
     ({"tolerances": {"cash_variance": 5}}, "There is no tolerance 'cash_variance'."),
     ({"ratios": {"current-ratio": {"marginal": 1.4}}}, "Current ratio: the marginal value cannot be above the acceptable one for a minimum."),
     ({"norms": {"FR-01": 1.5}}, "FR-01 takes its threshold from Current ratio: change it there."),
-    ({"rules": {"XX-99": {"enabled": False}}}, "There is no cross-check 'XX-99'."),
+    ({"rules": {"XX-99": {"enabled": False}}}, "There is no cross-verification rule 'XX-99'."),
     ({"deviations": {"documentation": {"at_least": "board"}}}, "there is no authority 'board'."),
     ({}, "Nothing has changed."),
     ({"tolerances": {"turnover_variance": 1}}, "Nothing has changed."),
@@ -222,8 +251,11 @@ def test_a_note_is_required(client, admin):
 
 
 def test_a_publish_from_the_files_does_not_undo_screen_edits_unnoticed(client, admin, published_data_root, capsys):
+    """A policy norm edited on the screen lives in the published version alone (the bank's own norms
+    are never written into the repository): a publish from the files would undo it, so it is refused
+    unless asked for."""
     root = published_data_root
-    assert _publish(client, admin, {"tolerances": {"turnover_variance": 2}}).status_code == 200
+    assert _publish(client, admin, {"norms": {"EL-01": 2}}).status_code == 200
     edited = reader.published_version(root)["version"]
     args = ["config", "publish", "--author", "test", "--no-rerun", "--data-root", str(root)]
     assert cli.main(args) == 1
@@ -232,6 +264,45 @@ def test_a_publish_from_the_files_does_not_undo_screen_edits_unnoticed(client, a
     # Replacing them is a deliberate choice.
     assert cli.main([*args, "--discard-app-edits"]) == 0
     record = reader.published_version(root)
-    assert record["origin"] == "cli" and reader.load_tolerances(root).tolerances[0].value == 1
+    assert record["origin"] == "cli"
+    assert next(n for n in reader.load_policy(root).norms if n.id == "EL-01").threshold != 2
     # Once the files are published again, nothing is at risk.
     assert cli.main(args) == 0
+
+
+def test_the_cross_verification_settings_are_saved_into_their_files(client, admin, published_data_root,
+                                                                    authored_config):
+    """A shared limit edited on the screen is written into config/tolerances.yaml as it is published:
+    only its own line changes, and a publish from the files then gives the same, with nothing at risk."""
+    root = published_data_root
+    path = authored_config / "tolerances.yaml"
+    before = path.read_text(encoding="utf-8").splitlines()
+    assert _publish(client, admin, {"tolerances": {"turnover_variance": 2}}).status_code == 200
+    after = path.read_text(encoding="utf-8").splitlines()
+    diff = [line for line in difflib.unified_diff(before, after, lineterm="", n=0)
+            if line[:1] in "+-" and line[:3] not in ("+++", "---")]
+    assert len(diff) == 3 and diff[0].startswith("-  - {key: turnover_variance,"), diff
+    assert diff[2].startswith("+  - {key: turnover_variance,") and "value: 2," in diff[2], diff
+    published = reader.published_version(root)
+    args = ["config", "publish", "--author", "test", "--no-rerun", "--data-root", str(root)]
+    assert cli.main(args) == 0
+    assert reader.published_version(root)["section_hashes"]["tolerances"] == published["section_hashes"]["tolerances"]
+    assert reader.load_tolerances(root).tolerances[0].value == 2
+
+
+def test_changes_made_in_a_file_and_not_yet_published_are_not_overwritten(client, admin, published_data_root,
+                                                                          authored_config):
+    path = authored_config / "tolerances.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("value: 10,  unit", "value: 12,  unit"), encoding="utf-8")
+    problem = ("config/tolerances.yaml has changes that are not published yet. Publish them first, or undo them, "
+               "so that this publish does not overwrite them.")
+    preview = client.post("/api/admin/settings/preview", json={"tolerances": {"turnover_variance": 2}},
+                          headers=admin).json()
+    assert problem in preview["problems"]
+    before = reader.published_version(published_data_root)["version"]
+    response = _publish(client, admin, {"tolerances": {"turnover_variance": 2}})
+    assert response.status_code == 422 and problem in response.json()["detail"]["problems"]
+    assert reader.published_version(published_data_root)["version"] == before
+    assert "value: 12,  unit" in path.read_text(encoding="utf-8")
+    # A section the publish does not write is not held up by it.
+    assert _publish(client, admin, {"norms": {"EL-01": 2}}).status_code == 200

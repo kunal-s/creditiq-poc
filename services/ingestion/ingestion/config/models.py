@@ -23,10 +23,17 @@ class Strict(BaseModel):
 
 FieldType = Literal["string", "number", "date", "array", "boolean"]
 
+FieldKind = Literal["identifier", "name", "amount", "number", "date", "period", "text", "flag", "list"]
+"""What a value is, for comparing it with other documents' (cross-verification): an identifier is
+compared exactly, a name by similarity, an amount within a tolerance. Not used to read the value.
+Absent, it follows the type: number is an amount, date a date, boolean a flag, array a list,
+string text."""
+
 
 class SubField(Strict):
     name: str
     type: FieldType = "string"
+    kind: FieldKind | None = None
 
 
 class Items(Strict):
@@ -37,6 +44,7 @@ class Items(Strict):
 class FieldDef(Strict):
     name: str
     type: FieldType
+    kind: FieldKind | None = None
     required: bool = False
     description: str | None = None
     items: Items | None = None
@@ -45,6 +53,7 @@ class FieldDef(Strict):
 class ColumnDef(Strict):
     name: str
     type: FieldType = "string"
+    kind: FieldKind | None = None
 
 
 class TableDef(Strict):

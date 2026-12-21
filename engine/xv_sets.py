@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .xv_config import VerificationField
+from .xv_config import CompositeKey, RowFilter, VerificationField
 
 if TYPE_CHECKING:
     from .configstore.schema import StatementsSection, Tolerance
@@ -210,15 +210,43 @@ def _col_to_match_key(col: str, match_on: list[str]) -> str:
 # Collecting member rows from documents
 # ---------------------------------------------------------------------------
 
+def composite_value(key: CompositeKey, read: "Callable[[str], object]") -> str | None:
+    """A composite key's value from a row (or a document): each part from the first of its columns
+    present, normalised, the parts joined; None when a part is missing."""
+    from .names import normalise_name
+    parts = []
+    for part in key.parts:
+        raw = next((v for c in part.columns if (v := read(c)) not in (None, "")), None)
+        if raw is None:
+            return None
+        if part.normalise == "name":
+            text = normalise_name(str(raw)).upper()
+        else:
+            text = re.sub(r"[^0-9A-Z]", "", str(raw).upper())
+        if part.last:
+            text = re.sub(r"[^0-9A-Z]", "", text)[-part.last:]
+        if not text:
+            return None
+        parts.append(text)
+    return "|".join(parts)
+
+
 def _collect_member_rows(
     spec: "VerificationField",
     docs: "list[Doc]",
     cfg: "StatementsSection",
+    filters: "dict[str, RowFilter] | None" = None,
+    keys: "dict[str, CompositeKey] | None" = None,
 ) -> list[MemberRow]:
-    """One MemberRow per table row (or document) of each enabled list."""
+    """One MemberRow per table row (or document) of each enabled list: the rows a list's `only`
+    filter keeps, each with its match keys, composite keys (`keys`) made from their parts."""
     rows = []
     if spec.members is None:
         return rows
+    composite = {k: v for k, v in (keys or {}).items() if k in spec.members.match_on}
+
+    def cell_value(c) -> object:
+        return c.value if c is not None else None
     for list_idx, lst in enumerate(spec.members.lists):
         if not lst.enabled:
             continue
@@ -236,12 +264,17 @@ def _collect_member_rows(
             continue
 
         from .xv_collect import docs_by_type as _dbt
-        match_on = spec.members.match_on
+        match_on = [k for k in spec.members.match_on if k not in composite]
+        only = (filters or {}).get(lst.only) if lst.only else None
+        if lst.only and only is None:
+            raise ValueError(f"list {lst.from_}: only: {lst.only!r} names no filter")
         for doc in _dbt(docs).get(doc_type, []):
             if table:
                 for row_index, row in enumerate(doc.rows(table)):
                     cell = row.get(col)
                     if cell is None or cell.value in (None, ""):
+                        continue
+                    if only is not None and not only.keeps(cell_value(row.get(only.column))):
                         continue
                     member_row: dict[str, object] = {}
                     # Collect any match_on keys present in this table row
@@ -249,6 +282,12 @@ def _collect_member_rows(
                         kv = row.get(key)
                         if kv and kv.value not in (None, ""):
                             member_row[key] = kv.value
+                    # A composite key from the row's columns, else the document's fields.
+                    for name, ck in composite.items():
+                        value = composite_value(ck, lambda c, row=row, doc=doc: cell_value(row.get(c))
+                                                if row.get(c) is not None else cell_value(doc.fields.get(c)))
+                        if value:
+                            member_row[name] = value
                     # Add the target column under its resolved match_on key
                     mk = _col_to_match_key(col, match_on)
                     if mk not in member_row and cell.value not in (None, ""):
@@ -268,6 +307,10 @@ def _collect_member_rows(
                     kv = doc.fields.get(key)
                     if kv and kv.value not in (None, ""):
                         member_row[key] = kv.value
+                for name, ck in composite.items():
+                    value = composite_value(ck, lambda c, doc=doc: cell_value(doc.fields.get(c)))
+                    if value:
+                        member_row[name] = value
                 rows.append(MemberRow(list_idx, doc_type, doc.id, member_row, evidence=doc.evidence(v)))
     return rows
 
@@ -367,12 +410,13 @@ def _compare_attribute(
     numeric = cmp_spec.method == "amount" or attr_spec.combine == "sum"
     # (document type, value, evidence) from each source, one value per source when summed.
     values: list[tuple[str, object, list]] = []
-    for src_path in attr_spec.sources:
+    for src in attr_spec.sources:
         found: list[tuple[str, object, list]] = []
-        if isinstance(src_path, dict):
+        derive = None if isinstance(src, str) else src.derive
+        src_path = src if isinstance(src, str) else (src.from_ or "")
+        if derive:
             # A derive: the value its derived rows brought (the bank's typical instalment).
-            name = src_path.get("derive", "")
-            found = [(r.doc_type, r.values[name], r.evidence) for r in member.rows if name in r.values]
+            found = [(r.doc_type, r.values[derive], r.evidence) for r in member.rows if derive in r.values]
         else:
             parts = src_path.split(".")
             if len(parts) == 3:
@@ -437,6 +481,8 @@ def evaluate_set(
     name_threshold: float = 0.85,
     injected: "list[MemberRow] | tuple[MemberRow, ...]" = (),
     same: "dict[str, Callable[[str, str], bool]] | None" = None,
+    filters: "dict[str, RowFilter] | None" = None,
+    keys: "dict[str, CompositeKey] | None" = None,
 ) -> SetResult:
     """Evaluate a set-kind verification field (VF-09, VF-10, VF-11). `injected`: the rows of the
     lists a derive makes (the bank's recurring instalments), which no document is read for."""
@@ -445,7 +491,7 @@ def evaluate_set(
         return result
 
     # Collect member rows
-    rows = _collect_member_rows(vf, docs, cfg) + list(injected)
+    rows = _collect_member_rows(vf, docs, cfg, filters, keys) + list(injected)
     if not rows:
         result.outcome = "missing"
         return result

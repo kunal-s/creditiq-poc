@@ -26,7 +26,8 @@ from .contracts import (
     GapLeg,
     SourceColumn,
 )
-from .util import display_date, month_label, ranges_label, stable_id
+from .util import display_date, format_inr, month_label, ranges_label, stable_id
+from .xv_compare import limit_of
 
 # XV engine outcomes → Finding.outcome (the pipeline's closed list)
 _OUTCOME_MAP = {
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
     from .xv_collect import CollectedValue
     from .xv_combine import CombinedValue
     from .xv_compare import CompareResult
-    from .xv_config import VerificationField, VerificationFieldsConfig
+    from .xv_config import CompareSpec, Limit, VerificationField, VerificationFieldsConfig
     from .xv_evaluate import FieldResult, WindowResult
     from .xv_sets import MemberResult, MemberRow, SetResult
 
@@ -52,57 +53,67 @@ if TYPE_CHECKING:
 # Complex derives: CollectedValue injection from CaseFacts
 # ---------------------------------------------------------------------------
 
+def _bank_months(src, facts: CaseFacts) -> list[tuple[str, float, list[Evidence]]]:
+    """The months of cleansed bank credits a source counts, by its coverage: every_account (the months
+    every account's statements cover) or any_account (every month some account covers), each month's
+    credits added across the accounts, every counted credit with it."""
+    from .xv_config import DERIVES
+    mode = src.coverage or DERIVES["cleansed_credits"].coverage[0]
+    cover = [set(ms) for ms in (getattr(facts, "bank_coverage", None) or {}).values()]
+    if not cover:
+        # Facts built without each account's coverage: the months every account covers, as computed.
+        return [(m.month, m.bank, list(m.bank_evidence)) for m in facts.months if m.bank is not None] \
+            if mode == "every_account" else []
+    months = set.intersection(*cover) if mode == "every_account" else set.union(*cover)
+    net: dict[str, float] = {m: 0.0 for m in months}
+    evidence: dict[str, list[Evidence]] = {m: [] for m in months}
+    for acct in facts.credits:
+        for am in acct.by_month:
+            if am.month in net:
+                net[am.month] += am.net
+                evidence[am.month] += am.credit_evidence or am.evidence
+    return [(m, net[m], evidence[m]) for m in sorted(months)]
+
+
+def _supply_cleansed_credits(src, src_idx: int, facts: CaseFacts) -> "list[CollectedValue]":
+    from .xv_collect import CollectedValue
+    return [CollectedValue(source_index=src_idx, doc_type="bank_statement", doc_id="bank_statement",
+                           period_key=month, value=value, evidence=evidence, grain=src.grain,
+                           combine=src.combine, role=src.role, optional=src.optional, label=src.label)
+            for month, value, evidence in _bank_months(src, facts)]
+
+
+def _supply_instalments(src, src_idx: int, facts: CaseFacts) -> "list[CollectedValue]":
+    from .xv_collect import CollectedValue
+    return [CollectedValue(source_index=src_idx, doc_type="bank_statement", doc_id=obl.lender, period_key=month,
+                           value=obl.typical_amount, evidence=list(obl.evidence), grain=src.grain,
+                           combine=src.combine, role=src.role, optional=src.optional, label=src.label)
+            for obl in facts.obligations for month in obl.months]
+
+
+SCALAR_SUPPLIERS = {
+    "cleansed_credits": _supply_cleansed_credits,
+    "recurring_instalments": _supply_instalments,
+    "recurring_instalments.typical_amount": _supply_instalments,
+}
+"""The values of each derive computed from the case's facts (xv_config.DERIVES kind case_facts), for a
+scalar field's source."""
+
+
 def _extra_by_field(
     vf_config: "VerificationFieldsConfig",
     facts: CaseFacts,
 ) -> "dict[str, list[CollectedValue]]":
-    """Build CollectedValue lists for derives that need CaseFacts.
-
-    Two derives are bridged here:
-      cleansed_credits                    — the month's bank credits after cleansing, across every
-                                            account, for the months every account's statements cover
-      recurring_instalments.typical_amount — per-lender typical instalment per month
-    """
-    from .xv_collect import CollectedValue
-
+    """The values of every source a derive computes from the case's facts, by field id."""
     extras: dict[str, list[CollectedValue]] = {}
     for vf in vf_config.enabled_fields:
         if vf.kind != "scalar":
             continue
         field_extras: list[CollectedValue] = []
         for src_idx, src in enumerate(vf.sources):
-            if not src.enabled:
-                continue
-            if src.derive == "cleansed_credits":
-                for m in facts.months:
-                    if m.bank is None:
-                        continue
-                    field_extras.append(CollectedValue(
-                        source_index=src_idx,
-                        doc_type="bank_statement",
-                        doc_id="bank_statement",
-                        period_key=m.month,
-                        value=m.bank,
-                        evidence=list(m.bank_evidence),
-                        grain=src.grain,
-                        combine=src.combine,
-                    ))
-            elif src.derive in (
-                "recurring_instalments",
-                "recurring_instalments.typical_amount",
-            ):
-                for obl in facts.obligations:
-                    for month in obl.months:
-                        field_extras.append(CollectedValue(
-                            source_index=src_idx,
-                            doc_type="bank_statement",
-                            doc_id=obl.lender,
-                            period_key=month,
-                            value=obl.typical_amount,
-                            evidence=list(obl.evidence),
-                            grain=src.grain,
-                            combine=src.combine,
-                        ))
+            supply = SCALAR_SUPPLIERS.get(src.derive or "") if src.enabled and not src.from_ else None
+            if supply is not None:
+                field_extras += supply(src, src_idx, facts)
         if field_extras:
             extras[vf.id] = field_extras
     return extras
@@ -112,9 +123,10 @@ def _extra_by_field(
 # Too little to compare
 # ---------------------------------------------------------------------------
 
-_DERIVED_FROM = {"cleansed_credits": "bank_statement", "recurring_instalments": "bank_statement",
-                 "recurring_instalments.typical_amount": "bank_statement",
-                 "own_accounts_in_narration": "bank_statement"}
+def _derived_from(derive: str | None) -> str | None:
+    """The document type a derive is computed from (xv_config.DERIVES)."""
+    from .xv_config import DERIVES
+    return DERIVES[derive].doc_type if derive in DERIVES else None
 
 
 def _required_types(vf: "VerificationField") -> list[str]:
@@ -126,7 +138,7 @@ def _required_types(vf: "VerificationField") -> list[str]:
     for s in specs:
         if not s.enabled:
             continue
-        doc_type = s.from_.split(".")[0] if s.from_ else _DERIVED_FROM.get(s.derive or "")
+        doc_type = s.from_.split(".")[0] if s.from_ else _derived_from(s.derive)
         if doc_type and doc_type != "case_documents":
             out.append(doc_type)
     return list(dict.fromkeys(out))
@@ -182,29 +194,36 @@ def _too_little(vf: "VerificationField", exp: _Expected, present: list[str],
 # Finding assembly helpers
 # ---------------------------------------------------------------------------
 
-def _tol_text(key: str | None, tolerances: "dict[str, Tolerance]") -> str | None:
-    if not key or key not in tolerances:
+def _tol_text(limit: "Limit | None") -> str | None:
+    """A limit in words: "1%", "INR 50,000", "1% or INR 50,000" (within either), "1% and INR 50,000"
+    (within both), "90%" for names."""
+    if limit is None:
         return None
-    t = tolerances[key]
-    if t.unit == "%":
-        return f"{t.value:g}%"
-    if t.unit == "ratio":
-        return f"{t.value:.0%}"
-    if t.unit == "days":
-        return f"{int(t.value)} days"
-    return f"{t.value:g}"
+    if limit.similarity is not None:
+        return f"{limit.similarity:.0%}"
+    parts = []
+    if limit.percent is not None:
+        parts.append(f"{limit.percent:g}%")
+    if limit.amount is not None:
+        parts.append(f"INR {format_inr(limit.amount)}")
+    return (" and " if limit.pass_when == "both" else " or ").join(parts) or None
+
+
+def _source_label(doc_type: str, label: str | None, type_names: dict[str, str]) -> str:
+    """How a source is named: its own label (SourceSpec.label), or its document type's name."""
+    return label or type_names.get(doc_type, doc_type.replace("_", " ").title())
 
 
 def _sides(result: "CompareResult", type_names: dict[str, str]) -> list[FindingSide]:
-    """One FindingSide per document type and value: however many documents and pages of a type state
-    a value, it is one source of it; documents of one type that disagree are a side each."""
-    by_type: dict[tuple[str, object], list] = {}
+    """One FindingSide per source and value: however many documents and pages of a type state a value,
+    it is one source of it, unless the field labels two sources of one type apart; documents of one
+    source that disagree are a side each."""
+    by_type: dict[tuple[str, str, object], list] = {}
     for s in result.sides:
         key = s.value if isinstance(s.value, (int, float)) else str(s.value or "").strip().upper()
-        by_type.setdefault((s.doc_type, key), []).append(s)
+        by_type.setdefault((s.doc_type, _source_label(s.doc_type, s.label, type_names), key), []).append(s)
     out = []
-    for (doc_type, _), parts in by_type.items():
-        label = type_names.get(doc_type, doc_type.replace("_", " ").title())
+    for (doc_type, label, _), parts in by_type.items():
         evidence = []
         for p in parts:
             evidence.extend(getattr(p, "evidence", []) or [])
@@ -219,6 +238,11 @@ def _sides(result: "CompareResult", type_names: dict[str, str]) -> list[FindingS
             sources=[doc_type],
         ))
     return out
+
+
+def _slug(text: str) -> str:
+    import re
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
 def _period_label(period_key: str) -> str:
@@ -252,26 +276,31 @@ def _columns(
     provenance: dict[str, str],
     scope: str,
     exclusions: list | None = None,
+    type_names: dict[str, str] | None = None,
 ) -> list[SourceColumn]:
     """The sources a window compared, as blocks side by side (F-19.7): each one's value, its
     provenance, what it covers and, for a value summed from months or returns, each of them with
     its page and the total. Built from the values the comparison used: nothing is added again
     (the total row is the side's own value)."""
     from .xv_combine import _months_of
-    by_type: dict[str, list] = {}
+    # A source is its label: a document type's name, or the field's own label for one of two sources
+    # of a type. Every key below is the side's label.
+    names = {s.label: (s.sources[0] if s.sources else "") for s in sides}
+    by_label: dict[str, list] = {}
     for v in values:
         if v.role != "reference":
-            by_type.setdefault(v.doc_type, []).append(v)
-    per_type: dict[str, int] = {}
+            by_label.setdefault(_source_label(v.doc_type, v.label, type_names or {}), []).append(v)
+    per_label: dict[str, int] = {}
     for s in sides:
-        for t in s.sources[:1]:
-            per_type[t] = per_type.get(t, 0) + 1
+        per_label[s.label] = per_label.get(s.label, 0) + 1
+    labelled = {s.label for s in sides if sum(1 for o in sides if (o.sources[:1] == s.sources[:1])) > 1
+                and per_label[s.label] == 1}
     out: list[SourceColumn] = []
     for i, side in enumerate(sides):
-        doc_type = side.sources[0] if side.sources else ""
-        vals = by_type.get(doc_type, [])
-        # Documents of one type that disagree are a side each: their months cannot be told apart.
-        parts = [p for v in vals for p in v.parts] if per_type.get(doc_type) == 1 else []
+        doc_type = names.get(side.label, "")
+        vals = by_label.get(side.label, [])
+        # Documents of one source that disagree are a side each: their months cannot be told apart.
+        parts = [p for v in vals for p in v.parts] if per_label.get(side.label) == 1 else []
         amount = isinstance(side.value, (int, float)) and not isinstance(side.value, bool)
         coverage: str | None = None
         row_columns: list[str] = []
@@ -308,8 +337,10 @@ def _columns(
                 coverage = f"Year ended {display_date(date.fromisoformat(vals[0].period_key))}"
             except ValueError:
                 coverage = None
+        own = side.label in labelled
         out.append(SourceColumn(
-            key=doc_type if per_type.get(doc_type) == 1 else f"{doc_type or 'source'}-{i}",
+            key=(f"{doc_type}-{_slug(side.label)}" if own else doc_type) if per_label.get(side.label) == 1
+            else f"{doc_type or 'source'}-{i}",
             label=side.label,
             sources=list(side.sources),
             provenance=[provenance[doc_type]] if doc_type in provenance else [],  # type: ignore[list-item]
@@ -329,10 +360,23 @@ def _columns(
     return out
 
 
-def _gaps(sides: list[FindingSide], result: "CompareResult", outcome: str) -> list[GapLeg]:
-    """The gap the comparison measured, as one leg between the lowest and the highest source: the
-    rupees between them and that as a share of the highest (engine/xv_compare.py measures it so).
-    None for a comparison of text, or where fewer than two sources state an amount."""
+def _gaps(sides: list[FindingSide], result: "CompareResult", outcome: str,
+          type_names: dict[str, str] | None = None,
+          tolerances: "dict[str, Tolerance] | None" = None) -> list[GapLeg]:
+    """The gaps the comparison measured. Against a base source: a leg per other source, as a share of
+    the base, each with the limit it was held to. Otherwise one leg between the lowest and the highest
+    source: the rupees between them and that as a share of the highest (engine/xv_compare.py measures
+    it so). None for a comparison of text, or where fewer than two sources state an amount."""
+    if result.legs:
+        out = []
+        for leg in result.legs:
+            b, o = result.sides[leg.base_index], result.sides[leg.other_index]
+            base = _source_label(b.doc_type, b.label, type_names or {})
+            other = _source_label(o.doc_type, o.label, type_names or {})
+            out.append(GapLeg(label=f"Gap between {other} and {base}", amount=leg.gap_abs, pct=leg.gap_pct,
+                              base=base, legs=f"{other} against {base}", breached=leg.breached,
+                              tolerance=_tol_text(leg.limit)))
+        return out
     amounts = [s for s in sides if isinstance(s.value, (int, float)) and not isinstance(s.value, bool)]
     if result.gap_pct is None or len(amounts) < 2:
         return []
@@ -344,11 +388,38 @@ def _gaps(sides: list[FindingSide], result: "CompareResult", outcome: str) -> li
                    base=high.label, legs=f"{low.label} against {high.label}", breached=outcome == "fail")]
 
 
+def _period_words(period_key: str | None) -> str:
+    """" for Apr 2025", " for the year ended 31 Mar 2025", or nothing for a value of no period."""
+    if not period_key:
+        return ""
+    if len(period_key) == 10:   # a financial year's end
+        try:
+            return f" for the year ended {display_date(date.fromisoformat(period_key))}"
+        except ValueError:
+            return ""
+    return f" for {_period_label(period_key)}"
+
+
+def _conflict_text(result: "CompareResult", type_names: dict[str, str]) -> str:
+    """Documents of one source that state different values for a period, as a sentence each."""
+    out = []
+    for c in result.conflicts:
+        label = _source_label(c.doc_type, c.label, type_names)
+        when = _period_words(c.period_key)
+        values = ", ".join(
+            f"INR {float(v):,.0f}" if isinstance(v, (int, float)) else str(v) for _, v, _ in c.values)
+        out.append(f"{len(c.values)} {label} documents{when} state different values ({values}); "
+                   "confirm which one counts.")
+    return " ".join(out)
+
+
 def _explanation(
     vf: "VerificationField",
     result: "CompareResult",
     scope: str,
     tol_txt: str | None,
+    type_names: dict[str, str] | None = None,
+    tolerances: "dict[str, Tolerance] | None" = None,
 ) -> str:
     out = vf.title
     if scope:
@@ -360,7 +431,19 @@ def _explanation(
     if result.outcome == "missing":
         return f"{out}: one or more sources have no value for this period."
     if result.outcome == "incomplete":
+        if result.conflicts:
+            return _conflict_text(result, type_names or {})
         return f"{out}: one or more values are awaiting review."
+    breached = [leg for leg in result.legs if leg.breached]
+    if breached:
+        parts = []
+        for leg in breached:
+            b, o = result.sides[leg.base_index], result.sides[leg.other_index]
+            limit = _tol_text(leg.limit)
+            parts.append(f"{_source_label(o.doc_type, o.label, type_names or {})} is {leg.gap_pct:.1f}% "
+                         f"(INR {leg.gap_abs:,.0f}) from {_source_label(b.doc_type, b.label, type_names or {})}"
+                         + (f", beyond {limit}" if limit else ""))
+        return f"{out}: {'; '.join(parts)}."
     # fail
     if result.gap_pct is not None:
         abs_part = f" (₹{result.gap_abs:,.0f})" if result.gap_abs else ""
@@ -369,16 +452,16 @@ def _explanation(
     return f"{out} values do not match."
 
 
-def _tol_key_for_window(vf: "VerificationField", wr: "WindowResult") -> str | None:
-    """Find the tolerance key that governs this particular window."""
+def _compare_for_window(vf: "VerificationField", wr: "WindowResult") -> "CompareSpec":
+    """The comparison that governs this particular window."""
     spec = vf.windows
     if spec.completed_years and wr.period_key and len(wr.period_key) == 10:
         # It's a completed-year window (period_key = "YYYY-MM-DD")
-        return spec.completed_years.compare.tolerance
+        return spec.completed_years.compare
     if spec.year_to_date and wr.scope and "–" in wr.scope:
-        return spec.year_to_date.compare.tolerance
+        return spec.year_to_date.compare
     # Document-grain or fallback
-    return vf.compare.tolerance
+    return vf.compare
 
 
 def _window_to_finding(
@@ -394,12 +477,11 @@ def _window_to_finding(
 ) -> Finding:
     scope = wr.scope or ""
     result = wr.result
-    tol_key = _tol_key_for_window(vf, wr)
-    tol_txt = _tol_text(tol_key, tolerances)
+    tol_txt = _tol_text(limit_of(_compare_for_window(vf, wr), tolerances))
 
     title = f"{vf.title} · {scope}" if scope else vf.title
     outcome = _OUTCOME_MAP.get(result.outcome, "incomplete")
-    explanation = _explanation(vf, result, scope, tol_txt)
+    explanation = _explanation(vf, result, scope, tol_txt, type_names, tolerances)
     missing: list[str] = []
     if result.outcome == "missing":
         present = [v.doc_type for v in wr.values if v.role != "reference"]
@@ -407,7 +489,9 @@ def _window_to_finding(
 
     sides = _sides(result, type_names)
     return Finding(
-        id=stable_id("FND", case_id, vf.id, scope),
+        # A field checked once per statement line names the line in its id; any other keeps its id.
+        id=stable_id("FND", case_id, vf.id, vf.line, scope) if vf.line else stable_id("FND", case_id, vf.id, scope),
+        case_field=vf.case_field,
         case_id=case_id,
         rule_id=vf.id,
         title=title,
@@ -423,8 +507,8 @@ def _window_to_finding(
         config_version=cfg_version,
         compares=vf.title,
         amount=result.gap_abs,
-        columns=_columns(sides, wr.values, provenance or {}, scope, exclusions),
-        gaps=_gaps(sides, result, outcome),
+        columns=_columns(sides, wr.values, provenance or {}, scope, exclusions, type_names),
+        gaps=_gaps(sides, result, outcome, type_names, tolerances),
         gap_tolerance=tol_txt,
     )
 
@@ -450,7 +534,7 @@ YES, NO = "✓", "—"
 
 
 def _list_type(spec) -> str | None:
-    return spec.from_.split(".")[0] if spec.from_ else _DERIVED_FROM.get(spec.derive or "")
+    return spec.from_.split(".")[0] if spec.from_ else _derived_from(spec.derive)
 
 
 def _list_pages(sr: "SetResult", i: int) -> list[Evidence]:
@@ -513,12 +597,26 @@ def _injected_rows(vf: "VerificationField", facts: CaseFacts) -> "list[MemberRow
 
     rows: list[MemberRow] = []
     for i, spec in enumerate(vf.members.lists if vf.members else []):
-        if spec.enabled and spec.derive == "recurring_instalments":
-            rows += [MemberRow(list_index=i, doc_type="bank_statement", doc_id=f"bank:{o.account}:{o.lender}",
-                               keys={"lender": o.lender}, evidence=list(o.evidence),
-                               values={"recurring_instalments.typical_amount": o.typical_amount})
-                     for o in facts.obligations]
+        supply = SET_SUPPLIERS.get(spec.derive or "") if spec.enabled and not spec.from_ else None
+        if supply is not None:
+            rows += supply(i, spec.derive, facts)
     return rows
+
+
+def _supply_instalment_rows(list_index: int, derive: str, facts: CaseFacts) -> "list[MemberRow]":
+    """The bank's recurring instalments as a set's list: one row per lender paid, keyed as the derive says
+    (xv_config.DERIVES member_key), carrying the typical instalment for an attribute to compare."""
+    from .xv_config import DERIVES
+    from .xv_sets import MemberRow
+    key = DERIVES[derive].member_key or "name"
+    return [MemberRow(list_index=list_index, doc_type="bank_statement", doc_id=f"bank:{o.account}:{o.lender}",
+                      keys={key: o.lender}, evidence=list(o.evidence),
+                      values={"recurring_instalments.typical_amount": o.typical_amount})
+            for o in facts.obligations]
+
+
+SET_SUPPLIERS = {"recurring_instalments": _supply_instalment_rows}
+"""The rows of each derive computed from the case's facts, for a set's list."""
 
 
 def _attribute_label(name: str) -> str:
@@ -607,7 +705,7 @@ def _member_findings(
             if ac.result is None or spec.compare.method == "none":
                 continue
             scope = f"{name} · {_attribute_label(ac.attribute)}"
-            tol = _tol_text(spec.compare.tolerance, tolerances)
+            tol = _tol_text(limit_of(spec.compare, tolerances))
             attr_sides = _sides(ac.result, type_names)
             if ac.outcome == "missing":
                 stated = _lower(_listed([s.label for s in attr_sides])) if attr_sides else "no source"
@@ -616,10 +714,11 @@ def _member_findings(
                                    attr_sides, tolerance=tol))
                 continue
             out.append(finding(scope, _OUTCOME_MAP.get(ac.outcome, "incomplete"),
-                               _explanation(vf, ac.result, scope, tol), attr_sides,
+                               _explanation(vf, ac.result, scope, tol, type_names, tolerances), attr_sides,
                                tolerance=tol, amount=ac.result.gap_abs,
-                               columns=_columns(attr_sides, [], provenance or {}, scope),
-                               gaps=_gaps(attr_sides, ac.result, _OUTCOME_MAP.get(ac.outcome, "incomplete")),
+                               columns=_columns(attr_sides, [], provenance or {}, scope, type_names=type_names),
+                               gaps=_gaps(attr_sides, ac.result, _OUTCOME_MAP.get(ac.outcome, "incomplete"),
+                                          type_names, tolerances),
                                gap_tolerance=tol))
     return out
 
@@ -678,6 +777,7 @@ def evaluate(
     case: "CaseDetail",
     facts: CaseFacts,
     docs: list,
+    config: "VerificationFieldsConfig | None" = None,
 ) -> list[Finding]:
     """Evaluate all enabled VerificationFields; return one Finding per window or set.
 
@@ -688,7 +788,7 @@ def evaluate(
     from .xv_evaluate import evaluate_all_scalar
     from .xv_sets import evaluate_set
 
-    vf_config = reader.load_verification_fields(root)
+    vf_config = config or reader.load_verification_fields(root)
     if not vf_config.enabled_fields:
         return []
 
@@ -721,9 +821,12 @@ def evaluate(
         extra_by_field=extra_by_field,
     )
 
+    from .xv_evaluate import line_labels
+    expanded = {(vf.id, vf.line): vf for f in vf_config.enabled_fields if f.kind == "scalar"
+                for vf in f.expand(line_labels(cfg))}
     findings: list[Finding] = []
     for fr in scalar_results:
-        vf = vf_config.by_id(fr.field_id)
+        vf = expanded.get((fr.field_id, fr.line))
         if vf is None:
             continue
         findings.extend(
@@ -740,10 +843,89 @@ def evaluate(
         if vf.kind != "set":
             continue
         sr = evaluate_set(vf, docs, cfg, tolerances, name_threshold=name_threshold,
-                          injected=_injected_rows(vf, facts), same=same)
+                          injected=_injected_rows(vf, facts), same=same,
+                          filters=vf_config.filters, keys=vf_config.keys)
         if vf.members and vf.members.per_member and sr.outcome != "missing":
             findings += _member_findings(sr, vf, case.id, cfg_version, type_names, tolerances, provenance)
         else:
             findings.append(_set_result_to_finding(sr, vf, case.id, cfg_version, exp, type_names))
 
     return findings
+
+
+# ---------------------------------------------------------------------------
+# Dry run: one field against one case, every step shown
+# ---------------------------------------------------------------------------
+
+def _plain(value: object) -> object:
+    return round(value, 2) if isinstance(value, float) else value
+
+
+def trial(
+    root: Path,
+    case: "CaseDetail",
+    facts: CaseFacts,
+    docs: list,
+    field: "VerificationField",
+    config: "VerificationFieldsConfig | None" = None,
+    paths: bool = True,
+) -> dict:
+    """What one verification field (published, or a draft) makes of one case, step by step: the values
+    each source collected, what was combined for each period (and any documents that disagree), and the
+    findings it would give. Reads only; records nothing. With `paths`, each source is named with what
+    it reads (for the command line); without, by its label, and by its position where labels repeat."""
+    from .configstore import reader
+    from .xv_collect import collect_field, docs_by_type
+    from .xv_combine import combine_all
+    from .xv_config import VerificationFieldsConfig
+    from .xv_evaluate import line_labels
+
+    base = config or reader.load_verification_fields(root)
+    live = field.model_copy(update={"enabled": True})
+    single = VerificationFieldsConfig.model_construct(
+        legacy_rules=False, filters=base.filters, keys=base.keys, verification_fields=[live])
+    cfg = reader.load_statements(root)
+    type_names = {t.id: t.name for t in reader.load_document_types(root).types}
+    out: dict = {"field": field.id, "title": field.title, "kind": field.kind, "case": case.id, "as_of": case.as_of,
+                 "steps": []}
+    if field.kind == "scalar":
+        extras = _extra_by_field(single, facts).get(field.id, [])
+        index = docs_by_type(docs)
+        for vf in live.expand(line_labels(cfg)):
+            collected = collect_field(vf, index, cfg, base.filters) + extras
+            shared_labels: dict[str, int] = {}
+            for i, s in enumerate(vf.sources):
+                doc = s.from_.split(".")[0] if s.from_ else (s.derive or "")
+                text = _source_label(doc, s.label, type_names)
+                shared_labels[text] = shared_labels.get(text, 0) + 1
+            combined = combine_all(collected, [s.combine for s in vf.sources])
+
+            def name(src_index: int, doc_type: str, label: str | None) -> str:
+                spec = vf.sources[src_index] if src_index < len(vf.sources) else None
+                if not spec:
+                    return doc_type
+                text = _source_label(doc_type, label, type_names)
+                if paths:
+                    return f"{text} ({spec.from_ or spec.derive})"
+                return f"{text} · Source {src_index + 1}" if shared_labels.get(text, 0) > 1 else text
+
+            out["steps"].append({
+                "line": vf.line,
+                "collected": [{"source": name(v.source_index, v.doc_type, v.label), "document": v.doc_id,
+                               "period": v.period_key, "value": _plain(v.value), "awaiting_review": v.pending,
+                               "corrected": v.manual} for v in collected],
+                "combined": [{"source": name(v.source_index, v.doc_type, v.label), "period": v.period_key,
+                              "value": _plain(v.value), "documents": v.doc_count,
+                              "documents_differ": [{"document": d, "value": _plain(val)}
+                                                   for c in v.conflicts for d, val, _ in c.values]}
+                             for v in combined],
+            })
+    findings = evaluate(root, case, facts, docs, config=single)
+    out["findings"] = [{
+        "title": f.title, "scope": f.scope, "outcome": f.outcome, "explanation": f.explanation,
+        "sides": [{"source": s.label, "value": _plain(s.value), "differs": s.differs} for s in f.sides],
+        "gaps": [{"leg": g.legs, "amount": g.amount, "pct": g.pct, "breached": g.breached,
+                  "limit": g.tolerance or f.gap_tolerance} for g in f.gaps],
+        "missing": f.missing,
+    } for f in findings]
+    return out

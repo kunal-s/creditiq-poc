@@ -23,6 +23,13 @@ bank_credit_exclusions:
 # this bank (BR-03). Compared after the noise words below are removed.
 own_bank_names: ["RBL Bank Limited", "RBL Bank", "Ratnakar Bank Limited"]
 
+# Several statements of one account covering the same month (a statement to October and a later one to
+# November): latest_statement reads the month from the statement ending latest (then the one with more
+# transactions that month); keep_all reads every statement, so the transactions they share count twice.
+# Accounts are told apart by bank and the last four digits of the number; one without its number read is
+# never merged with another.
+overlapping_statements: latest_statement
+
 # Words removed from lender and firm names before comparing them (F-18.3),
 # so "Lotuscrest Bank Ltd" and "LOTUSCREST BANK LIMITED" resolve to one.
 name_noise_words: ["bank", "ltd", "limited", "pvt", "private", "co", "company", "finance", "financial", "services", "nbfc", "the"]

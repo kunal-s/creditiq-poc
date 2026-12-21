@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from .contracts import Evidence
-from .xv_config import Combine, Grain, SourceRole, SourceSpec, VerificationField
+from .xv_config import DERIVES, Combine, DocumentsDiffer, Grain, RowFilter, SourceRole, SourceSpec, VerificationField
 
 ITR = "income_tax_return"
 
@@ -61,6 +61,9 @@ class CollectedValue:
     period_key: str | None = None
     """Period this value covers: fiscal year end ('2024-03-31'), month ('2024-01'),
     return_period ('2024-03'), or None for grain=document."""
+    label: str | None = None
+    """The source's own label (SourceSpec.label); the document type's name when None."""
+    documents_differ: DocumentsDiffer = "review"
 
 
 # ---------------------------------------------------------------------------
@@ -123,9 +126,20 @@ def _period_key_return_period(doc: "Doc") -> str | None:
     return first if len(months) == 1 else f"{first}_{y1:04d}-{m1:02d}"
 
 
-def _period_key_for(grain: Grain, doc: "Doc") -> str | None:
+def _shift_years(period_key: str | None, years: int) -> str | None:
+    """A financial year end moved by whole years (a previous-year column read as that year's)."""
+    if not period_key or not years:
+        return period_key
+    import calendar
+    from datetime import date
+    d = date.fromisoformat(period_key)
+    y = d.year + years
+    return date(y, d.month, min(d.day, calendar.monthrange(y, d.month)[1])).isoformat()
+
+
+def _period_key_for(grain: Grain, doc: "Doc", offset: int = 0) -> str | None:
     if grain == "year":
-        return _period_key_year(doc)
+        return _shift_years(_period_key_year(doc), offset)
     if grain == "return_period":
         return _period_key_return_period(doc)
     if grain == "document":
@@ -184,14 +198,20 @@ def _collect_table_rows(
     col_name: str,
     rows_selector: str | None,
     cfg: "StatementsSection",
+    only: RowFilter | None = None,
 ) -> list[tuple[object, list[Evidence], bool, bool]]:
-    """Values from table rows, optionally filtered by a row selector in statements.yaml."""
+    """Values from table rows, optionally filtered by a row selector in statements.yaml and by a
+    named row filter (verification_fields.yaml `filters`)."""
     from . import statements as stmts
     selector = None
     if rows_selector:
         selector = getattr(cfg, rows_selector, None)
     out = []
     for row in doc.rows(table):
+        if only is not None:
+            cell = row.get(only.column)
+            if not only.keeps(cell.value if cell is not None else None):
+                continue
         if selector is not None:
             label_cell = row.get(selector.label or "particulars")
             if label_cell is None or not stmts.matches(selector, str(label_cell.value or "")):
@@ -221,12 +241,13 @@ def _derive_pan_from_gstin(value: object) -> object:
     return value[2:12]
 
 
+TRANSFORMS = {"pan_from_gstin": _derive_pan_from_gstin}
+"""The function of each transform derive (xv_config.DERIVES kind transform)."""
+
+
 def _apply_derive(derive: str, value: object) -> object:
     """Apply a named transform to a collected value."""
-    if derive == "pan_from_gstin":
-        return _derive_pan_from_gstin(value)
-    # Other derives (cleansed_credits, recurring_instalments) are sourced independently.
-    return value
+    return TRANSFORMS[derive](value)
 
 
 # ---------------------------------------------------------------------------
@@ -238,22 +259,17 @@ def collect_source(
     source_index: int,
     docs_by_type: "dict[str, list[Doc]]",
     cfg: "StatementsSection",
+    filters: "dict[str, RowFilter] | None" = None,
 ) -> list[CollectedValue]:
     """Collect all values for one SourceSpec from the available documents.
 
-    Complex derives (cleansed_credits, recurring_instalments) return an empty
-    list here — they are injected by the Phase 7 integration layer which has
-    access to CaseFacts.
+    A derive computed from the case's facts (DERIVES kind case_facts: bank credits, recurring
+    instalments) gives nothing here: the runner supplies its values.
     """
     if not spec.enabled:
         return []
-
-    # --- Pure-derive sources (no from_) ---
-    if spec.from_ is None and spec.derive:
-        if spec.derive in ("cleansed_credits", "recurring_instalments",
-                           "own_accounts_in_narration", "recurring_instalments.typical_amount"):
-            return []  # injected by integration layer (Phase 7)
-        return []  # unknown derive without from_ — config validator would have caught this
+    if spec.derive and DERIVES[spec.derive].kind == "case_facts":
+        return []
 
     # --- from_ sources ---
     if spec.from_ is None:
@@ -262,6 +278,10 @@ def collect_source(
     doc_type, field_or_col, table, line_id, is_itr = _parse_from(spec.from_)
     docs = docs_by_type.get(doc_type, [])
     results: list[CollectedValue] = []
+    only = (filters or {}).get(spec.only) if spec.only else None
+    if spec.only and only is None:
+        raise ValueError(f"source {spec.from_}: only: {spec.only!r} names no filter")
+    tags = {"label": spec.label, "documents_differ": spec.documents_differ}
 
     for doc in docs:
         # A document of a type made on the appraisal answers to case_documents under its own type.
@@ -280,18 +300,18 @@ def collect_source(
                 val = _apply_derive(spec.derive, val)
                 if val is None:
                     continue
-            period = _period_key_for(spec.grain, doc)
+            period = _period_key_for(spec.grain, doc, spec.period_offset)
             results.append(CollectedValue(
                 source_index=source_index, doc_type=seen_as, doc_id=doc.id,
                 value=val, evidence=evid, manual=manual, pending=pending,
                 grain=spec.grain, combine=spec.combine, role=spec.role,
-                optional=spec.optional, period_key=period,
+                optional=spec.optional, period_key=period, **tags,
             ))
 
         elif table is not None:
             # Table column, optionally filtered by rows selector
-            rows = _collect_table_rows(doc, table, field_or_col, spec.rows, cfg)
-            period = _period_key_for(spec.grain, doc)
+            rows = _collect_table_rows(doc, table, field_or_col, spec.rows, cfg, only)
+            period = _period_key_for(spec.grain, doc, spec.period_offset)
             for val, evid, manual, pending in rows:
                 if val is None:
                     continue
@@ -303,7 +323,7 @@ def collect_source(
                     source_index=source_index, doc_type=seen_as, doc_id=doc.id,
                     value=val, evidence=evid, manual=manual, pending=pending,
                     grain=spec.grain, combine=spec.combine, role=spec.role,
-                    optional=spec.optional, period_key=period,
+                    optional=spec.optional, period_key=period, **tags,
                 ))
 
         else:
@@ -315,12 +335,12 @@ def collect_source(
                 val = _apply_derive(spec.derive, val)
                 if val is None:
                     continue
-            period = _period_key_for(spec.grain, doc)
+            period = _period_key_for(spec.grain, doc, spec.period_offset)
             results.append(CollectedValue(
                 source_index=source_index, doc_type=seen_as, doc_id=doc.id,
                 value=val, evidence=evid, manual=manual, pending=pending,
                 grain=spec.grain, combine=spec.combine, role=spec.role,
-                optional=spec.optional, period_key=period,
+                optional=spec.optional, period_key=period, **tags,
             ))
 
     return results
@@ -330,11 +350,12 @@ def collect_field(
     vf: VerificationField,
     docs_by_type: "dict[str, list[Doc]]",
     cfg: "StatementsSection",
+    filters: "dict[str, RowFilter] | None" = None,
 ) -> list[CollectedValue]:
     """Collect values for all sources of a scalar verification field."""
     out: list[CollectedValue] = []
     for i, spec in enumerate(vf.sources):
-        out.extend(collect_source(spec, i, docs_by_type, cfg))
+        out.extend(collect_source(spec, i, docs_by_type, cfg, filters))
     return out
 
 

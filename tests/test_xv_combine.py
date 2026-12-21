@@ -9,12 +9,13 @@ import pytest
 
 
 def _cv(source_index=0, doc_type="src", period_key=None, value=100.0,
-        grain="document", combine="each", role="judged", optional=False):
+        grain="document", combine="each", role="judged", optional=False, doc_id=None,
+        documents_differ="review"):
     from engine.xv_collect import CollectedValue
     return CollectedValue(
-        source_index=source_index, doc_type=doc_type, doc_id=f"doc_{source_index}",
+        source_index=source_index, doc_type=doc_type, doc_id=doc_id or f"doc_{source_index}",
         period_key=period_key, value=value, grain=grain, combine=combine,
-        role=role, optional=optional,
+        role=role, optional=optional, documents_differ=documents_differ,
     )
 
 
@@ -43,16 +44,32 @@ class TestCombineEach:
 # ---------------------------------------------------------------------------
 
 class TestCombineAsIs:
-    def test_first_wins_per_period(self):
+    def test_documents_that_agree_are_one_value(self):
         from engine.xv_combine import combine_source
-        vals = [
-            _cv(0, "a", "2024-03-31", 100.0),
-            _cv(0, "b", "2024-03-31", 200.0),  # same period, second doc
-        ]
-        result = combine_source(vals, "as_is")
-        assert len(result) == 1
-        assert result[0].value == 100.0
-        assert result[0].doc_count == 2
+        vals = [_cv(0, "a", "2024-03-31", 100.0, doc_id="d1"), _cv(0, "a", "2024-03-31", 100.0, doc_id="d2")]
+        (result,) = combine_source(vals, "as_is")
+        assert result.value == 100.0
+        assert result.doc_count == 2
+        assert result.conflicts == []
+
+    def test_documents_that_differ_are_kept_for_review(self):
+        # A restated set of statements for the same year: the first is shown, both are carried.
+        from engine.xv_combine import combine_source
+        vals = [_cv(0, "a", "2024-03-31", 100.0, doc_id="d1"), _cv(0, "a", "2024-03-31", 200.0, doc_id="d2")]
+        (result,) = combine_source(vals, "as_is")
+        assert result.value == 100.0
+        assert result.doc_count == 2
+        (conflict,) = result.conflicts
+        assert [(d, v) for d, v, _ in conflict.values] == [("d1", 100.0), ("d2", 200.0)]
+
+    @pytest.mark.parametrize("rule, value", [("first", 100.0), ("latest", 200.0)])
+    def test_documents_differ_can_name_the_one_used(self, rule, value):
+        from engine.xv_combine import combine_source
+        vals = [_cv(0, "a", "2024-03-31", 100.0, doc_id="d1", documents_differ=rule),
+                _cv(0, "a", "2024-03-31", 200.0, doc_id="d2", documents_differ=rule)]
+        (result,) = combine_source(vals, "as_is")
+        assert result.value == value
+        assert result.conflicts == []
 
     def test_different_periods_give_separate_values(self):
         from engine.xv_combine import combine_source
@@ -77,6 +94,23 @@ class TestCombineSum:
         assert len(result) == 1
         assert result[0].value == pytest.approx(450.0)
 
+    def test_a_second_return_for_a_period_is_not_added(self):
+        # A return filed twice for one month: the same figure once, not twice.
+        from engine.xv_combine import combine_source
+        vals = [_cv(0, "g", "2024-01", 100.0, grain="return_period", doc_id="r1"),
+                _cv(0, "g", "2024-01", 100.0, grain="return_period", doc_id="r2")]
+        (result,) = combine_source(vals, "sum")
+        assert result.value == pytest.approx(100.0)
+        assert result.conflicts == []
+
+    def test_returns_for_a_period_that_differ_wait_for_review(self):
+        from engine.xv_combine import combine_source
+        vals = [_cv(0, "g", "2024-01", 100.0, grain="return_period", doc_id="r1"),
+                _cv(0, "g", "2024-01", 130.0, grain="return_period", doc_id="r2")]
+        (result,) = combine_source(vals, "sum")
+        assert result.value == pytest.approx(100.0)
+        assert len(result.conflicts) == 1
+
     def test_separate_periods_separate_sums(self):
         from engine.xv_combine import combine_source
         vals = [
@@ -98,8 +132,8 @@ class TestCombineLatest:
     def test_last_doc_wins(self):
         from engine.xv_combine import combine_source
         vals = [
-            _cv(0, "a", "2024-03-31", 100.0),
-            _cv(0, "b", "2024-03-31", 999.0),
+            _cv(0, "a", "2024-03-31", 100.0, doc_id="d1"),
+            _cv(0, "b", "2024-03-31", 999.0, doc_id="d2"),
         ]
         result = combine_source(vals, "latest")
         assert len(result) == 1

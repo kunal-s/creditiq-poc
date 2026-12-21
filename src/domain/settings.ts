@@ -1,4 +1,11 @@
-import type { EditableSettings, SettingChange, SettingsChanges } from "@/api/types";
+import type {
+  CompositeKey,
+  EditableSettings,
+  RowFilter,
+  SettingChange,
+  SettingsChanges,
+  VerificationField,
+} from "@/api/types";
 import { t, tOr } from "@/config/terminology";
 import { formatInr } from "@/domain/cases";
 
@@ -141,8 +148,16 @@ export function draftCounts(fields: Map<string, FieldSpec>, draft: Draft) {
   return { changed, invalid };
 }
 
-/** Only what the draft changes, as the engine takes it: a product's bands go as a whole. */
-export function changesOf(s: EditableSettings, draft: Draft): SettingsChanges {
+/** Rules, row filters and keys edited whole (verification fields), by id or name. */
+export type WholeEdits = {
+  fields: Record<string, VerificationField>;
+  filters: Record<string, RowFilter>;
+  keys: Record<string, CompositeKey>;
+};
+
+/** Only what the draft changes, as the engine takes it: a product's bands go as a whole, and so do
+ * the verification fields, row filters and keys edited in the rule editor. */
+export function changesOf(s: EditableSettings, draft: Draft, whole?: WholeEdits): SettingsChanges {
   const fields = fieldsOf(s);
   const edited = (key: string) => {
     const spec = fields.get(key);
@@ -153,8 +168,8 @@ export function changesOf(s: EditableSettings, draft: Draft): SettingsChanges {
   const num = (key: string) => edited(key) as number | undefined;
   const flag = (key: string) => edited(key) as boolean | undefined;
   const choice = (key: string) => edited(key) as string | undefined;
-  const out: Required<Omit<SettingsChanges, "display_unit">> &
-    Pick<SettingsChanges, "display_unit"> = {
+  type Flat = Omit<SettingsChanges, "display_unit" | "verification_fields" | "filters" | "keys">;
+  const out: Required<Flat> & Omit<SettingsChanges, keyof Flat> = {
     tolerances: {},
     ratios: {},
     norms: {},
@@ -162,6 +177,10 @@ export function changesOf(s: EditableSettings, draft: Draft): SettingsChanges {
     bands: {},
     deviations: {},
   };
+  // Rules, row filters and keys edited whole go only when there are any.
+  if (whole && Object.keys(whole.fields).length) out.verification_fields = { ...whole.fields };
+  if (whole && Object.keys(whole.filters).length) out.filters = { ...whole.filters };
+  if (whole && Object.keys(whole.keys).length) out.keys = { ...whole.keys };
   for (const x of s.tolerances) {
     const value = num(fieldKey.tolerance(x.key));
     if (value !== undefined) out.tolerances[x.key] = value;

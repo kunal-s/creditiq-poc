@@ -469,10 +469,13 @@ def open_assessment(conn: sqlite3.Connection, root: Path, case: CaseDetail, acto
     return get_case(conn, case.id) or case
 
 
-# The checks that compare each identifier across the documents: the verification field, and the rule in
-# config/crosschecks.yaml when legacy_rules runs it. A run replaces the case's findings, so at most the
-# one that ran last has a finding.
-IDENTIFIER_RULES = {"pan": ("VF-01", "ID-01"), "gstin": ("VF-02", "ID-02"), "cin": ("VF-03", "ID-05")}
+def identifier_rules(root: Path, field: str) -> list[str]:
+    """The checks that compare an identifier across the documents: the verification fields, and the rules
+    in config/crosschecks.yaml, whose published `case_field` names it. A run replaces the case's findings,
+    so at most the one that ran last has a finding."""
+    from .configstore import reader
+    ids = [f.id for f in reader.load_verification_fields(root).verification_fields if f.case_field == field]
+    return ids + [r.id for r in reader.load_crosschecks(root).rules if r.case_field == field]
 
 
 class IdentifierError(Exception):
@@ -484,11 +487,12 @@ def record_identifier(conn: sqlite3.Connection, case_id: str, field: str, value:
     latest cross-check found the same on every document is accepted; the header keeps what was there
     before as the proposed value and names the document it came from, and the decision log keeps who
     recorded it and when."""
-    rules = IDENTIFIER_RULES.get(field)
-    if rules is None:
+    rules = identifier_rules(Path(data_root()), field)
+    if not rules:
         raise IdentifierError(f"{field!r} is not an identifier taken from the documents")
+    marks = ", ".join("?" * len(rules))
     row = conn.execute(
-        "SELECT outcome, sides FROM findings WHERE case_id = ? AND rule_id IN (?, ?) ORDER BY run_id DESC, rule_id DESC"
+        f"SELECT outcome, sides FROM findings WHERE case_id = ? AND rule_id IN ({marks}) ORDER BY run_id DESC, rule_id DESC"
         " LIMIT 1",
         (case_id, *rules),
     ).fetchone()

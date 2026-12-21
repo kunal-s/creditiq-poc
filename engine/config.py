@@ -41,8 +41,35 @@ def role_label(role_id: str) -> str:
     raise KeyError(f"unknown role id {role_id!r}")
 
 
+def _administration_for_everyone(roles: dict) -> dict | None:
+    """roles.yaml `administration`, when it opens the Administration screen to every role; else None."""
+    admin = roles.get("administration") or {}
+    access = admin.get("access", "administrator")
+    if access not in ("administrator", "everyone"):
+        raise ValueError(f"roles.yaml administration.access: {access!r} is not 'administrator' or 'everyone'")
+    return admin if access == "everyone" else None
+
+
 def role_permissions(role_id: str) -> list[str]:
-    return list(load_roles_config().get("permissions", {}).get(role_id, []))
+    """What the role may do: its own permissions, and the administering role's too when roles.yaml
+    `administration.access` is `everyone`."""
+    roles = load_roles_config()
+    granted = roles.get("permissions", {})
+    out = list(granted.get(role_id, []))
+    if admin := _administration_for_everyone(roles):
+        out += [p for p in granted.get(admin["role"], []) if p not in out]
+    return out
+
+
+def role_nav_groups(role_id: str) -> list[str]:
+    """The menu groups the role sees: its own, with the Administration group before the last one
+    (help) when roles.yaml `administration.access` is `everyone`."""
+    roles = load_roles_config()
+    groups = list(roles["navByRole"].get(role_id, []))
+    admin = _administration_for_everyone(roles)
+    if admin and admin.get("navGroup") and admin["navGroup"] not in groups:
+        groups.insert(max(len(groups) - 1, 0), admin["navGroup"])
+    return groups
 
 
 def find_user(email: str) -> dict | None:

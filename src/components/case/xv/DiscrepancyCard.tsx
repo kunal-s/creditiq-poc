@@ -336,6 +336,13 @@ function GapRow({ finding }: { finding: Finding }) {
           >
             {legText(g)}
           </span>
+          {/* A leg held to its own limit says so; the others share the one after the legs. */}
+          {g.tolerance && g.tolerance !== limit && (
+            <span data-testid="xv-leg-limit">
+              {" "}
+              ({t("crossVerification.gap.limit", { tolerance: g.tolerance })})
+            </span>
+          )}
         </span>
       ))}
       {limit && (

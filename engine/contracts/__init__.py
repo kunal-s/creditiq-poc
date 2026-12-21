@@ -20,6 +20,11 @@ from .admin import (
     SettingsPreview,
     SettingsPublished,
     SettingsPublishRequest,
+    FieldCheck,
+    FieldDraft,
+    FieldTrial,
+    FieldTrialRequest,
+    VerificationCatalogue,
 )
 from .approval import ApprovingAuthority, AuthorityRef, AuthorityStep
 from .comparison import (

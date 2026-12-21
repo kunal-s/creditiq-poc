@@ -11,6 +11,10 @@ pydantic
 pyyaml
 python-multipart
 
+# The Administration screen's publish writes the cross-verification settings back into config/*.yaml
+# keeping their comments and layout. ruamel.yaml: MIT (CLAUDE.md rule 10).
+ruamel.yaml
+
 # Page images for uploads and the evidence viewer (F-05.6, F-16).
 # pypdfium2: Apache-2.0 or BSD-3-Clause (PDFium itself is BSD-3-Clause).
 # Pillow: MIT-CMU (HPND). Both permissive (CLAUDE.md rule 10).

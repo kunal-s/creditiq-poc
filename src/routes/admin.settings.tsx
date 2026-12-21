@@ -1,7 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { EditableSettings, SettingsChanges, SettingsPublished } from "@/api/types";
+import type {
+  EditableSettings,
+  SettingsChanges,
+  SettingsPublished,
+  VerificationCatalogue,
+  VerificationField,
+} from "@/api/types";
 import { ReviewDialog } from "@/components/admin/ReviewDialog";
 import {
   CheckboxSetting,
@@ -37,6 +43,19 @@ import {
   type Editor,
 } from "@/domain/settings";
 import { StackTable } from "@/components/common/StackTable";
+import { FieldSheet } from "@/components/admin/verification/FieldSheet";
+import { SharedDefinitions } from "@/components/admin/verification/SharedDefinitions";
+import {
+  changeValueText,
+  describeField,
+  emptyField,
+  nextFieldId,
+  NO_RULE_DRAFTS,
+  ruleDraftCount,
+  same,
+  useVerificationCatalogue,
+  type RuleDrafts,
+} from "@/domain/verificationFields";
 
 // Settings (F-00.6): the tolerances, policy norm thresholds, cross-check rules and approval matrix
 // an Administrator changes on screen. Edits stay in a draft until they are reviewed with the
@@ -69,8 +88,16 @@ function SettingsForm({ settings: s }: { settings: EditableSettings }) {
   const [draft, setDraft] = useState<Draft>({});
   const [reviewing, setReviewing] = useState<SettingsChanges | null>(null);
   const [published, setPublished] = useState<SettingsPublished | null>(null);
+  // Rules, row filters and keys edited whole in the rule editor, kept until published.
+  const [rules, setRules] = useState<RuleDrafts>(NO_RULE_DRAFTS);
+  const [opened, setOpened] = useState<{ field: VerificationField; published: boolean } | null>(
+    null,
+  );
+  const catalogue = useVerificationCatalogue();
+  const cat = catalogue.data && !catalogue.data.legacy_rules ? catalogue.data : undefined;
   const fields = useMemo(() => fieldsOf(s), [s]);
   const counts = draftCounts(fields, draft);
+  const total = counts.changed + ruleDraftCount(rules);
 
   const edit: Editor = {
     readOnly: !canPublish,
@@ -96,7 +123,7 @@ function SettingsForm({ settings: s }: { settings: EditableSettings }) {
   };
 
   const review = () => {
-    const changes = changesOf(s, draft);
+    const changes = changesOf(s, draft, rules);
     publish.reset();
     preview.mutate(changes);
     setReviewing(changes);
@@ -109,10 +136,53 @@ function SettingsForm({ settings: s }: { settings: EditableSettings }) {
         onSuccess: (result) => {
           setPublished(result);
           setDraft({});
+          setRules(NO_RULE_DRAFTS);
           setReviewing(null);
         },
       },
     );
+
+  /** Open a rule in the editor, with any runs / severity / blocks change made on its row in it. */
+  const openRule = (field: VerificationField, isPublished: boolean) => {
+    const id = field.id;
+    const on = (key: "enabled" | "severity" | "blocking") => edit.current(fieldKey.rule(id, key));
+    const merged = isPublished
+      ? {
+          ...field,
+          enabled: (on("enabled") as boolean | undefined) ?? field.enabled,
+          severity: (on("severity") as VerificationField["severity"] | undefined) ?? field.severity,
+          blocking: (on("blocking") as boolean | undefined) ?? field.blocking,
+        }
+      : field;
+    setOpened({ field: merged, published: isPublished });
+  };
+
+  const keepRule = (field: VerificationField) => {
+    const original = cat?.fields.find((f) => f.id === field.id);
+    for (const key of ["enabled", "severity", "blocking"] as const)
+      edit.undo(fieldKey.rule(field.id, key));
+    setRules((r) => {
+      const { [field.id]: _, ...rest } = r.fields;
+      return {
+        ...r,
+        fields: original && same(field, original) ? rest : { ...rest, [field.id]: field },
+      };
+    });
+    setOpened(null);
+  };
+
+  const addRule = () => {
+    if (!cat) return;
+    const ids = [...cat.fields.map((f) => f.id), ...Object.keys(rules.fields)];
+    setOpened({
+      field: emptyField(
+        nextFieldId(ids),
+        "scalar",
+        cat.options.areas[0] as VerificationField["area"],
+      ),
+      published: false,
+    });
+  };
 
   return (
     <>
@@ -121,17 +191,41 @@ function SettingsForm({ settings: s }: { settings: EditableSettings }) {
       <DisplayPanel settings={s} edit={edit} />
       <TolerancesPanel settings={s} edit={edit} />
       <PolicyPanel settings={s} edit={edit} />
-      <RulesPanel settings={s} edit={edit} />
+      <RulesPanel
+        settings={s}
+        edit={edit}
+        cat={cat}
+        drafts={rules}
+        canPublish={canPublish}
+        onOpen={openRule}
+        onAdd={addRule}
+      />
+      {cat && (
+        <SharedDefinitions
+          cat={cat}
+          fields={[
+            ...cat.fields.map((f) => rules.fields[f.id] ?? f),
+            ...Object.values(rules.fields).filter((f) => !cat.fields.some((x) => x.id === f.id)),
+          ]}
+          drafts={rules}
+          readOnly={!canPublish}
+          onKeep={(kind, name, value) =>
+            setRules((r) => {
+              const group = kind === "filter" ? "filters" : "keys";
+              const { [name]: _, ...rest } = r[group];
+              return { ...r, [group]: value ? { ...rest, [name]: value } : rest };
+            })
+          }
+        />
+      )}
       <MatrixPanel settings={s} edit={edit} />
-      {canPublish && counts.changed > 0 && (
+      {canPublish && total > 0 && (
         <div
           className="sticky bottom-0 z-10 -mx-4 -mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-surface px-4 py-2.5 shadow-[0_-2px_6px_rgba(0,0,0,0.05)] sm:-mx-6 sm:px-6"
           data-testid="settings-bar"
         >
           <span className="text-[13px] font-medium" data-testid="settings-count">
-            {counts.changed === 1
-              ? t("admin.settings.bar.one")
-              : t("admin.settings.bar.many", { n: counts.changed })}
+            {total === 1 ? t("admin.settings.bar.one") : t("admin.settings.bar.many", { n: total })}
           </span>
           {counts.invalid > 0 && (
             <span className="text-[12px] text-destructive">{t("admin.settings.bar.fixFirst")}</span>
@@ -139,7 +233,10 @@ function SettingsForm({ settings: s }: { settings: EditableSettings }) {
           <div className="ml-auto flex gap-2">
             <button
               type="button"
-              onClick={() => setDraft({})}
+              onClick={() => {
+                setDraft({});
+                setRules(NO_RULE_DRAFTS);
+              }}
               className="h-8 rounded border border-border bg-surface px-3 text-[12.5px] font-medium hover:bg-muted"
               data-testid="settings-discard"
             >
@@ -164,6 +261,25 @@ function SettingsForm({ settings: s }: { settings: EditableSettings }) {
           changes={reviewing}
           onPublish={(note) => submit(reviewing, note)}
           onClose={() => setReviewing(null)}
+          formatValue={(c, v) => changeValueText(catalogue.data, c, v)}
+        />
+      )}
+      {opened && cat && (
+        <FieldSheet
+          cat={cat}
+          field={opened.field}
+          published={opened.published}
+          shared={rules}
+          readOnly={!canPublish}
+          onKeep={keepRule}
+          onDiscard={() => {
+            setRules((r) => {
+              const { [opened.field.id]: _, ...rest } = r.fields;
+              return { ...r, fields: rest };
+            });
+            setOpened(null);
+          }}
+          onClose={() => setOpened(null)}
         />
       )}
     </>
@@ -426,14 +542,49 @@ function PolicyPanel({ settings: s, edit }: { settings: EditableSettings; edit: 
   );
 }
 
-function RulesPanel({ settings: s, edit }: { settings: EditableSettings; edit: Editor }) {
-  const areas = [...new Set(s.rules.map((r) => r.area))];
+/** The cross-verification rules: each with how it works in one line, whether it runs, how serious a
+ * difference is and whether it blocks; "View and edit" opens the whole rule, and a new rule is
+ * added from here. Test ids: rule-<id>, xv-field-summary-<id>, xv-field-open-<id>, xv-field-add. */
+function RulesPanel({
+  settings: s,
+  edit,
+  cat,
+  drafts,
+  canPublish,
+  onOpen,
+  onAdd,
+}: {
+  settings: EditableSettings;
+  edit: Editor;
+  /** The verification fields and what they are built from; absent while the older rules run. */
+  cat: VerificationCatalogue | undefined;
+  drafts: RuleDrafts;
+  canPublish: boolean;
+  onOpen: (field: VerificationField, published: boolean) => void;
+  onAdd: () => void;
+}) {
+  const added = Object.values(drafts.fields).filter((f) => !s.rules.some((r) => r.id === f.id));
+  const areas = [...new Set([...s.rules.map((r) => r.area), ...added.map((f) => f.area)])];
   const severities = SEVERITIES.map((v) => ({ value: v, label: t(`severity.${v}`) }));
+  const fieldOf = (id: string) => drafts.fields[id] ?? cat?.fields.find((f) => f.id === id);
   return (
     <Panel
       title={t("admin.settings.rules.title")}
       subtitle={t("admin.settings.rules.subtitle")}
       testId="settings-rules"
+      action={
+        cat && canPublish ? (
+          <button
+            type="button"
+            onClick={onAdd}
+            className="inline-flex h-7 items-center gap-1 rounded border border-primary/40 px-2.5 text-[12px] font-medium text-primary hover:bg-primary/5"
+            data-testid="xv-field-add"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t("admin.settings.rules.add")}
+          </button>
+        ) : undefined
+      }
     >
       <div className="overflow-x-auto">
         <StackTable className="w-full min-w-[680px] text-[12.5px]">
@@ -454,52 +605,131 @@ function RulesPanel({ settings: s, edit }: { settings: EditableSettings; edit: E
               </tr>
               {s.rules
                 .filter((r) => r.area === area)
-                .map((r) => (
-                  <tr key={r.id} className="align-top" data-testid={`rule-${r.id}`}>
-                    <td className="px-4 py-2">
-                      <span className="mr-2 font-mono text-[11.5px] text-muted-foreground">
-                        {r.id}
-                      </span>
-                      {r.title}
-                    </td>
-                    <td className="px-3 py-2">
-                      <SwitchSetting
-                        edit={edit}
-                        field={fieldKey.rule(r.id, "enabled")}
-                        label={`${r.id} · ${t("admin.settings.rules.runs")}`}
-                        was={
-                          r.enabled
-                            ? t("admin.settings.rules.enabled")
-                            : t("admin.settings.rules.disabled")
-                        }
-                        on={t("admin.settings.rules.enabled")}
-                        off={t("admin.settings.rules.disabled")}
-                      />
-                    </td>
-                    <td className="px-3 py-2">
-                      <ChoiceSetting
-                        edit={edit}
-                        field={fieldKey.rule(r.id, "severity")}
-                        label={`${r.id} · ${t("admin.settings.rules.severity")}`}
-                        was={t(`severity.${r.severity}`)}
-                        options={severities}
-                      />
-                    </td>
-                    <td className="px-4 py-2">
-                      <CheckboxSetting
-                        edit={edit}
-                        field={fieldKey.rule(r.id, "blocking")}
-                        label={`${r.id} · ${t("admin.settings.rules.blocks")}`}
-                        was={yesNoText(r.blocking)}
-                      />
-                    </td>
-                  </tr>
-                ))}
+                .map((r) => {
+                  const field = fieldOf(r.id);
+                  return (
+                    <tr key={r.id} className="align-top" data-testid={`rule-${r.id}`}>
+                      <td className="px-4 py-2">
+                        <RuleTitle
+                          id={r.id}
+                          title={field?.title ?? r.title}
+                          summary={cat && field ? describeField(cat, field) : undefined}
+                          edited={r.id in drafts.fields}
+                          onOpen={field && cat ? () => onOpen(field, true) : undefined}
+                          canPublish={canPublish}
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <SwitchSetting
+                          edit={edit}
+                          field={fieldKey.rule(r.id, "enabled")}
+                          label={`${r.id} · ${t("admin.settings.rules.runs")}`}
+                          was={
+                            r.enabled
+                              ? t("admin.settings.rules.enabled")
+                              : t("admin.settings.rules.disabled")
+                          }
+                          on={t("admin.settings.rules.enabled")}
+                          off={t("admin.settings.rules.disabled")}
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <ChoiceSetting
+                          edit={edit}
+                          field={fieldKey.rule(r.id, "severity")}
+                          label={`${r.id} · ${t("admin.settings.rules.severity")}`}
+                          was={t(`severity.${r.severity}`)}
+                          options={severities}
+                        />
+                      </td>
+                      <td className="px-4 py-2">
+                        <CheckboxSetting
+                          edit={edit}
+                          field={fieldKey.rule(r.id, "blocking")}
+                          label={`${r.id} · ${t("admin.settings.rules.blocks")}`}
+                          was={yesNoText(r.blocking)}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              {cat &&
+                added
+                  .filter((f) => f.area === area)
+                  .map((f) => (
+                    <tr key={f.id} className="align-top" data-testid={`rule-${f.id}`}>
+                      <td className="px-4 py-2">
+                        <RuleTitle
+                          id={f.id}
+                          title={f.title}
+                          summary={describeField(cat, f)}
+                          isNew
+                          onOpen={() => onOpen(f, false)}
+                          canPublish={canPublish}
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        {f.enabled
+                          ? t("admin.settings.rules.enabled")
+                          : t("admin.settings.rules.disabled")}
+                      </td>
+                      <td className="px-3 py-2">{t(`severity.${f.severity}`)}</td>
+                      <td className="px-4 py-2">{yesNoText(f.blocking)}</td>
+                    </tr>
+                  ))}
             </tbody>
           ))}
         </StackTable>
       </div>
     </Panel>
+  );
+}
+
+/** A rule's id and title, how it works in one line, and the way into it. */
+function RuleTitle({
+  id,
+  title,
+  summary,
+  edited,
+  isNew,
+  onOpen,
+  canPublish,
+}: {
+  id: string;
+  title: string;
+  summary: string | undefined;
+  edited?: boolean;
+  isNew?: boolean;
+  onOpen: (() => void) | undefined;
+  canPublish: boolean;
+}) {
+  return (
+    <div className="min-w-0 space-y-0.5">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-mono text-[11.5px] text-muted-foreground">{id}</span>
+        <span>{title}</span>
+        {(edited || isNew) && (
+          <Chip tone="flag">
+            {isNew ? t("admin.settings.rules.new") : t("admin.settings.rules.edited")}
+          </Chip>
+        )}
+      </div>
+      {summary && (
+        <p className="text-[11.5px] text-muted-foreground" data-testid={`xv-field-summary-${id}`}>
+          {summary}
+        </p>
+      )}
+      {onOpen && (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="text-[12px] font-medium text-primary hover:underline"
+          data-testid={`xv-field-open-${id}`}
+        >
+          {canPublish ? t("admin.settings.rules.open") : t("admin.settings.rules.view")}
+        </button>
+      )}
+    </div>
   );
 }
 

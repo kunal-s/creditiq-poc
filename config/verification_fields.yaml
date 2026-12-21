@@ -1,12 +1,46 @@
 # Verification fields: the declarative definitions the XV engine evaluates.
 # Schema: docs/cross-verification-schema.md. Build order: docs/functional-requirements.md F-24.
 # Every field runs the same four steps: Collect → Combine → Window → Compare.
+# The one source of these settings: a publish from Administration → Settings writes its edits into this
+# file (only the lines that change), then publishes it. Commit the file to share them.
 #
 # Defaults (§3): grain: document  |  combine: each  |  compare: {method: exact}
 # A source not marked optional: true is required; its absence is a missing_document finding.
+# Every key is checked: one this file does not define is an error, not ignored.
+#
+# Source keys:   from | derive | label | grain | combine | rows | column | period_offset | only
+#                optional | role (judged, reference) | tolerance | limit | coverage | documents_differ | enabled
+#   label            how the source is named on the finding (default: its document type's name);
+#                    two sources of one type are one source unless their labels differ
+#   tolerance        a shared limit (config/tolerances.yaml) for its gap against the compare's base
+#   limit            or a limit of its own for that gap: {percent: 5} | {amount: 50000} | both (below)
+#   coverage         a bank figure's months: every_account | any_account
+#   documents_differ two documents stating different values for one period: review | first | latest
+#   period_offset    years to move a value's period (-1: a previous-year column)
+# Compare keys:  method (exact, name, name_parts, amount, none) | tolerance | limit | base
+#   tolerance        a shared limit: a key in config/tolerances.yaml, which several rules may name
+#   limit            or the rule's own, not both. Amounts: {percent: 1}, {amount: 50000} (rupees), or
+#                    {percent: 1, amount: 50000, pass_when: either | both} (default either: within
+#                    either is enough). Names: {similarity: 0.9} (90% alike).
+#   base             amount only: every other source is measured against this one (a label or a type)
+# An amount is always compared per period: a field comparing amounts has windows, and its sources a grain.
+# Derives (engine/xv_config.py DERIVES): pan_from_gstin, cleansed_credits, recurring_instalments,
+#   recurring_instalments.typical_amount; own_accounts_in_narration is not computed yet.
+# case_field: the case header identifier (pan, gstin, cin, udyam) the agreed value can be recorded onto.
 
 # true: the rules in crosschecks.yaml run as well, and their findings sit beside these on the board.
 legacy_rules: false
+
+# Row filters a source or a set's list names with `only`: the rows whose column contains one of the values.
+filters:
+  directors_and_promoters: {column: relationship, values: [director, promoter], match: contains}
+
+# Composite match keys a set names in `match_on`: each part read from the first of its columns present.
+keys:
+  bank_and_last4:
+    parts:
+      - {columns: [bank_name, bank], normalise: name}
+      - {columns: [account_number], last: 4}
 
 verification_fields:
 
@@ -17,6 +51,7 @@ verification_fields:
     area: identity
     severity: serious
     blocking: true
+    case_field: pan
     sources:
       - from: company_pan.pan
       - {from: certificate_of_incorporation.pan,          optional: true}
@@ -36,6 +71,7 @@ verification_fields:
     area: identity
     severity: serious
     blocking: true
+    case_field: gstin
     sources:
       - from: gstr_3b.gstin
       - {from: gstr_9.gstin,                              optional: true}
@@ -48,6 +84,7 @@ verification_fields:
     area: identity
     severity: moderate
     blocking: true
+    case_field: cin
     sources:
       - from: certificate_of_incorporation.cin
       - from: memorandum_articles_of_association.cin
@@ -86,7 +123,8 @@ verification_fields:
     blocking: true
     windows:
       completed_years: {count: 2,
-                        compare: {method: amount, tolerance: turnover_variance}}
+                        compare: {method: amount, tolerance: turnover_variance,
+                                  base: audited_financial_statements}}
       year_to_date:    {to: last_full_month, snap: coarsest_grain,
                         compare: {method: none}}
     sources:
@@ -119,8 +157,11 @@ verification_fields:
       completed_years: {count: 2,
                         compare: {method: amount, tolerance: comparatives_variance}}
     sources:
-      - {from: "audited_financial_statements.line:{line}", column: current_period,  grain: year, combine: as_is}
-      - {from: "audited_financial_statements.line:{line}", column: previous_period, grain: year, combine: as_is}
+      - {from: "audited_financial_statements.line:{line}", column: current_period,  grain: year, combine: as_is,
+         label: Audited financial statements}
+      # The following year's statements restate this year as their comparatives: moved back a year.
+      - {from: "audited_financial_statements.line:{line}", column: previous_period, grain: year, combine: as_is,
+         period_offset: -1, label: Comparatives in the following year's statements}
 
   # ------------------------------ Sets ------------------------------
 

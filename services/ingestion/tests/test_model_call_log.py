@@ -200,3 +200,13 @@ def test_the_log_is_append_only():
                           "status": "ok"})
     with pytest.raises(sqlite3.DatabaseError):
         store._conn.execute("DELETE FROM model_log")
+
+
+def test_personal_data_is_redacted_from_messages():
+    said = ("refused: PAN ABCDE1234F, GSTIN 27ABCDE1234F1Z5, CIN U12345MH2020PTC123456, Aadhaar 2345 6789 0123, "
+            "mobile +91 9876543210, account 123456789012 at ABCD0123456, mail someone@example.com")
+    assert calllog.redact(said) == ("refused: PAN [pan], GSTIN [gstin], CIN [cin], Aadhaar [aadhaar], mobile [mobile], "
+                                 "account [number] at [ifsc], mail [email]")
+    # What a log message needs stays readable: request keys, statuses, counts, times.
+    kept = "429: rate limit, retry after 20 s; no recording for openai fields call 3f1c9a04770e (limit 30000)"
+    assert calllog.redact(kept) == kept

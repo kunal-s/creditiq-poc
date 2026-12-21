@@ -134,3 +134,13 @@ def test_a_store_whose_version_21_was_another_change_gets_the_model_log(tmp_path
             store.execute("DELETE FROM model_log")
     finally:
         store.close()
+
+
+def test_personal_data_is_redacted_from_messages():
+    said = ("refused: PAN ABCDE1234F, GSTIN 27ABCDE1234F1Z5, CIN U12345MH2020PTC123456, Aadhaar 2345 6789 0123, "
+            "mobile +91 9876543210, account 123456789012 at ABCD0123456, mail someone@example.com")
+    assert model_log.redact(said) == ("refused: PAN [pan], GSTIN [gstin], CIN [cin], Aadhaar [aadhaar], mobile [mobile], "
+                                 "account [number] at [ifsc], mail [email]")
+    # What a log message needs stays readable: request keys, statuses, counts, times.
+    kept = "429: rate limit, retry after 20 s; no recording for openai fields call 3f1c9a04770e (limit 30000)"
+    assert model_log.redact(kept) == kept

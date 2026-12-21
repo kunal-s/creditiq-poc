@@ -633,8 +633,11 @@ def cam_document(cam: Cam) -> Document:
     left blank for credit with its sign-off, and the sources."""
     words = _words(cam.labels)
     sources = _Sources(cam.sources)
-    facts = [(words("borrower"), cam.borrower), (words("case_id"), cam.case_id),
-             (words("drafted_as_of"), _date(cam.as_of)),
+    # A memo whose product names its header lines (a loan against property memo: product, case type, application,
+    # applicants, case, status) leads with them; business banking's leads with the borrower and the case.
+    lead = ([(clean(f.label), f.value.text) for f in cam.header] if cam.header else
+            [(words("borrower"), cam.borrower), (words("case_id"), cam.case_id)])
+    facts = [*lead, (words("drafted_as_of"), _date(cam.as_of)),
              (words("configuration"), _version(cam.config_label, cam.config_version)),
              (words("run"), cam.run_id or "")]
     blocks: list[Block] = [Title(clean(cam.title), tuple((k, _spans(v)) for k, v in facts if clean(v)),

@@ -16,6 +16,7 @@ import { Citations, SummaryItem } from "@/components/case/Outputs";
 import { t } from "@/config/terminology";
 import {
   columnLetter,
+  fitWidths,
   withParagraph,
   type Sheet,
   type SheetCell,
@@ -111,7 +112,7 @@ export function CamSheet({
 }) {
   const id = useId();
   const gridRef = useRef<HTMLDivElement>(null);
-  const widths = useMemo(() => columnWidths(sheet), [sheet]);
+  const natural = useMemo(() => columnWidths(sheet), [sheet]);
   const layout = useMemo(
     () => sheet.rows.map((row) => layoutRow(caseId, m, sheet, row, canEdit)),
     [caseId, m, sheet, canEdit],
@@ -161,6 +162,14 @@ export function CamSheet({
     observer.observe(box);
     return () => observer.disconnect();
   }, []);
+  // A loan against property memo's columns fill the width shown (business banking's keep their content's width).
+  const widths = useMemo(
+    () =>
+      m.product === "lap" && visible > ROW_HEAD
+        ? fitWidths(natural, visible - ROW_HEAD, MIN_WIDTH)
+        : natural,
+    [m.product, natural, visible],
+  );
 
   // The cell in hand kept in view inside the grid only: the page itself never moves. Not on arrival.
   const moved = useRef(false);
@@ -310,7 +319,10 @@ export function CamSheet({
         ) : (
           <span className="text-[12.5px] font-semibold text-primary">
             {t("tenant.bank.name")}
-            <span className="font-normal text-muted-foreground"> · {t("tenant.bank.unit")}</span>
+            <span className="font-normal text-muted-foreground">
+              {" · "}
+              {m.product === "lap" ? t("outputs.sheet.lapUnit") : t("tenant.bank.unit")}
+            </span>
           </span>
         )}
         <span className="text-[12px] text-muted-foreground">

@@ -44,6 +44,16 @@ def strict_cards(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def user_types_file(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The user-defined document types file of each test (F-09.11): a save writes it and a publish from the files
+    reads it, so no test writes or depends on the repository's config/user_document_types.yaml. It starts absent,
+    which a publish reads as no types."""
+    path = tmp_path_factory.mktemp("user-types") / "user_document_types.yaml"
+    monkeypatch.setenv("CREDITIQ_USER_TYPES_FILE", str(path))
+    return path
+
+
+@pytest.fixture(autouse=True)
 def _fresh_breakers():
     """Each test starts with every model server's breaker closed (they are kept per process)."""
     from engine import model_retry

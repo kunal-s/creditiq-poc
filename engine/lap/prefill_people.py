@@ -16,7 +16,9 @@ from .prefill_config import Vocabulary
 
 SAME_PERSON = 0.9
 MAIN_WORDS = r"applicant|borrower|customer|client"
-JOINERS = r"(?:is|are|:|-|–|=|name)?"
+# A short bracket may sit between the label and the colon ("Property owner (joins as co-owner): Mr ...").
+JOINERS = r"(?:[ \t]*\([^)\n]{0,40}\))?[ \t]*(?:is|are|:|-|–|=|name)?"
+ORGANISATION = r"[A-Z][\w&'.-]*(?:[ \t]+[A-Z&][\w&'.-]*){1,7}"
 
 
 @dataclass
@@ -91,6 +93,7 @@ def find_people(masked: str, voc: Vocabulary) -> list[Person]:
         add(m, m["t"])
     for m in re.finditer(rf"(?<![A-Za-z])(?i:{hon})\.?[ \t]+(?P<n>{_PERSON})", masked):
         add(m, None)
+    found.extend(_organisations(masked, voc, alts, meaning))
     # Two or more capitalised words after "for" ("loan for Meera Joshi") or before a bracket ("Meera Joshi (business)").
     full = rf"(?P<n>{_NAME_WORD}(?:[ \t]+{_NAME_WORD}){{1,3}})"
     for m in re.finditer(rf"(?<![A-Za-z])(?i:for|name)[ \t]*(?i:is|:|-|–|=)?[ \t]*{full}", masked):
@@ -101,6 +104,29 @@ def find_people(masked: str, voc: Vocabulary) -> list[Person]:
     for m in re.finditer(after, masked):
         add(m, m["t"])
     return _merge(found)
+
+
+def _organisations(masked: str, voc: Vocabulary, alts: str, meaning: dict[str, tuple[str, str]]) -> list[Person]:
+    """A company named after a label ("Applicant: Tankariya Engineering Works Private Limited, company, ...") is the
+    applicant of a company's loan: the name runs to its last word that ends an organisation's name."""
+    endings = {w.lower() for w in voc.lists["organisation_endings"]}
+    label = rf"(?<![A-Za-z])(?P<t>(?i:{alts}|{MAIN_WORDS}))[ \t]*{JOINERS}[ \t]*(?P<n>{ORGANISATION})"
+    people: list[Person] = []
+    for m in re.finditer(label, masked):
+        words = m["n"].split()
+        last = max((i for i, w in enumerate(words) if w.lower().rstrip(".") in endings), default=None)
+        if last is None or words[0].lower().rstrip(".") in voc.honorifics:
+            continue
+        name = " ".join(words[:last + 1]).rstrip(".")
+        start = m.start("n")
+        p = Person(name=name, start=start, end=start + len(name))
+        kind, oid = meaning.get(re.sub(r"\s+", " ", m["t"]).lower(), (None, None))
+        if kind == "roles":
+            p.role = oid
+        else:
+            p.main = m["t"].lower() in MAIN_WORDS.split("|")
+        people.append(p)
+    return people
 
 
 ADDRESS_NUMBER = re.compile(r"\b(?:flat|shop|plot|office|unit|house|h|door|survey|road|gala|block)[ \t]*\.?[ \t]*(?:no\b\.?|number|#)",

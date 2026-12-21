@@ -92,6 +92,126 @@ use_cases:
       - { label: What moved, field: input_changes }
     confirmation: none
 
+  # About the one document the user chose (the "+" beside the question box): offered only while one is chosen.
+  - id: ask_document
+    title: Answer a question about the chosen document
+    kind: read
+    examples:
+      - what is this document?
+      - what does this document say?
+      - summarise this document
+      - who is it issued to and when?
+      - what is the GSTIN printed on it?
+      - what does it say about the borrowings?
+    required_slots: [case_id, document_id]
+    context_slots: { case_id: case_id, document_id: document_id }
+    requires_context: [document_id]
+    tools: [get_document_content]
+    max_steps: 2
+    permissions: [data.read]
+    prompt: ask_document.md
+    confirmation: none
+
+  - id: document_figures
+    title: List the chosen document's financial figures
+    kind: read
+    examples:
+      - what figures does this document give?
+      - list the financials in this document
+      - show me the balance sheet figures
+      - pull out the numbers from this statement
+      - what are the revenue and profit in it?
+    required_slots: [case_id, document_id]
+    context_slots: { case_id: case_id, document_id: document_id }
+    requires_context: [document_id]
+    tools: [get_document_content]
+    max_steps: 2
+    permissions: [data.read]
+    prompt: document_figures.md
+    output: { format: table, columns: [label, period, amount, page, status] }
+    confirmation: none
+
+  - id: document_ratio
+    title: Calculate a financial ratio from the chosen document
+    kind: read
+    examples:
+      - what is the current ratio in this document?
+      - work out the debt to equity from it
+      - what is the quick ratio here?
+      - calculate the return on equity from these figures
+      - what are the debtor days from this statement?
+    required_slots: [case_id, document_id]
+    context_slots: { case_id: case_id, document_id: document_id }
+    requires_context: [document_id]
+    tools: [calculate_document_ratio]
+    max_steps: 2
+    permissions: [data.read]
+    prompt: document_ratio.md
+    output: { format: table, columns: [period, inputs, working, value, status] }
+    metrics:
+      - { label: Change, field: change, detail: change_percent }
+      - { label: Years worked out, field: years_worked_out }
+      - { label: What moved, field: input_changes }
+    confirmation: none
+
+  # How the chosen document's figures moved: a bank statement month by month, statements year on year. The tool lays
+  # out the table and does the arithmetic; the model writes one sentence from it.
+  - id: document_trend
+    title: Show how the chosen document's figures moved
+    kind: read
+    examples:
+      - how did the figures in this document move?
+      - how did the monthly credits, debits and balance move?
+      - show the credits and the balance month by month
+      - were any cheques returned, and in which months?
+      - how did revenue, profit and net worth change from the year before?
+      - what changed year on year in these statements?
+    required_slots: [case_id, document_id]
+    context_slots: { case_id: case_id, document_id: document_id }
+    requires_context: [document_id]
+    tools: [get_document_trend]
+    max_steps: 2
+    permissions: [data.read]
+    prompt: document_trend.md
+    output:
+      format: table
+      rows_from: results
+      columns: [month, label, credits, debits, closing_balance, returned_cheques, earlier, later, change, change_percent,
+                working, page, status]
+    metrics:
+      - { label: Period, field: span }
+      - { label: Credits in all, field: credits_total }
+      - { label: Average credits a month, field: credits_average }
+      - { label: Highest credits, field: credits_highest }
+      - { label: Lowest credits, field: credits_lowest }
+      - { label: Debits in all, field: debits_total }
+      - { label: Closing balance, field: closing_balance_change }
+      - { label: Cheques returned, field: returned_cheques_total, detail: returned_cheques_periods }
+      - { label: Largest rise, field: largest_rise }
+      - { label: Largest fall, field: largest_fall }
+      - { label: Not confirmed, field: unconfirmed }
+    confirmation: none
+
+  # "Draft an email from this answer", under any answer: written from that answer, with placeholders to fill.
+  - id: draft_email_from_answer
+    title: Draft an email from the answer just given
+    kind: draft
+    examples:
+      - draft an email from this answer
+      - turn that answer into an email to the customer
+      - write this answer up as an email
+      - put this answer in an email to the customer
+    required_slots: [case_id]
+    context_slots: { case_id: case_id }
+    slot_questions: { case_id: "Which case do you mean?" }
+    from_answer: true
+    max_steps: 1
+    permissions: [case.read]
+    prompt: draft_email_from_answer.md
+    output: { format: draft }
+    confirmation: none
+    follow_ups: [Send it]
+
   - id: send_followup_email
     title: Send the follow-up email
     kind: act
@@ -108,7 +228,7 @@ use_cases:
     confirmation: user
     act:
       tool: send_customer_email
-      from_draft: draft_followup_email
+      from_draft: [draft_followup_email, draft_email_from_answer]
       blocked_pattern: '\[[^\]]{1,40}\]'
       confirm_text: Check the message and add the customer's email address. Nothing is sent until you press Send.
       needs_draft: There is no draft to send. Ask me to draft the email first.

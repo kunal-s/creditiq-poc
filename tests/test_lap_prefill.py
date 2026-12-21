@@ -291,9 +291,12 @@ def test_the_pack_emails_propose_what_each_case_says(case):
         if f in truth["loan"]:
             expected[("loan", 0, f)] = truth["loan"][f]
     for row, person in enumerate(truth["applicants"]):
-        for f in ("role", "profile", "pan", "monthly_income_inr", "relationship", "aadhaar_last4", "monthly_obligations_inr"):
+        for f in ("role", "profile", "pan", "monthly_income_inr", "relationship", "aadhaar_last4", "monthly_obligations_inr",
+                  "other_income"):
             if f in person:
                 expected[("applicants", row, f)] = person[f]
+        if person.get("form60"):  # a person who gives no Form 60 leaves the box unticked: nothing is proposed
+            expected[("applicants", row, "form60")] = True
     for row, place in enumerate(truth["properties"]):
         for f in ("city", "pin", "property_type", "occupancy", "declared_value_inr", "owners"):
             expected[("properties", row, f)] = place[f]
@@ -303,14 +306,7 @@ def test_the_pack_emails_propose_what_each_case_says(case):
     assert {k[1] for k in found if k[0] == "properties"} == set(range(len(truth["properties"])))
 
 
-# A company that owns the property is not read as an owner: the reader proposes no organisation as an applicant.
-COMPANY_OWNER = "case-4-tankariya-company-office-bt"
-
-
-@pytest.mark.parametrize("case", [
-    pytest.param(name, marks=pytest.mark.xfail(strict=True, reason="a company named as the owner is not read"))
-    if name == COMPANY_OWNER else name
-    for name in (sorted(p.name for p in PACK.glob("case-*")) if PACK.exists() else [])])
+@pytest.mark.parametrize("case", sorted(p.name for p in PACK.glob("case-*")) if PACK.exists() else [])
 def test_the_pack_emails_propose_each_property_as_its_own_row(case):
     text = (PACK / case / "00_Sourcing_Email.txt").read_text(encoding="utf-8")
     truth = json.loads((PACK / case / "case.json").read_text(encoding="utf-8"))

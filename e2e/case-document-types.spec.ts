@@ -77,6 +77,7 @@ test("a new type with named fields is made, assigned and counted toward an item"
     name: "Shop and establishment certificate",
     description: null,
     fields: [{ name: "Registration number", hint: "printed after Registration" }],
+    document_id: "doc-unc",
   });
   const [assigned] = api.called("POST", "/api/review/r-type/decision");
   expect(assigned?.body).toEqual({ decision: "assign", value: "CDT-1", reason: null });

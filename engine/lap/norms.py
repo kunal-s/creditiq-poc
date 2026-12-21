@@ -333,7 +333,13 @@ def assess(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> PolicyAsse
         return PolicyAssessment(case_id=case.id, period=None, product="lap", norms=[], config_version=version)
     grids: LapPolicy = load_policy(root)
     env = ni.build_env(conn, root, case, config, grids)
-    display = reader.load_statements(root).display_unit
+    return assess_env(env, policy, version, reader.load_statements(root).display_unit)
+
+
+def assess_env(env: Env, policy, version: str, display: str) -> PolicyAssessment:
+    """The norms judged on an environment already built, so a reader of the case's other figures (the memo) works
+    from the same readings and the same income."""
+    case, config = env.case, policy.lap
     categories = {c.key: c.label for c in config.deviation_categories}
     norms = [evaluate(env, n, categories, display) for n in config.norms]
     return PolicyAssessment(

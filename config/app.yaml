@@ -312,7 +312,9 @@ label_keywords_by_product:
     loan_statement: ['loan\s*(account\s*)?statement']
     repayment_schedule: ['repayment', 'amorti[sz]ation', 'emi\s*schedule']
     lender_document_list: ['list\s+of\s+documents']
-    property_title: ['sale\s*deed', 'title', 'agreement\s+for\s+sale', 'conveyance', 'gift\s*deed']
+    # 'title' alone names the title document or its chain, never a title search report (its own type).
+    property_title: ['sale\s*deed', 'title(?!\s*search)', 'agreement\s+for\s+sale', 'conveyance', 'gift\s*deed']
+    title_search_report: ['title\s*search']
     property_tax_receipt: ['property\s*tax', 'tax\s*receipt']
     valuation_report: ['valuation']
     property_completion: ['occupancy', 'completion']
@@ -374,3 +376,10 @@ services:
   # its OCR engines are limited separately (INGEST_OCR_WORKERS, default 2).
   ingest_workers: 6
   copilot_url: "http://127.0.0.1:8020"   # the case assistant (CREDITIQ_COPILOT_URL overrides it)
+
+# The case assistant's read of one document (GET /api/cases/{id}/documents/{document_id}/content). Its page text comes
+# from the document service's own page store (the engine keeps no copy): the document's first `max_pages` pages, and
+# at most `max_chars` characters over all of them; anything beyond is left out and the read says the text was cut.
+document_content:
+  max_pages: 15
+  max_chars: 24000

@@ -202,3 +202,37 @@ test("on a phone the review stacks without scrolling sideways", async ({ page })
   await openReview(page);
   expect(await scrollsSideways(page)).toBe(false);
 });
+
+test("a loan against property memo leads with its header lines and has no templates to choose", async ({
+  page,
+}) => {
+  const api = new MockApi();
+  api.cam = {
+    ...structuredClone(CAM),
+    product: "lap",
+    title: "Credit Appraisal Memo",
+    template_id: "lap",
+    header: [
+      { label: "Product", value: { text: "Loan against property", citations: [] } },
+      { label: "Case type", value: { text: "Fresh", citations: [] } },
+      { label: "Application ID", value: { text: "LAPAPP/2026/100001", citations: [] } },
+      { label: "Status", value: { text: "Draft", citations: [] } },
+    ],
+  };
+  await openReview(page, api);
+  await expect(page.getByTestId("cam-header-fact")).toHaveText([
+    "ProductLoan against property",
+    "Case typeFresh",
+    "Application IDLAPAPP/2026/100001",
+    "StatusDraft",
+  ]);
+  await expect(page.getByTestId("cam-template")).toHaveCount(0);
+});
+
+test("a business banking memo keeps its template picker and has no header lines", async ({
+  page,
+}) => {
+  await openReview(page);
+  await expect(page.getByTestId("cam-template")).toBeVisible();
+  await expect(page.getByTestId("cam-header")).toHaveCount(0);
+});

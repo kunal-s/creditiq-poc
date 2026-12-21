@@ -81,6 +81,15 @@ async def test_repeated_call_is_blocked_and_host_called_once():
     assert any(t["detail"].get("reason") == "repeat_call" for t in store.read_trace(s.session_id))
 
 
+async def test_a_call_repeated_once_is_handed_the_same_answer_and_the_turn_still_answers():
+    hits = []
+    once_more = runner(lambda n: [ToolCallPart("get_rejection_reasons", {})] if n < 2 else [ToolCallPart("final_result", ANSWER)])
+    res, store, s = await turn(once_more, host(hits=hits))
+    assert res.terminal == "answer" and len(hits) == 1
+    assert [(t["detail"]["tool"], t["detail"]["error"]) for t in store.read_trace(s.session_id) if t["event"] == "tool_call"] == [
+        ("get_rejection_reasons", None), ("get_rejection_reasons", "REPEATED")]
+
+
 async def test_step_limit_ends_the_turn():
     hits = []
     two = runner(lambda n: [ToolCallPart("get_rejection_reasons_again", {})] if n == 0 else [ToolCallPart("get_rejection_reasons", {})])
@@ -133,6 +142,24 @@ async def test_decline_low_confidence_and_other_case_are_terminal_without_tools(
         assert (res.terminal, res.text) == (terminal, text)
     res, *_ = await turn(FunctionModel(never), host(hits=hits), router_model=router({"use_case": UC, "confidence": 0.9, "slots": {"case_id": "2000"}}))
     assert res.terminal == "cannot_do" and "2000" in res.text and hits == []
+
+
+async def test_an_unclear_question_with_a_document_chosen_is_answered_from_that_document_and_asked_without_one():
+    unclear = router({"use_case": UC, "confidence": 0.35})
+    content = {"document": "Bank statement", "fields": [{"label": "Account holder", "value": "Kestrel Tools", "page": 1, "status": "confirmed"}]}
+    said = {"text": "This is the bank statement of Kestrel Tools (page 1).", "rows": []}
+    reader = runner(lambda n: [ToolCallPart("get_document_content", {})] if n == 0 else [ToolCallPart("final_result", said)])
+    hits = []
+    res, *_ = await turn(reader, host(body=content, hits=hits), router_model=unclear, msg="expalaun this documents",
+                         ctx={"case_id": "1042", "document_id": "DOC-7"})
+    assert (res.terminal, res.use_case, res.text) == ("answer", "ask_document", said["text"])
+    assert hits == ["/api/cases/1042/documents/DOC-7/content"]
+
+    def never(messages, info):
+        raise AssertionError("runner called")
+
+    res, *_ = await turn(FunctionModel(never), host(hits=hits), router_model=unclear, msg="expalaun this documents")
+    assert (res.terminal, res.text) == ("ask_user", CFG.runtime.messages.clarify) and len(hits) == 1
 
 
 async def test_the_runner_prompt_does_not_name_the_open_case():
@@ -203,3 +230,59 @@ def test_figures_called_by_another_measures_name_are_refused():
     assert not _misnamed("ROE fell to 23.8%.", roe)
     assert _misnamed("Return on capital employed is 23.8%.", roe)
     assert not _misnamed("Two files were rejected.", [{"rows": [], "summary": {"total": 2}}])  # no names: nothing to check
+
+
+DRAFT_UC = "draft_email_from_answer"
+
+
+def drafting(text, seen=None):
+    def fn(messages, info):
+        if seen is not None:
+            seen.append(messages[0].instructions)
+        return ModelResponse(parts=[ToolCallPart("final_result", {"text": text})])
+    return FunctionModel(fn)
+
+
+async def test_a_draft_from_the_answer_needs_an_answer_first():
+    res, _, _ = await turn(drafting("Draft - not sent\nSubject: x\n\nHello"), host(), router_model=router({"use_case": DRAFT_UC, "confidence": 0.9}),
+                           msg="Draft an email from this answer")
+    assert res.terminal == "cannot_do" and res.text == CFG.runtime.messages.no_answer
+
+
+async def test_a_draft_is_written_from_the_previous_answer_and_can_be_sent():
+    _, store, s = await turn(GOOD, host())
+    seen = []
+    draft = "Draft - not sent\nSubject: The bank statement\n\nDear [Name],\n\nThe pages of the bank statement are blurred. Please send a clear copy by [Date].\n\nRegards,\n[Your name]"
+    hits = []
+    res, store, s = await turn(drafting(draft, seen), host(hits=hits), router_model=router({"use_case": DRAFT_UC, "confidence": 0.9}),
+                               store=store, session=s, msg="Draft an email from this answer")
+    assert res.terminal == "answer" and res.format == "draft" and res.text == draft and hits == []  # no tool: the answer is the source
+    assert "The answer to write from:\nOne document was rejected." in seen[0] and "reason: pages are blurred" in seen[0]
+    assert res.sources == [{"tool": "get_rejection_reasons", "fetched_at": NOW()}] and res.follow_ups == ["Send it"]
+    assert s.pending_action["use_case"] == "send_followup_email" and "[Name]" in s.pending_action["fields"]["body"]
+
+
+async def test_a_draft_may_not_bring_in_a_figure_the_answer_did_not_give():
+    _, store, s = await turn(GOOD, host())
+    res, _, _ = await turn(drafting("Draft - not sent\nSubject: x\n\nDear [Name],\n\nYour limit is 45 lakh."), host(),
+                           router_model=router({"use_case": DRAFT_UC, "confidence": 0.9}), store=store, session=s,
+                           msg="Draft an email from this answer")
+    assert res.terminal == "cannot_do" and CFG.runtime.messages.reasons.ungrounded in res.text
+
+
+async def test_a_trend_table_is_shown_as_the_tool_laid_it_out_under_the_columns_it_fills():
+    # The model writes the sentence only: a row it returns is not shown, and the columns a bank statement's months do
+    # not fill (a statement's years) are left out.
+    body = {"months": {"rows": [{"label": "Apr 2025", "credits": 1_235_000, "debits": 1_120_000, "closing_balance": 456_000,
+                                 "credit_count": 12, "debit_count": 30, "closing_date": "2025-04-30", "closing_page": 3,
+                                 "returned_cheques": None, "status": "not_confirmed"}]}}
+    said = {"text": "Credits were 12.35 lakh in Apr 2025; those figures are not confirmed.", "rows": [{"month": "made up"}]}
+    model = runner(lambda n: [ToolCallPart("get_document_trend", {})] if n == 0 else [ToolCallPart("final_result", said)])
+    res, _, _ = await turn(model, host(body=body), router_model=router({"use_case": "document_trend", "confidence": 0.9}),
+                           ctx={"case_id": "1042", "document_id": "D-1"}, msg="how did the credits move?")
+    assert res.terminal == "answer" and res.use_case == "document_trend"
+    assert res.columns == ["month", "credits", "debits", "closing_balance", "working", "page", "status"]
+    assert res.rows == [{"month": "Apr 2025", "credits": "12.35 lakh", "debits": "11.20 lakh", "closing_balance": "4.56 lakh",
+                         "working": "12 credits and 30 debits added up; closing balance as printed on 2025-04-30",
+                         "page": "3", "status": "not confirmed"}]
+    assert res.text.startswith(said["text"]) and "- Period: **Apr 2025**" in res.text

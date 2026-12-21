@@ -51,6 +51,15 @@ def test_a_value_copied_as_printed_matches_whatever_the_spacing():
     assert shown("Eighteenth day of March Two Thousand Sixteen", line) == "Eighteenth day of March  Two Thousand Sixteen"
 
 
+def test_a_word_of_the_label_printed_inside_the_value_does_not_cut_off_its_first_figure():
+    # A valuation table's label wraps into the value's second line ("... for an RCC life  framed structure."): the
+    # value as the model wrote it has no "life" there, and the text kept must still start with its figure.
+    line = ("Age 46 years (built in 1980); residual life 14 years, taking a total life of 60 years for an RCC"
+            " life  framed structure.")
+    got = shown("14 years, taking a total life of 60 years for an RCC framed structure.", line)
+    assert got is not None and got.startswith("14 years,") and got.rstrip(".").endswith("framed structure")
+
+
 def test_a_value_that_wraps_onto_the_next_line_is_found_from_the_line_it_starts_on():
     from ingestion.pageindex import Line, Page, Word
     from ingestion.stages.extract.llm_extract import ground

@@ -112,6 +112,68 @@ assistant:
   suggestionDebtEbitda: Work out debt to EBITDA
   suggestionRoe: What is the return on equity?
   suggestionReceivableDays: How many receivable days?
+  # The starting questions while one document is chosen with the "+" beside the question box: the list of the chosen
+  # document's type (its config/document_types.yaml id), `default` for any other type and `notIdentified` for a
+  # document no type was recognised for. Each question is one the assistant answers for that kind of document
+  # (services/copilot/tests/fixtures/golden.yaml has a case for every one).
+  documentSuggestions:
+    bank_statement:
+      - How did the monthly credits, debits and balance move?
+      - Were any cheques returned, and in which months?
+      - Whose account is this, and what period does it cover?
+    income_tax_return:
+      - Which assessment year is this return for, and what total income does it show?
+      - What tax was due on this income, and how much was paid?
+      - Which form was filed, and on what date?
+    audited_financial_statements:
+      - How did revenue, profit and net worth change from the year before?
+      - List the financial figures in this document
+      - What is the current ratio in this document?
+      - Who audited these statements?
+    provisional_financial_statements:
+      - How do these figures compare with the year before?
+      - What is the debt to equity in these statements?
+      - Who certified these statements, and for which period?
+    gstr_3b:
+      - Which period and GSTIN is this return for?
+      - What taxable value of outward supplies does it report?
+      - How much tax was paid in cash?
+    salary_slip:
+      - What are the gross salary and net pay on this slip?
+      - Who is the employer, and which month is it for?
+      - What deductions does it show?
+    consumer_bureau_report:
+      - What is the credit score in this report?
+      - Which loans in this report are open, and are any overdue?
+      - Were there any recent enquiries?
+    valuation_report:
+      - What market value and distress value does the valuer give?
+      - What are the property's area, age and residual life?
+      - Does the valuer note any deviations?
+    default:
+      - What is this document?
+      - Summarise what this document says
+      - Who is it issued to, and when?
+    notIdentified:
+      - What is this document?
+      - List the financial figures in this document
+      - How did its figures change from the year before?
+      - What is the current ratio in this document?
+  # The "+" beside the question box: ask about one document of the appraisal; the choice shows above the box.
+  attach:
+    open: Ask about one document
+    title: Choose a document
+    remove: Ask about the whole appraisal
+    empty: No documents have been read on this appraisal yet.
+    chosen: "Asking about"
+    pages: "p{from}–{to}"
+    page: "p{page}"
+  # A page reference in an answer about a chosen document opens the document at that page.
+  openPage: "Open page {page}"
+  notConfirmed: not confirmed
+  confirmed: confirmed
+  # Under the latest answer: turn it into an email to the customer, with placeholders to fill before sending.
+  draftFromAnswer: Draft an email from this answer
   column:
     document: Document
     status: Status
@@ -121,6 +183,19 @@ assistant:
     inputs: Inputs
     working: Working
     value: Result
+    label: Line
+    amount: Amount
+    page: Page
+    # A trend: a bank statement's months, or a statement's lines year on year.
+    month: Month
+    credits: Credits
+    debits: Debits
+    closing_balance: Closing balance
+    returned_cheques: Cheques returned
+    earlier: Earlier year
+    later: Later year
+    change: Change
+    change_percent: Change %
   action:
     field:
       to: To
@@ -421,6 +496,8 @@ outputs:
   # a figure is overridden, with a reason. Every change is kept with your name and the time.
   sheet:
     label: "{title}, as a sheet"
+    # Beside the bank's name at the head of a loan against property memo's sheet.
+    lapUnit: Loan Against Property
     tabs: The memo's sections
     nameBox: Cell
     field: Field
@@ -1403,6 +1480,8 @@ page:
   draft:
     title: Outputs
     purpose: The draft Credit Approval Memo in eight sections, drafted from the evidence on file, and the questions for the personal discussion. Every statement carries the pages it rests on; the engine's words are marked, and anything you change is recorded as yours.
+    # A loan against property case's memo has its own layout (config/cam.yaml `lap`).
+    purposeLap: The draft Credit Appraisal Memo for the loan against property, drafted from the evidence on file, and the questions for the personal discussion. Every statement carries the pages it rests on; the engine's words are marked, and anything you change is recorded as yours.
   comparison:
     title: Comparison with RBL's record
     purpose: This case's output beside the assessment RBL credit made at the time, for adjudication.
@@ -2595,6 +2674,8 @@ documents:
   chooseType: Choose a type…
   assign: Assign
   thisAppraisal: Made for this appraisal
+  # The group of the Assign list holding the types saved for every appraisal of the product (F-09.11).
+  userDefined: User-defined types
   publishedList: Published types
   newType: New type
   newTypeHelp: None of the published types fits this document
@@ -3965,7 +4046,7 @@ ratioBand:
 # A document type made for one appraisal when none of the published list fits (F-09.8 to F-09.10).
 caseType:
   title: New document type
-  description: For this appraisal only. The document is read as this type, and the type is offered for the other documents of this appraisal.
+  description: The document is read as this type, and the type is offered for the other documents of this appraisal.
   name: Name
   namePlaceholder: For example, Shop and establishment certificate
   about: What the document is
@@ -3985,6 +4066,11 @@ caseType:
   creating: Creating…
   created: "Assigned as {type}"
   failed: The type could not be created.
+  # The type is saved for every appraisal of the product as it is made (F-09.11), in the New document type dialog.
+  alsoSaved: "It is also saved for the other {product} appraisals, under User-defined types."
+  alsoSavedProduct: It is also saved for the other appraisals of this product, under User-defined types.
+  savedMatch: A user-defined type with this name is saved.
+  useSaved: Use it
   proposed: Proposed
   proposedHelp: Proposed from the document; confirm or correct it in the review queue
   fillsGap: Fills a gap
@@ -4002,6 +4088,16 @@ caseType:
     fieldsNone: Fields proposed from each document
     usage: "Appraisals: {cases} · Documents: {documents}"
     lastMade: "Last made {date}"
+
+# Administration › Document types: the types saved from appraisals for every appraisal of one
+# product (F-09.11). Read-only.
+userTypes:
+  title: User-defined types
+  subtitle: Saved when a type is made on an appraisal, for every appraisal of the product. They are assigned on the Files page and are not used to classify documents.
+  empty: No document types have been saved from appraisals.
+  fieldsNone: Fields proposed by the model when none are named
+  madeFrom: "First made from {file}"
+  savedOn: "Saved on {date}"
 
 reviewKind:
   type: Type assignment

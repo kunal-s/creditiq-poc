@@ -413,6 +413,8 @@ lap:
       family: bureau
       label: Bureau score
       scope: applicant
+      # A person's consumer bureau report; a company's credit history is its commercial bureau report.
+      profiles: [salaried, sep, senp]
       category: eligibility
       tests:
         - {input: bureau_score, kind: min, unit: score, threshold: 700}
@@ -423,6 +425,8 @@ lap:
       family: bureau
       label: Days past due in the last 12 months
       scope: applicant
+      # A person's consumer bureau report; a company's credit history is its commercial bureau report.
+      profiles: [salaried, sep, senp]
       category: eligibility
       tests:
         - {input: max_dpd_12m, kind: max, unit: days, threshold: 30}
@@ -433,6 +437,8 @@ lap:
       family: bureau
       label: Written-off or settled accounts in 36 months
       scope: applicant
+      # A person's consumer bureau report; a company's credit history is its commercial bureau report.
+      profiles: [salaried, sep, senp]
       category: eligibility
       tests:
         - {input: adverse_accounts_36m, kind: max, unit: count, threshold: 0}
@@ -443,6 +449,8 @@ lap:
       family: bureau
       label: Unsecured enquiries in 3 months
       scope: applicant
+      # A person's consumer bureau report; a company's credit history is its commercial bureau report.
+      profiles: [salaried, sep, senp]
       category: eligibility
       tests:
         - {input: unsecured_enquiries_3m, kind: max, unit: count, threshold: 3}

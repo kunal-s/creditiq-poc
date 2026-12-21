@@ -448,6 +448,64 @@ class DocumentTypesSection(BaseModel):
     (config/ingestion/), published in the same version (FRD AD-2a)."""
 
 
+USER_TYPE_FIELD = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+USER_TYPE_MAX_FIELDS = 20
+
+
+class UserDocumentTypeField(BaseModel):
+    name: str
+    """Dictionary name (lower case, underscores), as a case document type's (F-09.8)."""
+    hint: str | None = None
+
+
+class UserDocumentTypeDef(BaseModel):
+    """A document type saved for every appraisal of one product when a person makes one on the Files page (F-09.11).
+    Never offered to the classifier: a person assigns it to a document the classifier could not identify. It names
+    no person: who made it is in the decision log. A version published with `saved_by` and `saved_by_name` still
+    reads (keys the model does not define are ignored)."""
+
+    id: str
+    product: str
+    """An app.yaml product id (bbg, lap): the type is offered on that product's appraisals only."""
+    name: str
+    description: str | None = None
+    made_from_file: str | None = None
+    """The name of the file the type was first made from (the last part of a path inside an archive). Empty when it
+    was made without a document, and in a version saved before the name was kept. Kept in the published version
+    only, never written to config/user_document_types.yaml (`writer.write_user_types_file`)."""
+    fields: list[UserDocumentTypeField] = Field(default_factory=list)
+    """Empty: the model proposes the fields, as for a case document type (F-15.8)."""
+    saved_at: str
+
+
+class UserDocumentTypesSection(BaseModel):
+    """config/user_document_types.yaml (F-09.11): saved automatically when a document type is made on the Files
+    page, as a new published version, and the file rewritten to match. The document service never reads it (it
+    loads only the `ingestion.*` sections)."""
+
+    types: list[UserDocumentTypeDef] = Field(default_factory=list)
+
+    def problems(self) -> list[str]:
+        out: list[str] = []
+        ids = [t.id for t in self.types]
+        if len(ids) != len(set(ids)):
+            out.append("user_document_types: duplicate type ids")
+        seen: set[tuple[str, str]] = set()
+        for t in self.types:
+            key = (t.product, " ".join(t.name.split()).casefold())
+            if key in seen:
+                out.append(f"user_document_types.{t.id}: {t.name!r} is saved twice for {t.product}")
+            seen.add(key)
+            names = [f.name for f in t.fields]
+            if len(names) != len(set(names)):
+                out.append(f"user_document_types.{t.id}: a field is named twice")
+            if len(names) > USER_TYPE_MAX_FIELDS:
+                out.append(f"user_document_types.{t.id}: at most {USER_TYPE_MAX_FIELDS} fields")
+            out += [f"user_document_types.{t.id}: {n!r} is not a usable field name"
+                    for n in names if not USER_TYPE_FIELD.match(n)]
+        return out
+
+
 class DocumentAge(BaseModel):
     type_id: str
     max_age_days: int
@@ -896,6 +954,62 @@ class PdNoteConfig(BaseModel):
     key not given keeps the download's own wording."""
 
 
+LapCamKind = Literal[
+    "lap_glance", "lap_applicants", "lap_business", "lap_bureau", "lap_banking", "lap_income", "lap_obligations",
+    "lap_property", "lap_valuation", "lap_eligibility", "lap_cross_verification", "lap_policy", "lap_verification",
+    "lap_documentation", "lap_conditions",
+]
+"""What a loan against property memo's part is drafted from (docs/lap-functional-requirements.md L-29)."""
+
+
+class LapCamPartDef(BaseModel):
+    id: str
+    kind: LapCamKind
+    title: str
+
+
+class LapCamSectionDef(BaseModel):
+    """A loan against property memo section: drafted from its parts in order, or (no parts) left for the analyst."""
+
+    id: str
+    title: str
+    purpose: str | None = None
+    parts: list[LapCamPartDef] = Field(default_factory=list)
+
+    def drafted_from(self) -> list[LapCamPartDef]:
+        return self.parts
+
+
+class LapCamLayout(BaseModel):
+    """config/cam.yaml `lap`: the loan against property memo's own layout (L-29.1). The risks close the memo as
+    business banking's summary does, then the recommendation and the sign-off."""
+
+    title: str
+    product_label: str = "Loan against property"
+    template_note: str | None = None
+    interim_template: bool = True
+    sections: list[LapCamSectionDef] = Field(min_length=1)
+    summary_title: str
+    summary_purpose: str | None = None
+    recommendation_title: str
+    recommendation_purpose: str | None = None
+    recommendation_prompts: list[str] = Field(default_factory=list)
+    sign_off: list[str] = Field(default_factory=list)
+    labels: dict[str, str] = Field(default_factory=dict)
+    """Labels of the memo's header lines and the downloads, by key; a key not given keeps the engine's wording."""
+
+    @model_validator(mode="after")
+    def _unique(self) -> "LapCamLayout":
+        sections = [s.id for s in self.sections]
+        parts = [p.id for s in self.sections for p in s.parts]
+        kinds = [p.kind for s in self.sections for p in s.parts]
+        for what, seen in (("section id", sections), ("part id", parts), ("kind", kinds)):
+            twice = sorted({x for x in seen if seen.count(x) > 1})
+            if twice:
+                raise ValueError(f"cam.yaml lap: each {what} is used once; twice: {', '.join(twice)}")
+        return self
+
+
 class CamSectionConfig(BaseModel):
     """config/cam.yaml (F-23.1, F-24). A version published before the title, the template note, the
     recommendation prompts, the sign-off, the labels and the PD note's wording existed reads them as
@@ -921,6 +1035,8 @@ class CamSectionConfig(BaseModel):
     """The headings and labels inside the downloaded memo, by key (case_id, sources, summary_findings,
     …); a key not given keeps the download's own wording."""
     pd_note: PdNoteConfig = Field(default_factory=PdNoteConfig)
+    lap: LapCamLayout | None = None
+    """The loan against property memo (L-29); None in a version published before it."""
 
 
 class StatementLine(BaseModel):
@@ -1206,6 +1322,7 @@ SECTION_MODELS: dict[str, type[BaseModel]] = {
     "approval_matrix": ApprovalMatrixSection,
     "lap_grids": LapGridsSection,
     "lap_income_programs": LapIncomeSection,
+    "user_document_types": UserDocumentTypesSection,
 }
 
 
@@ -1282,6 +1399,15 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
                 problems.append(f"document_types.{t.id}: satisfies unknown checklist item {item!r}")
         if t.provenance is None:
             problems.append(f"document_types.{t.id}: needs a provenance")
+    user_types = sections.get("user_document_types")
+    if isinstance(user_types, UserDocumentTypesSection):
+        problems += user_types.problems()
+        configured = {" ".join(t.name.split()).casefold() for t in types.types}
+        for t in user_types.types:
+            if products is not None and t.product not in products:
+                problems.append(f"user_document_types.{t.id}: unknown product {t.product!r}")
+            if " ".join(t.name.split()).casefold() in configured:
+                problems.append(f"user_document_types.{t.id}: {t.name!r} is a configured document type")
     if ingestion is not None:
         ingest_ids = [d["document_type"] for d in ingestion["document_types"]["documents"]]
         engine_only = {t.id for t in types.types if t.group == "origination"}

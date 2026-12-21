@@ -3,7 +3,8 @@
 Tolerances, the policy norms' thresholds, the cross-check rules (on or off, severity, whether they
 block) and the approval matrix's bands and deviation steps. An edit is checked as a publish from
 the configuration files is, then published as a new immutable version (origin "app") with the
-editor's name and note, recorded in the audit trail, and every case's checks re-run.
+editor's name and note, recorded in the audit trail, and every case's checks re-run. Also the
+user-defined document types, saved for a product whenever a type is made on the Files page (F-09.11).
 
 This module and the command line are the only ways to the configuration writer (CLAUDE.md rule 4,
 .importlinter): the API calls it for the Administrator; nothing that runs on a case may import it.
@@ -13,11 +14,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
 from . import db, pipeline
+from .contracts import CaseDocumentType, UserDocumentType
 from .config import option_ids
 from .configstore import reader, writer
 from .configstore.schema import (
@@ -26,6 +29,9 @@ from .configstore.schema import (
     PolicySection,
     StatementsSection,
     TolerancesSection,
+    UserDocumentTypeDef,
+    UserDocumentTypeField,
+    UserDocumentTypesSection,
     cross_check,
 )
 from .intake import checklist_terms
@@ -48,7 +54,7 @@ from .contracts.admin import (
     SettingsPublished,
 )
 from .units import UNITS, money
-from .util import now_iso
+from .util import now_iso, stable_id
 
 NOTE_MIN = 3
 # Tolerances that are a whole count, and the name similarity, which is a share of 1.
@@ -347,3 +353,51 @@ def _display(statements: StatementsSection, changes: SettingsChanges, out: list,
     _change(out, "statements", "display_unit", "Unit for financial figures", "display_unit",
             UNITS[statements.display_unit].label, UNITS[after].label)
     statements.display_unit = after
+
+
+# --- User-defined document types (F-09.11) ---
+
+# The author of a version that saves a user-defined document type: the screen it was made on, not a person.
+FILES_PAGE = "Files page"
+# One save at a time in this process: each publishes the section read before it, so two at once would lose one.
+_USER_TYPES_LOCK = threading.Lock()
+
+
+class UserTypeRefused(Exception):
+    """The configuration check refused the section with the type added; the appraisal keeps its own type."""
+
+
+def save_user_document_type(conn: sqlite3.Connection, root: Path, user: dict, case_id: str, product: str,
+                            made: CaseDocumentType, made_from_file: str | None = None) -> UserDocumentType | None:
+    """F-09.11: a document type made on an appraisal's Files page, saved for every appraisal of its product with no
+    step of a person's, with the name of the file it was made from (`made_from_file`, None when made without a
+    document). Published as a new version with only the user-defined types changed, by the Files page (the
+    section names no person; the decision log keeps who made it), then the section written to the types file
+    (`writer.write_user_types_file`), all but the file names, which only the published version keeps. None when a
+    type of that name is saved already for the product: it is offered as it is, never saved twice. Nothing a case
+    computes changes, so no case is re-run."""
+    name = " ".join(made.name.split())
+    folded = name.casefold()
+    with _USER_TYPES_LOCK:
+        section = reader.load_user_document_types(root)
+        if any(t.product == product and " ".join(t.name.split()).casefold() == folded for t in section.types):
+            return None
+        at = now_iso()
+        saved = UserDocumentTypeDef(
+            id=stable_id("UDT", product, folded), product=product, name=name, description=made.description,
+            made_from_file=made_from_file,
+            fields=[UserDocumentTypeField(name=f.name, hint=f.hint) for f in made.fields], saved_at=at)
+        types = UserDocumentTypesSection(types=[*section.types, saved])
+        try:
+            record = writer.publish_edited(data_root=root, author=FILES_PAGE,
+                                           note=f"User-defined document type saved: {name} ({product})",
+                                           sections={"user_document_types": types}, changes=[])
+        except ValueError as e:
+            raise UserTypeRefused(str(e)) from e
+        db.log_decision(conn, at=at, actor=user["id"], case_id=case_id, action="document_type.user_saved",
+                        detail=json.dumps({"user_type_id": saved.id, "type_id": made.id, "name": name,
+                                           "product": product, "fields": [f.name for f in saved.fields],
+                                           "version": record["version"]}))
+        conn.commit()
+        writer.write_user_types_file(types)
+    return UserDocumentType.model_validate(saved.model_dump())

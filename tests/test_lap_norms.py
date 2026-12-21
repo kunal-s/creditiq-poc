@@ -174,6 +174,50 @@ def test_dpd_written_off_and_enquiries(client: TestClient, published_data_root: 
     assert norms["LN-06"]["outcome"] == "pass" and norms["LN-06"]["actual"] == 2
 
 
+def test_an_enquiry_date_read_together_with_the_enquirer_still_counts(client: TestClient,
+                                                                     published_data_root: Path):
+    # Arrange: a bureau layout whose date and enquirer columns the reader takes as one cell
+    root = published_data_root
+    case_id = _case(client, root)
+    _bureau(root, case_id, score=760, accounts=[{"lender": "Alpha Finance", "account_type": "Personal loan",
+                                                 "status": "Active", "dpd_history": "000"}],
+            enquiries=[{"date": f"{d}-09-2026 Quickcred Finance Ltd", "purpose": "Personal loan"}
+                       for d in ("01", "08", "15", "22")])
+    # Act
+    result = _norms(root, case_id)["LN-06"]
+    # Assert: four unsecured enquiries in the 3 months, over the 3 allowed
+    assert result["actual"] == 4 and result["outcome"] == "deviation"
+
+
+def test_a_settled_account_with_no_closing_date_counts_as_of_the_report(client: TestClient,
+                                                                       published_data_root: Path):
+    # Arrange: opened in 2019, settled since; the report prints no closing date
+    root = published_data_root
+    case_id = _case(client, root)
+    _bureau(root, case_id, score=760, accounts=[{"lender": "Quickcred Finance", "account_type": "Personal loan",
+                                                 "status": "Settled", "date_opened": "2019-04-18",
+                                                 "dpd_history": "000"}])
+    # Act
+    result = _norms(root, case_id)["LN-05"]
+    # Assert: the status stands as reported on the report's date (20 Sep 2026), within the 36 months
+    assert result["actual"] == 1 and result["outcome"] == "deviation"
+
+
+def test_a_company_applicant_is_not_held_to_the_consumer_bureau_norms(client: TestClient,
+                                                                      published_data_root: Path):
+    # Arrange: a company applicant and its salaried director
+    root = published_data_root
+    company = applicant("Fernhill Tooling Private Limited", "non_individual", pan="AACCF1234K",
+                        constitution="private_limited", monthly_income_inr=900_000)
+    director = applicant(PAN_NAME, "salaried", role="co_applicant", pan=_pan(), monthly_income_inr=150_000)
+    case_id = _case(client, root, applicants=[company, director])
+    # Act
+    norms = _norms(root, case_id)
+    # Assert: each consumer bureau norm tests the director alone
+    for norm_id in ("LN-03", "LN-04", "LN-05", "LN-06"):
+        assert [part["label"] for part in norms[norm_id]["parts"]] == [PAN_NAME], norm_id
+
+
 def test_dpd_not_read_is_not_a_clean_record(client: TestClient, published_data_root: Path):
     root = published_data_root
     case_id = _case(client, root)

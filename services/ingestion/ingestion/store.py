@@ -163,6 +163,17 @@ class Store:
             return None
         return {**json.loads(r[0][0]), "text": r[0][1], "lines": json.loads(r[0][2])}
 
+    def page_texts(self, case_ref: str, sha256: str, first: int, last: int) -> list[dict]:
+        """The text of pages `first` to `last` of one file of a case, each from the latest run that read that page (a
+        re-read of some pages is newer than the first reading of the whole file). Pages never read are left out."""
+        rows = self._q("SELECT p.page_no, p.text FROM pages p JOIN runs r ON r.id = p.run_id "
+                       "WHERE r.case_ref=? AND r.document_sha256=? AND p.page_no BETWEEN ? AND ? "
+                       "ORDER BY p.page_no, r.created_at DESC, r.rowid DESC", (case_ref, sha256, first, last))
+        out: dict[int, str] = {}
+        for no, text in rows:
+            out.setdefault(no, text or "")
+        return [{"page": no, "text": text} for no, text in out.items()]
+
     def query_words(self, run_id: str, needle: str) -> list[dict]:
         """Example of querying inside the JSONB: pages whose words contain the needle."""
         rows = self._q("SELECT page_no, count(*) FROM pages, json_each(pages.words) WHERE run_id=? AND json_extract(value,'$[0]')=? GROUP BY page_no", (run_id, needle))

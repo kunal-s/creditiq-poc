@@ -30,7 +30,9 @@ from .contracts import (
     CaseTypeMapping,
     NewCaseDocumentType,
     NewCaseTypeMapping,
+    UserDocumentType,
 )
+from .configstore import reader
 from .contracts.ingest import CaseField, CaseType
 from .db import log_decision, transaction
 from .review_items import raise_item
@@ -81,15 +83,11 @@ def names(conn: sqlite3.Connection, case_id: str) -> dict[str, str]:
     return {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM case_document_types WHERE case_id = ?", (case_id,))}
 
 
-def create(conn: sqlite3.Connection, case_id: str, body: NewCaseDocumentType, user: dict,
-           published_names: set[str]) -> CaseDocumentType:
-    name = " ".join(body.name.split())
-    if not name or len(name) > 80:
-        raise CaseTypeError(422, "a case document type needs a name of up to 80 characters")
-    if name.casefold() in {n.casefold() for n in published_names}:
-        raise CaseTypeError(422, f"{name} is already a published document type: assign it from the list")
-    fields, seen = [], set()
-    for f in body.fields:
+def normalise_fields(fields: list[CaseDocumentTypeField]) -> list[dict]:
+    """The fields a person named, as dictionary names with their hints: one rule for a case document type (F-09.8)
+    and a user-defined one (F-09.11)."""
+    out, seen = [], set()
+    for f in fields:
         fname = field_name(f.name)
         if not _NAME.match(fname):
             raise CaseTypeError(422, f"{f.name!r} is not a usable field name")
@@ -97,9 +95,59 @@ def create(conn: sqlite3.Connection, case_id: str, body: NewCaseDocumentType, us
             raise CaseTypeError(422, f"the field {fname} is named twice")
         seen.add(fname)
         hint = " ".join((f.hint or "").split()) or None
-        fields.append({"name": fname, "hint": hint[:200] if hint else None})
-    if len(fields) > MAX_FIELDS:
+        out.append({"name": fname, "hint": hint[:200] if hint else None})
+    if len(out) > MAX_FIELDS:
         raise CaseTypeError(422, f"a case document type reads at most {MAX_FIELDS} fields")
+    return out
+
+
+def saved_types(root: Path, product: str | None = None) -> list[UserDocumentType]:
+    """F-09.11: the user-defined document types published for one product (every product when None)."""
+    return [UserDocumentType(id=t.id, product=t.product, name=t.name, description=t.description,
+                             made_from_file=t.made_from_file,
+                             fields=[CaseDocumentTypeField(name=f.name, hint=f.hint) for f in t.fields],
+                             saved_at=t.saved_at)
+            for t in reader.load_user_document_types(root).types if product is None or t.product == product]
+
+
+def file_name_of(conn: sqlite3.Connection, case_id: str, document_id: str | None) -> str | None:
+    """F-09.11: the name of the file a type is made on, kept with the type saved for the product: the file's own name,
+    or the last part of its path for a file inside an archive. None when the type is made without a document."""
+    if not document_id:
+        return None
+    row = conn.execute(
+        """SELECT f.original_name, f.archive_path FROM documents d JOIN files f ON f.id = d.file_id
+           WHERE d.case_id = ? AND d.id = ?""", (case_id, document_id)).fetchone()
+    if row is None:
+        raise CaseTypeError(404, f"no document {document_id!r} on this case")
+    name = (row["archive_path"] or row["original_name"]).replace("\\", "/").rstrip("/").split("/")[-1].strip()
+    return name or None
+
+
+def from_saved(conn: sqlite3.Connection, case_id: str, saved: UserDocumentType, user: dict,
+               published_names: set[str]) -> CaseDocumentType:
+    """F-09.11: this appraisal's own type made from a user-defined one (same name, description and fields), so it
+    is assigned, read, reviewed and mapped as any case document type (F-09.8, F-09.9); the appraisal's type of the
+    same name when it has one already."""
+    folded = " ".join(saved.name.split()).casefold()
+    own = next((t for t in list_for_case(conn, case_id) if " ".join(t.name.split()).casefold() == folded), None)
+    if own is None:
+        own = create(conn, case_id, NewCaseDocumentType(name=saved.name, description=saved.description,
+                                                         fields=saved.fields), user, published_names)
+    with transaction(conn):
+        log_decision(conn, at=now_iso(), actor=user["id"], case_id=case_id, action="document_type.user_used",
+                     detail=json.dumps({"user_type_id": saved.id, "type_id": own.id, "name": own.name}))
+    return own
+
+
+def create(conn: sqlite3.Connection, case_id: str, body: NewCaseDocumentType, user: dict,
+           published_names: set[str]) -> CaseDocumentType:
+    name = " ".join(body.name.split())
+    if not name or len(name) > 80:
+        raise CaseTypeError(422, "a case document type needs a name of up to 80 characters")
+    if name.casefold() in {n.casefold() for n in published_names}:
+        raise CaseTypeError(422, f"{name} is already a published document type: assign it from the list")
+    fields = normalise_fields(body.fields)
     if body.replaces and get(conn, case_id, body.replaces) is None:
         raise CaseTypeError(404, f"no case document type {body.replaces!r} on this case")
     at = now_iso()

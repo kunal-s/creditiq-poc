@@ -659,6 +659,12 @@
             "description": "Gross receipts of a profession or turnover of a business the return states for presumptive income (section 44AD or 44ADA)."
           },
           {
+            "name": "turnover",
+            "type": "number",
+            "required": false,
+            "description": "The turnover or gross receipts of the business the return states on a line of its own (Part A-P&L or a memo line), where its computation table prints no turnover row."
+          },
+          {
             "name": "refund_amount",
             "type": "number",
             "required": false

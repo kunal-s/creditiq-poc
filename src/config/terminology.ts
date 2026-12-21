@@ -23,6 +23,13 @@ export function tOr(path: string, fallback: string): string {
   return value === undefined ? fallback.replace(/_/g, " ") : String(value);
 }
 
+/** A list of words at a dot-path (for example the starting questions for one kind of
+ * document); empty when the path holds no list, so the caller can fall back to another. */
+export function tList(path: string): string[] {
+  const value = resolve(path);
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
 /**
  * Look up a dot-path terminology key, e.g. `t("tenant.bank.name")`.
  * `params` fills `{placeholder}` tokens in the resolved string.

@@ -21,7 +21,7 @@ import { AreaSection } from "./AreaSection";
 import { BlockingBanner } from "./BlockingBanner";
 import { BoardHeader } from "./BoardHeader";
 
-// The Cross-checks tab: the cross-verification board (F-19; docs/cross-verification-logic.md).
+// The Cross-checks tab: the cross-verification board (F-19; docs/cross-verification-architecture.md).
 // Every source lined up against every other, from GET /api/cases/{id}/cross-verification, by
 // area (identity, turnover, bank accounts, existing obligations: the areas the enabled rules
 // cover, in the engine's order). A card per area says where it stands and carries up to three key

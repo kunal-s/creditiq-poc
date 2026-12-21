@@ -1,4 +1,4 @@
-"""Cross-checks across the nine document types (docs/cross-verification-plan.md): the
+"""Cross-checks across the nine document types (FRD F-19): the
 identity, borrowing-authority, turnover-window, tax, statement, account and obligation
 rules; values waiting for review (F-17.2) and documents not on file (F-19.3). The
 borrowing-authority, tax and statement rules are switched off in configuration: their tests

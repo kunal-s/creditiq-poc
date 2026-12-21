@@ -143,7 +143,7 @@ def test_alignment_and_crosschecks_are_published(published_data_root: Path):
     assert alignment.financial_year_start_month == 4
     assert {e.id for e in alignment.bank_credit_exclusions} >= {"own_account_transfer", "loan_disbursal", "reversal", "returned_cheque"}
     rules = reader.load_crosschecks(published_data_root).rules
-    # The rules of docs/cross-verification-plan.md, with OB-01 now that the declaration of existing
+    # The rules of config/crosschecks.yaml (FRD F-19), with OB-01 now that the declaration of existing
     # facilities, the sanction letter and the bureau report are document types.
     assert {r.id for r in rules} == {
         "ID-01", "ID-02", "ID-03", "ID-04", "ID-05", "ID-06", "ID-07", "ID-08", "ID-09",

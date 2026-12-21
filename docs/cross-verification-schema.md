@@ -1,6 +1,6 @@
 # Cross verification: configuration schema
 
-Status: revised after review, 29 Nov 2026. Nothing in the code has changed yet.
+Status: built. `config/verification_fields.yaml` and `config/tolerances.yaml` follow this schema, evaluated by `engine/xv_*.py` (updated 21 Dec 2026). Where this document and those files differ, the files win.
 Companion to `docs/cross-verification-architecture.md`, which defines verification fields, source statuses and outcomes. This document fixes how a verification field is written in configuration.
 
 ## 1. Principle
@@ -9,10 +9,10 @@ A verification field is **one fact about the borrower and the documents that sta
 
 | Step | Question | Keys |
 |---|---|---|
-| 1. Collect | Which document and field gives the value? | `from`, `derive`, `only`, `optional`, `role` |
+| 1. Collect | Which document and field gives the value? | `from`, `derive`, `label`, `only`, `optional`, `complete`, `role` |
 | 2. Combine | How do a source's values become one value per period? | `grain`, `combine`, `coverage` |
 | 3. Window | Which periods are compared? | `windows` |
-| 4. Compare | How is agreement decided? | `compare` |
+| 4. Compare | How is agreement decided? | `compare`, and a source's own `tolerance` or `limit` |
 
 Two rules keep it predictable:
 
@@ -28,7 +28,10 @@ Two rules keep it predictable:
 | `from` | Where the value is printed | `document_type.field`, `document_type.table.column`, `document_type.line:<statement line>` (a line from `config/statements.yaml`) |
 | `derive` | A value worked out by code from extracted data | A named resolver: `pan_from_gstin`, `cleansed_credits`, `recurring_instalments`, `own_accounts_in_narration` |
 | `rows` | Which table rows count | A named row set: `gst_outward` (GSTR-3B 3.1 rows (a) to (c)) |
-| `only` | Which list members count | A named filter: `directors_and_promoters` |
+| `label` | How the source is named on a finding | Text; two sources of one document type are one source unless their labels differ |
+| `only` | Which rows count | A filter named under `filters:`: rows whose `column` contains one of the `values`. With `exclude: true` the filter keeps the rows that do **not** match. Today: `directors_and_promoters` (bureau related parties), `open_facilities` (bureau facilities not closed, written off or settled) |
+| `complete` | Whether a set's list names every member | `false` for a list that names only some: the memorandum's first directors, the lenders seen paying instalments in the bank. A member missing from such a list is not reported |
+| `tolerance`, `limit` | The gap this source may have against the compare's base | A tolerance name, or a limit of its own. Bank credits in VF-05 use `bank_band` (18%), because they include GST and receipts outside turnover |
 | `optional` | Absence is not reported | `true` for document types outside the checklist, or fields not always printed |
 | `role` | Whether the source is judged | `judged` (default), `reference` (shown beside the others, never judged) |
 | `enabled` | Switched off without deleting it | `false` |
@@ -56,8 +59,13 @@ Windows are always counted from the case's `as_of` date, never from the clock (h
 
 | Key | Values |
 |---|---|
-| `method` | `exact` (identical), `name` (similar names; a bank's shortened name counts as a prefix), `name_parts` (names matched part by part), `amount` (within a tolerance), `none` (shown side by side, never judged) |
+| `method` | `exact` (identical), `name` (similar names; a bank's shortened name counts as a prefix), `name_parts` (names matched part by part), `amount` (within a tolerance), `nil` (each source on its own must state nothing adverse), `none` (shown side by side, never judged) |
 | `tolerance` | A name from `config/tolerances.yaml` (2.5) |
+| `limit` | Or the rule's own limit, not both: `{percent: 1}`, `{amount: 50000}`, `{percent: 1, amount: 50000, pass_when: either}`; for names `{similarity: 0.9}` |
+| `base` | `amount` only: every other source is measured against this one (a label or a document type) |
+| `adverse` | `nil` only: regular expressions (case ignored). A number above zero is adverse; a text is adverse when a pattern finds it. "No suit filed" is written so it does not match |
+
+`nil` needs no second source and takes no tolerance: one source stating an overdue, a days-past-due count or a classification other than standard is enough to raise the finding.
 
 ### 2.5 Tolerances: percentage, amount or both
 
@@ -178,180 +186,23 @@ The same applies to identity values: a PAN found by the sweep on a sanction lett
 
 ## 5. The verification fields
 
-A source that works today has no comment. A source that needs extraction or engine work is tagged `# needs:`. A source the model reads, and that the latest run could not confirm, is tagged `# check:`. Section 5.1 gives the status of every source.
+The definitions are in `config/verification_fields.yaml`; this table is the overview.
 
-```yaml
-verification_fields:
+| Field | Title | Area | Kind | How it is compared |
+|---|---|---|---|---|
+| VF-01 | Entity PAN | identity | scalar | `exact`; PAN also derived from each GSTIN |
+| VF-02 | GSTIN | identity | scalar | `exact` |
+| VF-03 | CIN | identity | scalar | `exact` |
+| VF-04 | Legal name | identity | scalar | `name`, `name_match` |
+| VF-05 | Turnover | turnover | scalar | Completed years: `amount` against the audited statements, `turnover_variance` (1%); bank credits `bank_band` (18%). Year to date: `none` |
+| VF-07 | Profit before tax | turnover | scalar | `amount`, `profit_variance` |
+| VF-08 | Prior-year figures | financials | scalar | Switched off |
+| VF-09 | Directors and promoters | identity | set | Members by DIN, PAN, name. The memorandum's list is `complete: false`; bureau related parties `only: directors_and_promoters`. Attributes DIN, PAN, name |
+| VF-10 | Bank accounts | accounts | set | Members by account number, else bank and last four digits. Declared accounts without a statement, statements not declared |
+| VF-11 | Existing obligations | obligations | set | Members by lender. Bureau facilities `only: open_facilities`; instalments in the bank `complete: false`. Attributes: sanctioned amount (`facility_amount_match`), outstanding (`none`), instalment (`emi_amount_match`), overdue (`nil`) |
+| VF-13 | Bureau conduct | obligations | scalar | `nil` with `adverse` patterns on the bureau's asset classification and its suit-filed or wilful-default statement |
 
-  # ------------------------------ Identity ------------------------------
-
-  - id: VF-01
-    title: Entity PAN
-    area: identity
-    sources:
-      - from: company_pan.pan
-      - {from: certificate_of_incorporation.pan,          optional: true}
-      - from: income_tax_return.pan
-      - {from: itr_acknowledgement.pan,                   optional: true}   # a separate acknowledgement only; one filed with its computation is part of the ITR
-      - {from: form_26as.pan,                             optional: true}
-      - {from: gstr_3b.gstin,                             derive: pan_from_gstin}
-      - {from: gstr_9.gstin,                              derive: pan_from_gstin, optional: true}
-      - from: commercial_bureau_report.pan
-      - {from: commercial_bureau_report.gstin,            derive: pan_from_gstin}
-      - from: existing_facilities_declaration.pan
-      - {from: existing_facilities_declaration.gstin,     derive: pan_from_gstin}
-      - {from: case_documents.pan,                        optional: true}
-
-  - id: VF-02
-    title: GSTIN
-    area: identity
-    sources:
-      - from: gstr_3b.gstin
-      - {from: gstr_9.gstin,                              optional: true}
-      - from: commercial_bureau_report.gstin
-      - from: existing_facilities_declaration.gstin
-      - {from: case_documents.gstin,                      optional: true}
-
-  - id: VF-03
-    title: CIN
-    area: identity
-    sources:
-      - from: certificate_of_incorporation.cin
-      - from: memorandum_articles_of_association.cin     # check: model-read
-      - from: commercial_bureau_report.cin
-      - from: existing_facilities_declaration.cin
-      - {from: case_documents.cin,                        optional: true}
-
-  - id: VF-04
-    title: Legal name
-    area: identity
-    compare: {method: name, tolerance: name_match}
-    sources:
-      - from: certificate_of_incorporation.company_name
-      - from: memorandum_articles_of_association.company_name
-      - from: board_resolution_borrowing.company_name
-      - from: company_pan.company_name
-      - from: income_tax_return.taxpayer_name            # check: model-read
-      - {from: itr_acknowledgement.name,                  optional: true}   # check: model-read
-      - from: gstr_3b.legal_name
-      - {from: gstr_9.legal_name,                         optional: true}
-      - from: audited_financial_statements.company_name  # check: model-read
-      - from: bank_statement.account_holder_name         # check: model-read (2 of 3 statements)
-      - from: commercial_bureau_report.company_name
-      - from: existing_facilities_declaration.company_name
-      - from: sanction_letter.borrower_name
-      - {from: case_documents.legal_name,                 optional: true}
-
-  # ------------------------------ Turnover and profit ------------------------------
-
-  - id: VF-05
-    title: Turnover
-    area: turnover
-    windows:
-      completed_years: {count: 2,
-                        compare: {method: amount, tolerance: turnover_variance}}
-      year_to_date:    {to: last_full_month, snap: coarsest_grain,
-                        compare: {method: none}}
-    sources:
-      - {from: audited_financial_statements.line:revenue_from_operations, grain: year, combine: as_is}
-      - {from: income_tax_return.line:turnover,                           grain: year, combine: as_is}   # needs: computation table read; Part A-P&L read
-      - {from: gstr_9.total_outward_taxable_value,                        grain: year, combine: as_is, optional: true}
-      - {from: gstr_3b.outward_supplies.taxable_value, rows: gst_outward, grain: return_period, combine: sum}
-      - {derive: cleansed_credits,                     grain: month, combine: sum, coverage: every_account}   # includes GST
-
-  - id: VF-07
-    title: Profit before tax
-    area: turnover
-    # no year_to_date window: profit before tax is an annual figure; audited statements and ITR do not carry partial-year values
-    windows:
-      completed_years: {count: 2,
-                        compare: {method: amount, tolerance: profit_variance}}
-    sources:
-      - {from: audited_financial_statements.line:profit_before_tax, grain: year, combine: as_is}
-      - {from: income_tax_return.line:profit_before_tax,            grain: year, combine: as_is}   # needs: computation table read (the sheet prints "Net Profit Before Tax as per P & L a/c"); Schedule BP item 1
-      - {from: income_tax_return.gross_total_income,                grain: year, combine: as_is, role: reference}   # interim, shown beside; check: model-read
-      - {from: itr_acknowledgement.total_income,                    grain: year, combine: as_is, role: reference, optional: true}   # interim, shown beside; check: model-read
-
-  - id: VF-08
-    title: Prior-year figures
-    area: financials
-    enabled: false                                      # FS-01
-    lines: [revenue_from_operations, profit_after_tax, net_worth, total_borrowings]   # one comparison per line; net_worth and total_borrowings are derived lines (config/statements.yaml)
-    windows:
-      completed_years: {count: 2,                       # a year is compared once the next year's statements are present
-                        compare: {method: amount, tolerance: comparatives_variance}}
-    sources:
-      - {from: "audited_financial_statements.line:{line}", column: current_period,  grain: year, combine: as_is}
-      - {from: "audited_financial_statements.line:{line}", column: previous_period, grain: year, combine: as_is}   # dated to the year before its statement
-
-  # ------------------------------ Sets ------------------------------
-
-  - id: VF-09
-    title: Directors and promoters
-    area: identity
-    kind: set
-    members:
-      match_on: [din, pan, name]
-      lists:
-        - from: director_kyc.person_name                  # check: model-read; one document per ID page, so a director can appear twice
-        - from: memorandum_articles_of_association.directors.name   # check: model-read
-        - {from: commercial_bureau_report.related_parties.name, only: directors_and_promoters}   # needs: filter on relationship
-        - {from: board_resolution_borrowing.authorized_persons, enabled: false}                   # BR-02
-      report: missing_from_a_list
-    attributes:
-      din:
-        sources: [director_kyc.din, memorandum_articles_of_association.directors.din]
-      pan:
-        sources: [director_kyc.pan, commercial_bureau_report.related_parties.pan]
-      name:
-        compare: {method: name_parts, tolerance: name_match}
-        sources: [director_kyc.person_name,
-                  memorandum_articles_of_association.directors.name,
-                  commercial_bureau_report.related_parties.name]
-
-  - id: VF-10
-    title: Bank accounts
-    area: accounts
-    kind: set
-    members:
-      match_on: [account_number, bank_and_last4]          # bank_and_last4: bank_statement.bank_name against bank_accounts.bank
-      lists:
-        - {from: bank_statement.account_number,                                side: evidenced}   # check: model-read (2 of 3 statements)
-        - {from: existing_facilities_declaration.bank_accounts.account_number, side: declared}
-        - {derive: own_accounts_in_narration, side: evidenced, enabled: false}   # needs: engine reads new accounts from narrations
-      report: [declared_without_statement, statement_not_declared]               # BA-01, BA-02
-
-  - id: VF-11
-    title: Existing obligations
-    area: obligations
-    kind: set
-    members:
-      match_on: [lender]
-      lists:
-        - from: existing_facilities_declaration.facilities.lender
-        - from: sanction_letter.lender_name
-        - from: commercial_bureau_report.credit_facilities.lender
-        - {derive: recurring_instalments}                                         # OB-02
-      report: missing_from_a_list
-    attributes:                                           # each added up per lender across its facilities
-      sanctioned_amount:
-        combine: sum
-        compare: {method: amount, tolerance: facility_amount_match}
-        sources: [existing_facilities_declaration.facilities.sanctioned_amount,
-                  sanction_letter.facilities.sanctioned_amount,
-                  commercial_bureau_report.credit_facilities.sanctioned_amount]
-      outstanding:                                        # different "as on" dates
-        combine: sum
-        compare: {method: none}
-        sources: [existing_facilities_declaration.facilities.outstanding,
-                  commercial_bureau_report.credit_facilities.outstanding]
-      instalment:
-        combine: sum
-        compare: {method: none}
-        sources: [existing_facilities_declaration.facilities.emi,
-                  sanction_letter.facilities.emi,
-                  {derive: recurring_instalments.typical_amount}]
-```
+VF-06 is VF-05's year-to-date window. VF-12 (GSTR-3B with output tax against the bank) is not built yet.
 
 ### 5.1 Where each source stands
 
@@ -362,7 +213,7 @@ verification_fields:
 
 Every statement line exists in `config/statements.yaml`. `net_worth` and `total_borrowings` are derived lines there.
 
-**Latest run.** Case BBG-2026-000009 was re-extracted on 27 Nov 2026 on the `feature/ingestion-restructure` code (`8718f82`), with the `itr_computation` wording for a CA's computation sheet added to `config/ingestion/keywords.yaml`. Each ITR file is now one `income_tax_return` document again, pages 1 and 2. Model answers came only from recordings. The model now asks some questions differently, and those questions had no recording, so a field the model reads is **Not confirmed** until a live run is recorded.
+**Run of 27 Nov 2026** (a snapshot; not refreshed since). Case BBG-2026-000009 was re-extracted on 27 Nov 2026 on the `feature/ingestion-restructure` code (`8718f82`), with the `itr_computation` wording for a CA's computation sheet added to `config/ingestion/keywords.yaml`. Each ITR file is now one `income_tax_return` document again, pages 1 and 2. Model answers came only from recordings. The model now asks some questions differently, and those questions had no recording, so a field the model reads is **Not confirmed** until a live run is recorded.
 
 | Status | Sources |
 |---|---|
@@ -390,10 +241,11 @@ Two more changes show in the latest run:
 | Model-read sources (§5.1, Not confirmed) | Run the case live once so the new questions are recorded, then confirm the values | Extraction (recordings) |
 | ITR turnover (VF-05) | Read Part A-P&L, row "Revenue from operations" | Extraction |
 | ITR profit before tax (VF-07) | Read Schedule BP item 1, "Profit before tax as per statement of profit and loss"; Part A-P&L as fallback. Until then gross total income is shown as a reference. | Extraction |
-| Bureau related parties, directors only (VF-09) | Keep rows whose relationship is director or promoter | Engine |
-| Accounts in narrations (VF-10) | Read account numbers not already known from transfer narrations | Engine |
+| Bureau related parties, directors only (VF-09) | Done: `only: directors_and_promoters` | Configuration |
+| Accounts in narrations (VF-10) | Decided against: an account number in a NEFT, RTGS or IMPS narration is the counterparty's. `own_accounts_in_narration` stays off | Engine |
+| Closed bureau facilities (VF-11) | Done: `only: open_facilities` | Configuration |
 | `accept_values`, `source_label` (3.1, 3.2) | Label filled values by the page that printed them; start them as `to_confirm` | Engine |
-| Tolerances (2.5) | Percentage and amount, with `pass_when`, in `config/tolerances.yaml` and the evaluator | Configuration and engine |
+| Tolerances (2.5) | Done: `percent`, `amount` and `pass_when` in `config/tolerances.yaml`; a source's own `tolerance` or `limit` | Configuration and engine |
 | GSTR-3B for completed years (VF-05) | The checklist asks for 12 rolling months. Ask by financial year (last 2 years plus the year to date), or rely on GSTR-9 | Readiness |
 
 Until then, those sources show as `not_found` or stay switched off. Every other source is extracted on the latest run (§5.1).

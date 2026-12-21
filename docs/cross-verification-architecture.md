@@ -1,7 +1,6 @@
 # Cross verification: field-wise architecture and mapping
 
-Status: proposal for review, 24 Nov 2026. Nothing in the code has changed yet.
-Scope: the 30 rules in `config/crosschecks.yaml` (24 enabled, 6 switched off) and the facts behind them in `engine/facts.py`.
+Status: built as the verification-field engine (`config/verification_fields.yaml`, `engine/xv_*.py`); the configuration is described in `docs/cross-verification-schema.md`. The rules of `config/crosschecks.yaml` no longer run for business banking (`legacy_rules: false`). Written 24 Nov 2026 against those 30 rules; sections 6 to 9 record the gaps as they stood then.
 
 ## 1. The problem with today's model
 

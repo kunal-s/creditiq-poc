@@ -5,9 +5,9 @@
 | Scope | How one fact is triangulated across sources: FRD F-18 (fact alignment) and F-19 (cross-checks) |
 | Code | [engine/facts.py](../engine/facts.py) (alignment), [engine/crosschecks.py](../engine/crosschecks.py) (the rules) |
 | Configuration | [config/crosschecks.yaml](../config/crosschecks.yaml), [config/alignment.yaml](../config/alignment.yaml), [config/tolerances.yaml](../config/tolerances.yaml) |
-| Full logic | [cross-verification-logic.md](cross-verification-logic.md); the short rule list is [cross-verification-logic-v2.md](cross-verification-logic-v2.md) |
+| Full logic | [cross-verification-architecture.md](cross-verification-architecture.md) (the design) and [cross-verification-schema.md](cross-verification-schema.md) (the configuration) |
 
-This page follows one fact, a borrower's turnover for FY 2025-26, from four sources to a verdict. The borrower is fictional. The figures are the worked example in [cross-verification-logic.md §10.4](cross-verification-logic.md#104-worked-example). Tolerances are the provisional values in `config/tolerances.yaml`.
+This page follows one fact, a borrower's turnover for FY 2025-26, from four sources to a verdict. The borrower is fictional. Tolerances are the provisional values in `config/tolerances.yaml`.
 
 ---
 

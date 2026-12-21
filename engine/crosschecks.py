@@ -1,4 +1,4 @@
-"""Cross-checks across the nine document types (FRD F-19; docs/cross-verification-plan.md).
+"""Cross-checks across the nine document types (FRD F-19; docs/cross-verification-schema.md).
 
 Each configured rule (config/crosschecks.yaml) compares one aligned fact
 (engine/facts.py) across its sources; a rule switched off there (`enabled:

@@ -106,7 +106,7 @@ Every gap below is outside the defined plan. The last column names the story in 
 
 ### 3.2 Part B: cross-verification
 
-**(v2)** This part is now scoped to the PoC and split into field-level and system-level gaps. It merges the v1 findings with the cross-verification review of 23 November 2026 (`CreditIQ-CrossVerification-Review.md`), which also read the financial metrics page ("Company Financials Metrics and Ratios", cross-verification map CV-01 to CV-31) and the code at commit `f9e3b8d`.
+**(v2)** This part is now scoped to the PoC and split into field-level and system-level gaps. It merges the v1 findings with the cross-verification review of 23 November 2026 (since removed; in git history), which also read the financial metrics page ("Company Financials Metrics and Ratios", cross-verification map CV-01 to CV-31) and the code at commit `f9e3b8d`.
 
 - **What counts for the PoC.** The PoC judges cross-verification by TC-22 identity, TC-23 turnover, TC-24 bank accounts and TC-25 existing obligations, against C4 (at least 85% of the discrepancies in RBL's record are found) and C5 (at least 85% of flags accepted as valid). A gap is listed in 3.2.4 and 3.2.5 only when cross-verification itself is at fault and it moves C4 or C5 on those tests, or would make the trial's results unreliable. Since the third review only Critical and High gaps are listed there; other cross-verification gaps are in 3.2.6, deferred until after the PoC.
 - **Field-level gap:** a value a check needs never reaches it, because the document, table, line or field is not read. **System-level gap:** the value is available, but the check, the matching or the tolerance is wrong or missing. A field that is read but not used is a system-level gap.

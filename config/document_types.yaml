@@ -96,7 +96,7 @@ types:
     satisfies: [bank_statements]
     instance_key: account
 
-  # Existing facilities and the bureau (TC-20, TC-23; docs/cross-verification-plan.md). On no business
+  # Existing facilities and the bureau (TC-20, TC-23; docs/cross-verification-schema.md). On no business
   # checklist item: what is declared, sanctioned and reported is reconciled by the cross-checks
   # (OB-01, OB-02, BA-01, BA-02), and the bureau report is obtained by the bank, not asked of
   # the customer. A loan against property asks for each existing loan's sanction letter and a bureau report.

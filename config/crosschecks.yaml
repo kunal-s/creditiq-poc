@@ -1,4 +1,5 @@
-# Cross-check rules (docs/functional-requirements.md F-19; docs/cross-verification-plan.md).
+# Cross-check rules (docs/functional-requirements.md F-19). Business banking runs these only when
+# verification_fields.yaml sets legacy_rules (docs/cross-verification-schema.md).
 # A publish from Administration → Settings writes its edits into this file (only the lines that change),
 # then publishes it: commit the file to share them.
 # Each rule names the fact it compares (`variable`, computed by engine/facts.py

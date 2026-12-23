@@ -9,7 +9,9 @@ Light on purpose: only the text a file carries is read (no OCR engine is loaded,
 extracted), in one process. A scanned page has no text and is left out; a file with none is listed as skipped.
 It answers one question: which files' page types or document boundaries a change to page typing moved.
 
-Snapshots name files and their page types: write them under the git-ignored workflow/ folder.
+Snapshots name files and their page types: write them under the git-ignored workflow/ folder. What is printed
+names a file only by the start of its hash, never by its name or path: a file's name often carries a PAN, a GSTIN
+or a person's name, and printed lines end up in logs. Look a hash up in the snapshot to find the file.
 """
 
 from __future__ import annotations
@@ -75,7 +77,7 @@ def snapshot(a) -> None:
             s = {"status": "crashed", "reason": f"{type(e).__name__}: {e}"[:300]}
         s["path"] = path
         out[sha] = s
-        print(f"{k:4d}/{len(files)} {time.perf_counter() - t:5.1f}s {s['status']:8s} {Path(path).name}", file=sys.stderr, flush=True)
+        print(f"{k:4d}/{len(files)} {time.perf_counter() - t:5.1f}s {s['status']:8s} {sha[:12]}", file=sys.stderr, flush=True)
         if a.limit and k >= a.limit:
             break
     Path(a.out).write_text(json.dumps({"folders": a.folders, "files": out}, indent=1, ensure_ascii=False))
@@ -103,7 +105,7 @@ def compare(a) -> None:
         if diff:
             lines.append(f"  pages: {' '.join(diff[:10])}{' ...' if len(diff) > 10 else ''}")
         if lines:
-            moved.append(f"\n## {c['path']}\n" + "\n".join(lines))
+            moved.append(f"\n## {sha[:12]}\n" + "\n".join(lines))
     print(f"{typed} typed files compared, {len(moved)} changed; {len(set(before) ^ set(after))} in only one snapshot")
     print("\n".join(moved))
 

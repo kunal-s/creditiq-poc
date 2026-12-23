@@ -2,7 +2,8 @@
 the store's append-only `model_log` table and as one JSON line on the `creditiq.model` logger.
 
 Never the prompt, the answer, the key or the Authorization header: the request is named by its
-recording key, and an error message is cut to 300 characters with key-like values redacted. Writing
+recording key, and an error message is cut to 300 characters with key-like values and personal data (PAN, Aadhaar,
+GSTIN, mobile number, email, long numbers) redacted. Writing
 the log never fails a call or slows it: any error is caught, warned about once, and the call goes on.
 The case and the run a call belongs to are carried in a ContextVar, set around one file's run
 (pipeline.py) and around a transactions request (api.py), so the provider never needs the store."""
@@ -37,6 +38,19 @@ _SECRETS = [
     (re.compile(r"(?i)(bearer\s+)([A-Za-z0-9._\-]+)"), r"\1[redacted]"),
 ]
 
+# Personal data an error or a refusal may quote from a document: replaced before anything is stored or printed.
+# Longest formats first (a GSTIN holds a PAN). A name has no format and is not caught: messages are also cut short.
+_PII = [
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
+    (re.compile(r"(?i)\b\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]\b"), "[gstin]"),
+    (re.compile(r"(?i)\b[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}\b"), "[cin]"),
+    (re.compile(r"(?i)\b[A-Z]{5}\d{4}[A-Z]\b"), "[pan]"),
+    (re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b"), "[ifsc]"),
+    (re.compile(r"\b[2-9]\d{3}[ -]\d{4}[ -]\d{4}\b"), "[aadhaar]"),
+    (re.compile(r"(?:\+91[ -]?|\b)[6-9]\d{9}\b"), "[mobile]"),
+    (re.compile(r"\b\d{9,18}\b"), "[number]"),
+]
+
 
 def console() -> None:
     """Make the JSON lines show in the service's console: uvicorn configures only its own loggers."""
@@ -65,7 +79,7 @@ def redact(message: str | None) -> str | None:
     if message is None:
         return None
     text = str(message)
-    for rx, sub in _SECRETS:
+    for rx, sub in _SECRETS + _PII:
         text = rx.sub(sub, text)
     return text[:300]
 

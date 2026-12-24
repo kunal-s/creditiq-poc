@@ -1,0 +1,40 @@
+Case:      LAP-2026-000011 · Loan against property
+Borrower:  Not yet confirmed
+As of:     2026-12-07 (in FY2027)        Amount asked: ₹75,00,000 (0.75 cr)
+Applicants: 2 (names and roles: get_parties)
+Years:     FY2025 audited, FY2026 audited   Next year (FY2028): no figures, nothing projected
+Documents (35):
+  D1  Audited financial statements      Apr 2024–Mar 2025   read
+  D2  Audited financial statements      Apr 2025–Mar 2026   read
+  D3  Income tax return                 Apr 2024–Mar 2025   read
+  D4  Income tax return                 Apr 2025–Mar 2026   read
+  D5  GSTR-3B                           Dec 2025            read
+  D6  GSTR-3B                           Jan 2026            read
+  D7  GSTR-3B                           Feb 2026            read
+  D8  GSTR-3B                           Mar 2026            read
+  D9  GSTR-3B                           Apr 2026            read
+  D10 GSTR-3B                           May 2026            read
+  D11 GSTR-3B                           Jun 2026            read
+  D12 GSTR-3B                           Jul 2026            read
+  D13 GSTR-3B                           Aug 2026            read
+  D14 GSTR-3B                           Sep 2026            read
+  D15 GSTR-3B                           Oct 2026            read
+  D16 GSTR-3B                           Nov 2026            read
+  D17 Bank statement                    Dec 2025–Nov 2026   read
+  D18 Provisional financial statements  Apr 2026–Sep 2026   read
+  D19 Udyam registration certificate                        read
+  D20 Application form                                      read
+  D21 PAN card                                              read
+  D22 PAN card                                              read
+  D23 Aadhaar (masked)                                      read
+  D24 Aadhaar (masked)                                      read
+  D25 Signature proof                                       read
+  D26 Signature proof                                       read
+  D27 GST registration certificate                          read
+  D28 Consumer bureau report                                read
+  D29 Consumer bureau report                                read
+  D30 Property title documents                              read
+  and 5 more
+Lines we hold (names only):
+  revenue_from_operations, total_expenses, depreciation, profit_after_tax, cash_profit, pat_margin, inventories, trade_receivables, short_term_loans_and_advances, total_assets
+Ratios on the spread: 24   Norms: 0   Cross-checks: 21   Parties: 2

@@ -1,0 +1,46 @@
+[importlinter]
+include_external_packages = True
+root_packages =
+    assistant
+
+[importlinter:contract:1]
+name = The assistant does not depend on the engine or the document service
+type = forbidden
+source_modules =
+    assistant
+forbidden_modules =
+    engine
+    ingestion
+
+[importlinter:contract:2]
+name = Requests flow down: api, then agent, then tools, then the engine client
+type = layers
+layers =
+    assistant.cli
+    assistant.api
+    assistant.agent
+    assistant.tools
+    assistant.case_card
+    assistant.engine_client
+ignored_imports =
+    assistant.tools -> assistant.identity
+
+[importlinter:contract:3]
+name = The text helpers import nothing of the service
+type = forbidden
+source_modules =
+    assistant.masking
+    assistant.numbers
+    assistant.formula
+    assistant.untrusted
+forbidden_modules =
+    assistant.api
+    assistant.agent
+    assistant.tools
+    assistant.case_card
+    assistant.engine_client
+    assistant.store
+    assistant.model
+    assistant.config
+    assistant.check
+    assistant.reply

@@ -1,0 +1,26 @@
+# The ratio master file: only ratios the engine does not already work out. Ratios on the spread
+# (config/statements.yaml `analysis:`) and the policy's ratios (config/policy.yaml `ratios:`) are read from the engine
+# and are never repeated here (a test checks this). Each entry takes the shape of a statements.yaml `analysis:` entry
+# (key, label, unit, expression, formula), plus `names` (other words a person uses for it) and `methods`, tried in
+# order after the first when a line the first needs is missing. Line names are spread line keys.
+# Drafted from the earlier assistant's formulas; to be approved by the credit team before use.
+ratios:
+  - key: debt-to-ebitda
+    label: Debt / EBITDA
+    unit: x
+    names: [debt to ebitda, debt / ebitda, debt-to-ebitda, leverage]
+    expression: total_borrowings / ebitda
+    formula: "Total borrowings ÷ EBITDA"
+    methods:
+      - {id: long-and-short-term, expression: (long_term_borrowings + short_term_borrowings) / ebitda, formula: "(Long-term + Short-term borrowings) ÷ EBITDA"}
+
+# Other words for ratios the engine already works out (its spread rows, including the derived "EBITDA margin" and
+# "Net profit margin", and the policy's norms), by the engine's key. The figure always comes from the engine.
+also_called:
+  pat_margin: [net margin, pat margin, pat %, profit margin, net profit ratio]
+  ebitda_margin: [ebitda %, ebitda ratio]
+  debt-equity: [debt to equity, debt equity ratio, gearing]
+  interest-coverage: [interest coverage ratio, interest cover, icr]
+  dscr: [debt service coverage, debt service coverage ratio]
+  roe: [return on net worth, ronw]
+  debtor-days: [receivable days, debtors days]

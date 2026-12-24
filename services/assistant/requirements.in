@@ -1,0 +1,12 @@
+# The case assistant service (services/assistant). Licences: MIT, BSD or Apache only (CLAUDE.md rule 10).
+fastapi            # MIT
+uvicorn            # BSD
+httpx              # BSD
+pydantic           # MIT
+pyyaml             # MIT
+python-ulid        # MIT
+# tests and checks
+pytest             # MIT
+pytest-asyncio     # Apache
+pytest-cov         # MIT
+import-linter      # BSD

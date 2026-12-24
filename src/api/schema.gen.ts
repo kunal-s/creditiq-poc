@@ -406,7 +406,7 @@ export interface paths {
     /**
      * Case Additional Information
      * @description What the case's documents print that no field and no table claimed, each item with its page (Story 6.5).
-     *     Read through the API; no screen shows it.
+     *     For the assistant; no screen shows it.
      */
     get: operations["case_additional_information_api_cases__case_id__additional_information_get"];
     put?: never;
@@ -802,7 +802,7 @@ export interface paths {
     };
     /**
      * Case Document Content
-     * @description One document's content, read through the API: what it is (or that it is not identified), its fields and extra
+     * @description One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra
      *     data with their pages and whether each is confirmed, its figures as statement lines, and its page text from the
      *     document service's page store, cut to config/app.yaml `document_content`. A bank statement's months count its
      *     returned cheques only for a reader who may see the bank conduct analysis (output.read, assessment open). Read-only.
@@ -4487,7 +4487,7 @@ export interface components {
     /**
      * DocumentFigures
      * @description The document's financial figures as statement lines by year, shaped like the spread (rows of lines, one cell per
-     *     column), so a ratio can be worked out from them the way it is from the spread.
+     *     column), so the assistant works a ratio out from them the way it does from the spread.
      */
     DocumentFigures: {
       /** Columns */
@@ -7125,7 +7125,7 @@ export interface components {
     };
     /**
      * MessageRequest
-     * @description A customer message to record for sending.
+     * @description A customer message the case assistant asks the host to record for sending.
      */
     MessageRequest: {
       /** Body */

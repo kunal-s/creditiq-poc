@@ -91,6 +91,9 @@ Provenance = Literal["declared", "borrower_supplied", "independent"]
 borrower, supplied by the borrower, or obtained independently (bureau, partner reports)."""
 
 
+SideRole = Literal["judged", "reference", "unstated"]
+
+
 class FindingSide(BaseModel):
     label: str
     value: str | float | None
@@ -104,6 +107,9 @@ class FindingSide(BaseModel):
     field_ids: list[str] = Field(default_factory=list)
     sources: list[str] = Field(default_factory=list)
     """The document types the value comes from (the RM's sourcing message is application_message)."""
+    role: SideRole = "judged"
+    """judged: compared; reference: shown beside the compared sources, never judged; unstated: a source
+    the check requires that states nothing for this period (no value)."""
 
 
 class EvidenceRow(BaseModel):
@@ -139,6 +145,9 @@ class SourceColumn(BaseModel):
     """Headings of `rows`."""
     rows: list[EvidenceRow] = Field(default_factory=list)
     """The extracted rows behind the value, and the lines excluded to reach it."""
+    role: SideRole = "judged"
+    """As its side's role: a reference source, or a required source that states nothing (its coverage
+    says why), is shown beside the compared ones and never judged."""
 
 
 class GapLeg(BaseModel):

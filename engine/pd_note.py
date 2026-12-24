@@ -141,11 +141,12 @@ def finding_values(f: Finding) -> _Fmt:
     for r in rows:
         cells = [f"{_lower(str(c))} {_written(v)}" for c, v in zip(columns, r.cells) if _written(v) not in MARKS]
         shown.append(f"{r.label} ({', '.join(cells)})" if cells else r.label)
-    sides = [_written(s.value) for s in f.sides if s.value not in (None, "")]
+    sides = [_written(s.value) for s in f.sides if s.value not in (None, "") and s.role == "judged"]
     items = _join(flagged)
     return _Fmt(explanation="", items=items, lenders=items, accounts=items, count=str(len(flagged)),
                 s="" if len(flagged) == 1 else "s", values=_join(list(dict.fromkeys(str(s.value) for s in f.sides
-                                                                                  if s.value not in (None, "")))),
+                                                                                  if s.value not in (None, "")
+                                                                                  and s.role == "judged"))),
                 left=sides[0] if sides else "", right=sides[1] if len(sides) > 1 else "", detail="; ".join(shown),
                 period=f.scope or "", subject=f.scope or "the borrower")
 

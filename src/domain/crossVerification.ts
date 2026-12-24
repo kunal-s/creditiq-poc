@@ -223,7 +223,10 @@ export function comparedColumns(f: Finding): SourceColumn[] {
 
 /** Whether the check waits for a person to review one of the values it compares. */
 export function awaitsReview(f: Finding): boolean {
-  return (f.columns ?? []).some((c) => c.awaiting_review) || f.sides.some((s) => s.awaiting_review);
+  return (
+    (f.columns ?? []).some((c) => c.awaiting_review && c.role === "judged") ||
+    f.sides.some((s) => s.awaiting_review && s.role === "judged")
+  );
 }
 
 /** Who holds the finding: whoever decided it, else whoever escalated it. */
@@ -306,12 +309,15 @@ export function diffSegments(value: string, reference: string): Segment[] {
 // --- The comparison tables: every check's figures side by side ---
 
 const stated = (s: FindingSide) => s.value !== null && s.value !== undefined && s.value !== "";
+/** A source the check compared, as opposed to one shown beside it (for reference, or a required
+ * source that states nothing for the period). */
+const compared = (s: FindingSide) => s.role === "judged";
 
 /** Whether a check stated any figure to compare, so it has a row in a comparison table. A check
  * with none (a set check such as directors and promoters, or one with nothing on file) is shown
  * as a card or a list row instead. */
 export function inComparison(item: XvItem): boolean {
-  return item.finding.sides.some(stated);
+  return item.finding.sides.some((s) => compared(s) && stated(s));
 }
 
 /** One row of a comparison table: a check's finding for one year, lender or account, with the
@@ -326,10 +332,18 @@ export type CompareTable = {
   rows: CompareRow[];
   /** Every figure is an amount, so the cells read as amounts. */
   amounts: boolean;
+  /** The columns shown for reference beside the compared ones. */
+  reference: string[];
 };
 
 /** One value a check found, with the sources that state it, for the agreement table. */
-export type AgreementGroup = { value: string; sides: FindingSide[]; differs: boolean };
+export type AgreementGroup = {
+  value: string;
+  sides: FindingSide[];
+  differs: boolean;
+  /** Shown beside the compared values for reference; never agrees or differs. */
+  reference: boolean;
+};
 
 /** A check with a single value to agree on (an identifier, the company's name): each distinct
  * value it found and the sources stating each. */
@@ -359,7 +373,12 @@ export function comparisonTables(items: XvItem[]): {
       agreement.push({ item: only, label: comparesText(only.finding), groups: groupsOf(only) });
       continue;
     }
-    const columns = [...new Set(group.flatMap((i) => i.finding.sides.map((s) => s.label)))];
+    const labels = [...new Set(group.flatMap((i) => i.finding.sides.map((s) => s.label)))];
+    // The columns shown for reference follow the sources compared, whatever period names them first.
+    const reference = labels.filter((c) =>
+      group.some((i) => i.finding.sides.some((s) => s.label === c && s.role === "reference")),
+    );
+    const columns = [...labels.filter((c) => !reference.includes(c)), ...reference];
     const rows = [...group]
       .sort((a, b) => scopeOrder.compare(a.finding.scope ?? "", b.finding.scope ?? ""))
       .map((item) => ({
@@ -368,23 +387,35 @@ export function comparisonTables(items: XvItem[]): {
         cells: columns.map((c) => item.finding.sides.find((s) => s.label === c && stated(s))),
       }));
     const amounts = group.every((i) =>
-      i.finding.sides.filter(stated).every((s) => typeof s.value === "number"),
+      i.finding.sides
+        .filter((s) => compared(s) && stated(s))
+        .every((s) => typeof s.value === "number"),
     );
-    tables.push({ key, title: comparesText(only.finding), columns, rows, amounts });
+    tables.push({ key, title: comparesText(only.finding), columns, rows, amounts, reference });
   }
   return { tables, agreement };
 }
 
-/** A check's distinct values, each with the sources stating it, the differing ones last. */
+/** A check's distinct values, each with the sources stating it, the differing ones last; then the
+ * values shown for reference, each on its own. */
 function groupsOf(item: XvItem): AgreementGroup[] {
   const groups = new Map<string, FindingSide[]>();
-  for (const side of item.finding.sides.filter(stated)) {
+  for (const side of item.finding.sides.filter((s) => compared(s) && stated(s))) {
     const value = String(side.value).trim();
     groups.set(value, [...(groups.get(value) ?? []), side]);
   }
-  return [...groups]
-    .map(([value, sides]) => ({ value, sides, differs: sides.some((s) => s.differs) }))
+  const judged = [...groups]
+    .map(([value, sides]) => ({
+      value,
+      sides,
+      differs: sides.some((s) => s.differs),
+      reference: false,
+    }))
     .sort((a, b) => Number(a.differs) - Number(b.differs));
+  const references = item.finding.sides
+    .filter((s) => s.role === "reference" && stated(s))
+    .map((s) => ({ value: String(s.value).trim(), sides: [s], differs: false, reference: true }));
+  return [...judged, ...references];
 }
 
 /** A figure in a comparison table: an amount without its currency (the table's title names it),
@@ -415,7 +446,13 @@ export function blockRank(items: XvItem[]): number {
  * not applicable, or a source not marked) it is left neutral. */
 export type SideStanding = "agrees" | "differs" | "none";
 
-export function sideStanding(outcome: FindingOutcome, differs: boolean | undefined): SideStanding {
+export function sideStanding(
+  outcome: FindingOutcome,
+  differs: boolean | undefined,
+  role: FindingSide["role"] = "judged",
+): SideStanding {
+  // A source shown beside the comparison (for reference, or stating nothing) is never coloured.
+  if (role !== "judged") return "none";
   if (outcome === "pass") return "agrees";
   if (outcome === "fail" && differs) return "differs";
   return "none";
@@ -442,6 +479,7 @@ export function sourceColumns(f: Finding): SourceColumn[] {
     awaiting_review: s.awaiting_review ?? false,
     field_ids: s.field_ids ?? [],
     evidence: s.evidence ?? [],
+    role: s.role,
     row_columns: [],
     rows: [],
   }));

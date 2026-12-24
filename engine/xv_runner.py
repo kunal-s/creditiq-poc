@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 
 from dataclasses import dataclass
+from dataclasses import replace as dc_replace
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -242,6 +243,48 @@ def _sides(result: "CompareResult", type_names: dict[str, str]) -> list[FindingS
     return out
 
 
+def _shown_beside(
+    vf: "VerificationField",
+    wr: "WindowResult",
+    sides: list[FindingSide],
+    type_names: dict[str, str],
+    exp: _Expected,
+) -> tuple[list[FindingSide], list, dict[str, str]]:
+    """What a window shows beside the sources it compared: each reference value, and each required
+    source that states nothing for the window. Returns those sides, the window's values with each
+    reference value under its side's label (so its block finds it), and why each such source is empty."""
+    taken = {s.label for s in sides}
+    extra: list[FindingSide] = []
+    values = []
+    for v in wr.values:
+        if v.role != "reference":
+            values.append(v)
+            continue
+        label = _source_label(v.doc_type, v.label, type_names)
+        if label in taken:  # a compared source of the same type, and no label of its own: name its field
+            spec = vf.sources[v.source_index]
+            label = f"{label} · {(spec.from_ or spec.derive or '').split('.')[-1].split(':')[-1].replace('_', ' ')}"
+        taken.add(label)
+        values.append(dc_replace(v, label=label))
+        extra.append(FindingSide(
+            label=label,
+            value=v.value if isinstance(v.value, (int, float)) else (str(v.value) if v.value is not None else None),
+            evidence=list(v.evidence), relies_on_manual=v.manual, awaiting_review=v.pending,
+            sources=[v.doc_type], role="reference",
+        ))
+    why: dict[str, str] = {}
+    for i in wr.missing_sources:
+        spec = vf.sources[i]
+        doc_type = spec.doc_type or ""
+        label = _source_label(doc_type, spec.label, type_names)
+        if not spec.enabled or spec.role != "judged" or label in taken:
+            continue
+        taken.add(label)
+        why[label] = "Does not state it" if doc_type in exp.on_file else "Not on file"
+        extra.append(FindingSide(label=label, value=None, sources=[doc_type], role="unstated"))
+    return extra, values, why
+
+
 def _slug(text: str) -> str:
     import re
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
@@ -279,6 +322,7 @@ def _columns(
     scope: str,
     exclusions: list | None = None,
     type_names: dict[str, str] | None = None,
+    notes: dict[str, str] | None = None,
 ) -> list[SourceColumn]:
     """The sources a window compared, as blocks side by side (F-19.7): each one's value, its
     provenance, what it covers and, for a value summed from months or returns, each of them with
@@ -290,8 +334,7 @@ def _columns(
     names = {s.label: (s.sources[0] if s.sources else "") for s in sides}
     by_label: dict[str, list] = {}
     for v in values:
-        if v.role != "reference":
-            by_label.setdefault(_source_label(v.doc_type, v.label, type_names or {}), []).append(v)
+        by_label.setdefault(_source_label(v.doc_type, v.label, type_names or {}), []).append(v)
     per_label: dict[str, int] = {}
     for s in sides:
         per_label[s.label] = per_label.get(s.label, 0) + 1
@@ -340,6 +383,8 @@ def _columns(
             except ValueError:
                 coverage = None
         own = side.label in labelled
+        # A required source with nothing for the period: why its block is empty.
+        coverage = (notes or {}).get(side.label) or coverage
         out.append(SourceColumn(
             key=(f"{doc_type}-{_slug(side.label)}" if own else doc_type) if per_label.get(side.label) == 1
             else f"{doc_type or 'source'}-{i}",
@@ -358,6 +403,7 @@ def _columns(
             evidence=[e for p in parts for e in p.evidence] if parts else list(side.evidence),
             row_columns=row_columns,
             rows=rows,
+            role=side.role,
         ))
     return out
 
@@ -379,7 +425,8 @@ def _gaps(sides: list[FindingSide], result: "CompareResult", outcome: str,
                               base=base, legs=f"{other} against {base}", breached=leg.breached,
                               tolerance=_tol_text(leg.limit)))
         return out
-    amounts = [s for s in sides if isinstance(s.value, (int, float)) and not isinstance(s.value, bool)]
+    amounts = [s for s in sides if s.role == "judged"
+               and isinstance(s.value, (int, float)) and not isinstance(s.value, bool)]
     if result.gap_pct is None or len(amounts) < 2:
         return []
     low = min(amounts, key=lambda s: float(s.value))  # type: ignore[arg-type]
@@ -501,6 +548,7 @@ def _window_to_finding(
         outcome, explanation, missing = _too_little(vf, exp, present, scope)
 
     sides = _sides(result, type_names)
+    beside, values, why = _shown_beside(vf, wr, sides, type_names, exp)
     return Finding(
         # A field checked once per statement line names the line in its id; any other keeps its id.
         id=stable_id("FND", case_id, vf.id, vf.line, scope) if vf.line else stable_id("FND", case_id, vf.id, scope),
@@ -514,13 +562,13 @@ def _window_to_finding(
         severity=vf.severity,  # type: ignore[arg-type]
         blocking=vf.blocking,
         explanation=explanation,
-        sides=sides,
         missing=missing,
         tolerance=tol_txt,
         config_version=cfg_version,
         compares=vf.title,
         amount=result.gap_abs,
-        columns=_columns(sides, wr.values, provenance or {}, scope, exclusions, type_names),
+        sides=sides + beside,
+        columns=_columns(sides + beside, values, provenance or {}, scope, exclusions, type_names, why),
         gaps=_gaps(sides, result, outcome, type_names, tolerances),
         gap_tolerance=tol_txt,
     )

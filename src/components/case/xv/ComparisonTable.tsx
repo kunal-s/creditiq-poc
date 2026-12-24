@@ -126,6 +126,7 @@ export function FigureBlocks({
                   {table.columns.map((column) => (
                     <th key={column} scope="col" className={cn(headCell, "text-right")}>
                       {column}
+                      <ReferenceMark shown={table.reference.includes(column)} />
                     </th>
                   ))}
                   <th scope="col" className={headCell}>
@@ -274,6 +275,7 @@ export function CheckTable({
                   className={cn(headCell, table.amounts && "text-right")}
                 >
                   {column}
+                  <ReferenceMark shown={table.reference.includes(column)} />
                 </th>
               ))}
               <th scope="col" className={headCell}>
@@ -375,6 +377,7 @@ export function AgreementTable({
                         {group.differs && (
                           <span className="sr-only">{t("crossVerification.column.differs")}</span>
                         )}
+                        <ReferenceMark shown={group.reference} />
                         <Documents caseId={caseId} sides={group.sides} />
                       </li>
                     ))}
@@ -386,6 +389,20 @@ export function AgreementTable({
         </StackTable>
       </div>
     </section>
+  );
+}
+
+/** Marks a column or value shown beside the comparison for reference: never compared. */
+function ReferenceMark({ shown }: { shown: boolean }) {
+  if (!shown) return null;
+  // The space keeps the words apart where the heading is read as text (a stacked row's label).
+  return (
+    <>
+      {" "}
+      <span className="ml-1 inline-block align-middle" data-testid="xv-reference">
+        <Chip tone="muted">{t("crossVerification.column.reference")}</Chip>
+      </span>
+    </>
   );
 }
 
@@ -555,7 +572,8 @@ function Cell({
   const page = side?.evidence?.[0];
   const trace = side ? evidenceRequest(caseId, side.evidence ?? []) : null;
   // A source that states nothing is not coloured.
-  const standing: SideStanding = side && text ? sideStanding(outcome, side.differs) : "none";
+  const standing: SideStanding =
+    side && text ? sideStanding(outcome, side.differs, side.role) : "none";
   return (
     <td
       // On a phone a row is a card of its values: a source that states nothing is left out.

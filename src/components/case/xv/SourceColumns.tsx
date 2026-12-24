@@ -122,8 +122,11 @@ function ColumnCell({
   // wider columns show the provenance at the top right and the value at full size. A long label
   // (the documents of a group that agrees) keeps the full width, the provenance under it.
   const longLabel = column.label.length > LONG_LABEL;
-  const standing = sideStanding(outcome, column.differs);
+  const standing = sideStanding(outcome, column.differs, column.role);
+  // A required source that states nothing for the period: its block says why, in place of a value.
+  const unstated = column.role === "unstated";
   const coverage =
+    !unstated &&
     column.coverage &&
     !(first && column.coverage === t("crossVerification.column.page", { page: first.page }))
       ? column.coverage
@@ -151,36 +154,49 @@ function ColumnCell({
         <p className="field-label min-w-0 break-words">{column.label}</p>
         <ProvenanceTags provenance={column.provenance ?? []} />
       </div>
-      <p
-        className={cn(
-          "tabular mt-1 break-words text-[16px] font-semibold leading-tight @min-[16.5rem]:text-[19px]",
-          column.differs && !marked ? "text-critical-text" : "text-foreground",
-        )}
-        data-testid="xv-column-value"
-      >
-        {marked
-          ? segments.map((s, i) =>
-              s.differs ? (
-                <mark
-                  key={i}
-                  className="rounded-sm bg-critical-soft px-px text-critical-text underline decoration-destructive/60 decoration-2 underline-offset-4"
-                  data-testid="xv-diff"
-                >
-                  {s.text}
-                </mark>
-              ) : (
-                <span key={i}>{s.text}</span>
-              ),
-            )
-          : columnValue(column)}
-      </p>
+      {unstated ? (
+        <p
+          className="mt-1 break-words text-[13px] text-muted-foreground"
+          data-testid="xv-column-unstated"
+        >
+          {column.coverage}
+        </p>
+      ) : (
+        <p
+          className={cn(
+            "tabular mt-1 break-words text-[16px] font-semibold leading-tight @min-[16.5rem]:text-[19px]",
+            column.differs && !marked ? "text-critical-text" : "text-foreground",
+          )}
+          data-testid="xv-column-value"
+        >
+          {marked
+            ? segments.map((s, i) =>
+                s.differs ? (
+                  <mark
+                    key={i}
+                    className="rounded-sm bg-critical-soft px-px text-critical-text underline decoration-destructive/60 decoration-2 underline-offset-4"
+                    data-testid="xv-diff"
+                  >
+                    {s.text}
+                  </mark>
+                ) : (
+                  <span key={i}>{s.text}</span>
+                ),
+              )
+            : columnValue(column)}
+        </p>
+      )}
       {(standing !== "none" ||
+        column.role === "reference" ||
         column.differs ||
         column.relies_on_manual ||
         column.awaiting_review) && (
         <p className="mt-1.5 flex flex-wrap gap-1">
           {standing === "agrees" && (
             <Chip tone="positive">{t("crossVerification.column.agrees")}</Chip>
+          )}
+          {column.role === "reference" && (
+            <Chip tone="muted">{t("crossVerification.column.reference")}</Chip>
           )}
           {column.differs && <Chip tone="critical">{t("crossVerification.column.differs")}</Chip>}
           {column.relies_on_manual && (

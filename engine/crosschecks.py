@@ -1352,7 +1352,8 @@ def _lap_evaluator(variable: str) -> Callable[[Context, CrossCheckRule], list[Fi
 def evidence_of(f: Finding) -> dict:
     """The figures a decision on a finding rests on: each side's value and each row of its comparison, by label.
     Pages and positions are left out, so reading a document again does not change it; a revised figure does."""
-    return {"sides": {s.label: [s.value] for s in f.sides},
+    # A reference value is shown, never judged: a change to it alone does not reopen a decision.
+    return {"sides": {s.label: [s.value] for s in f.sides if s.role != "reference"},
             "rows": {r.label: list(r.cells) for r in (f.detail.rows if f.detail else [])}}
 
 

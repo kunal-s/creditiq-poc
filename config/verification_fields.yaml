@@ -133,12 +133,12 @@ verification_fields:
                         compare: {method: none}}
     sources:
       - {from: audited_financial_statements.line:revenue_from_operations, grain: year, combine: as_is}
-      - {from: income_tax_return.line:turnover,                           grain: year, combine: as_is}
+      - {from: income_tax_return.line:turnover, grain: year, combine: as_is, optional: true}
       - {from: gstr_9.total_outward_taxable_value,                        grain: year, combine: as_is, optional: true}
       - {from: gstr_3b.outward_supplies.taxable_value, rows: gst_outward, grain: return_period, combine: sum}
       # Bank credits include GST and receipts outside turnover: held to the wider bank band.
-      - {derive: cleansed_credits,                      grain: month, combine: sum, coverage: every_account,
-         tolerance: bank_band}
+          # Bank credits include GST and receipts outside turnover: held to the wider bank band.
+      - {derive: cleansed_credits, grain: month, combine: sum, coverage: every_account, tolerance: bank_band, optional: true}
 
   - id: VF-07
     title: Profit before tax
@@ -151,8 +151,8 @@ verification_fields:
     sources:
       - {from: audited_financial_statements.line:profit_before_tax, grain: year, combine: as_is}
       - {from: income_tax_return.line:profit_before_tax,            grain: year, combine: as_is}
-      - {from: income_tax_return.gross_total_income,                grain: year, combine: as_is, role: reference}
-      - {from: itr_acknowledgement.total_income,                    grain: year, combine: as_is, role: reference, optional: true}
+      - {from: income_tax_return.gross_total_income, grain: year, combine: as_is, role: reference, label: ITR gross total income, enabled: false}
+      - {from: itr_acknowledgement.total_income, grain: year, combine: as_is, role: reference, optional: true, label: ITR acknowledgement total income, enabled: false}
 
   - id: VF-08
     title: Prior-year figures

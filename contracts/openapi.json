@@ -8601,6 +8601,16 @@
             "title": "Relies On Manual",
             "type": "boolean"
           },
+          "role": {
+            "default": "judged",
+            "enum": [
+              "judged",
+              "reference",
+              "unstated"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
           "sources": {
             "items": {
               "type": "string"
@@ -18661,6 +18671,16 @@
             "default": false,
             "title": "Relies On Manual",
             "type": "boolean"
+          },
+          "role": {
+            "default": "judged",
+            "enum": [
+              "judged",
+              "reference",
+              "unstated"
+            ],
+            "title": "Role",
+            "type": "string"
           },
           "row_columns": {
             "items": {

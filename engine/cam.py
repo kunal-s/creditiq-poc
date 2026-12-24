@@ -323,7 +323,8 @@ def finding_evidence(f: Finding, threshold: float = 0.85, naming=None) -> list[E
     flagged = [r.label for r in f.detail.rows if r.flagged] if f.detail else []
     out: list[Evidence] = []
     absent: list[str] = []
-    for column in f.columns:
+    # A memo cites the sources a finding compared, not one shown beside them for reference.
+    for column in (c for c in f.columns if c.role == "judged"):
         if flagged:
             named = [e for label in flagged for r in _naming(column.rows, label, threshold) for e in r.evidence]
             documents = {e.document_id for r in column.rows for e in r.evidence}

@@ -7,7 +7,7 @@
 // them. Submission is blocked while a blocking discrepancy is open. The board is the engine's
 // view: the screen ranks, measures, counts and decides nothing itself.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { Evidence, SessionUser, XvItem } from "../src/api/types";
+import type { Evidence, FindingSide, SessionUser, SourceColumn, XvItem } from "../src/api/types";
 import {
   ANALYST,
   DOCUMENTS,
@@ -971,6 +971,90 @@ test("a check of amounts is a block a year, its sources side by side, a sum's mo
   const stacked = await columns.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().y));
   expect(stacked[1]!).toBeGreaterThan(stacked[0]!);
   expect(stacked[2]!).toBeGreaterThan(stacked[1]!);
+});
+
+test("a source for reference and a required source that states nothing are shown, never judged", async ({
+  page,
+}) => {
+  // VF-07 compares the audited statements with the ITR; the ITR's gross total income is shown for
+  // reference, and in the earlier year the ITR states nothing.
+  const afs = xvSide("Audited financial statements", 97_195_000, [
+    { document_id: "doc-bs", page: 12 },
+  ]);
+  const itr = xvSide("Income tax return", 97_195_000, [{ document_id: "doc-itr", page: 2 }]);
+  const gti = xvSide("ITR gross total income", 99_000_000, [{ document_id: "doc-itr", page: 2 }], {
+    role: "reference",
+  });
+  const year = (id: string, scope: string, sides: FindingSide[], columns: SourceColumn[]) =>
+    xvItem(
+      xvFinding({
+        id,
+        rule_id: "VF-07",
+        title: `Profit before tax · ${scope}`,
+        compares: "Profit before tax",
+        area: "turnover",
+        outcome: "pass",
+        severity: "moderate",
+        blocking: false,
+        scope,
+        explanation: "",
+        sides,
+        columns,
+      }),
+    );
+  const rules = [...XV_RULES, ["VF-07", "turnover"]] as typeof XV_RULES;
+  const api = new MockApi();
+  api.xvRules = rules;
+  api.boards.set(
+    KESTREL,
+    xvView(
+      KESTREL,
+      [
+        ...kestrelBoard().items.filter((i) => i.finding.area !== "turnover"),
+        year(
+          "p-2425",
+          "2024-25",
+          [afs, gti, xvSide("Income tax return", null, [], { role: "unstated" })],
+          [],
+        ),
+        year(
+          "p-2526",
+          "2025-26",
+          [afs, itr, gti],
+          [
+            xvColumn("audited_financial_statements", afs.label, afs.value, { unit: "inr" }),
+            xvColumn("income_tax_return", itr.label, itr.value, { unit: "inr" }),
+            xvColumn("gti", gti.label, gti.value, { unit: "inr", role: "reference" }),
+          ],
+        ),
+      ],
+      undefined,
+      rules,
+    ),
+  );
+  await openBoard(page, api);
+  await showArea(page, "turnover");
+  const check = section(page, "turnover").locator(
+    '[data-testid="xv-compare-table"][data-rule="VF-07"]',
+  );
+  // Every configured source is named on the card.
+  await expect(check).toContainText(
+    "Audited financial statements, Income tax return, ITR gross total income",
+  );
+  // The latest year: the two compared sources agree; the reference is neutral and says so.
+  const block = check.getByTestId("xv-compare-block");
+  await expect(block.locator('[data-testid^="xv-column-"][data-standing="agrees"]')).toHaveCount(2);
+  const reference = block.getByTestId("xv-column-gti");
+  await expect(reference).toHaveAttribute("data-standing", "none");
+  await expect(reference).toContainText("For reference");
+  await expect(reference).not.toContainText("Agrees");
+  // The earlier year: the reference cell is not coloured, the ITR's cell is empty, and the column
+  // is marked in the table's head.
+  const earlier = check.getByTestId("xv-other-periods");
+  await expect(earlier.getByTestId("xv-reference")).toHaveCount(1);
+  await expect(
+    earlier.locator('[data-testid="xv-compare-cell"][data-standing="agrees"]'),
+  ).toHaveCount(1);
 });
 
 test("a check of amounts is one card: the latest completed year first, its other periods below", async ({

@@ -1294,6 +1294,7 @@ export function xvColumn(
     evidence: [],
     row_columns: [],
     rows: [],
+    role: "judged",
     ...extra,
   };
 }
@@ -1323,6 +1324,7 @@ export function xvSide(
     relies_on_manual: false,
     awaiting_review: false,
     field_ids: [],
+    role: "judged",
     ...extra,
   };
 }

@@ -133,8 +133,8 @@ def record_run(conn: sqlite3.Connection, case_id: str, findings: list[Finding], 
     rules = list(rules)
     prev = conn.execute("SELECT run_no FROM crosscheck_runs WHERE case_id = ?", (case_id,)).fetchone()
     run_no = (prev["run_no"] if prev else 0) + 1
-    compared = {s for f in findings for c in f.columns for s in c.sources}
-    compared |= {s for f in findings for side in f.sides for s in side.sources}
+    compared = {s for f in findings for c in f.columns if c.role == "judged" for s in c.sources}
+    compared |= {s for f in findings for side in f.sides if side.role == "judged" for s in side.sources}
     sources = compared & set(types)
     conn.execute(
         """INSERT INTO crosscheck_runs (case_id, run_no, run_at, rules, sources) VALUES (?, ?, ?, ?, ?)

@@ -256,3 +256,85 @@ def test_b25_an_overdue_or_an_adverse_classification_on_the_bureau_is_reported(c
     assert conduct.outcome == "fail"
     assert [s.label for s in conduct.sides if s.differs] == ["Asset classification"]
     assert '"SMA-1"' in conduct.explanation and "Suit filed" not in conduct.explanation
+
+
+# --- Every configured source on the board: reference values and required sources that state nothing ---
+
+
+def _itr(root: Path, case_id: str, *, profit: int | None, gross_total_income: int | None) -> str:
+    rows = [] if profit is None else [{"particulars": "Net Profit Before Tax as per P & L a/c", "amount": profit}]
+    fields: dict = {"pan": "AAACK1234F", "assessment_year": "2026-27", "income_computation": rows}
+    if gross_total_income is not None:
+        fields["gross_total_income"] = gross_total_income
+    return add_doc(root, case_id, "income_tax_return", fields)
+
+
+def test_a_reference_source_is_shown_beside_the_compared_ones_and_never_judged(client: TestClient,
+                                                                               published_data_root: Path):
+    analyst = sign_in(client, ANALYST)
+    case_id = make_case(client, analyst, published_data_root, borrower="Kestrel Tools Pvt Ltd")
+    audited(published_data_root, case_id)
+    # Gross total income far from the profit: shown for reference, so the check still agrees.
+    _itr(published_data_root, case_id, profit=7_500_000, gross_total_income=9_900_000)
+    _refresh(published_data_root, case_id)
+    [year] = [f for f in _findings(published_data_root, case_id, "VF-07") if f.scope == "2025-26"]
+    assert year.outcome == "pass"
+    reference = next(s for s in year.sides if s.role == "reference")
+    assert (reference.label, reference.value, reference.differs) == ("ITR gross total income", 9_900_000, False)
+    assert [s.role for s in year.sides].count("judged") == 2
+    column = next(c for c in year.columns if c.label == "ITR gross total income")
+    assert column.role == "reference" and column.value == 9_900_000 and column.evidence
+    assert all("gross total income" not in g.label.lower() for g in year.gaps)
+
+
+def test_a_required_source_that_states_nothing_for_a_year_is_shown_empty_with_why(client: TestClient,
+                                                                                 published_data_root: Path):
+    case_id = _turnover_case(client, published_data_root, 0.0)
+    [year] = [f for f in _findings(published_data_root, case_id, "VF-05") if f.scope == "2025-26"]
+    assert year.outcome == "pass"
+    itr = next(s for s in year.sides if s.label == "Income tax return")
+    assert (itr.role, itr.value) == ("unstated", None)
+    assert next(c for c in year.columns if c.label == "Income tax return").coverage == "Not on file"
+
+    # On file, but without a turnover line: it does not state it.
+    _itr(published_data_root, case_id, profit=7_500_000, gross_total_income=None)
+    _refresh(published_data_root, case_id)
+    [year] = [f for f in _findings(published_data_root, case_id, "VF-05") if f.scope == "2025-26"]
+    assert year.outcome == "pass"
+    assert next(c for c in year.columns if c.label == "Income tax return").coverage == "Does not state it"
+
+
+def test_a_reference_source_of_a_compared_sources_type_is_named_by_its_field():
+    from engine.xv_combine import CombinedValue
+    from engine.xv_config import VerificationField
+    from engine.xv_evaluate import WindowResult
+    from engine.xv_runner import _Expected, _shown_beside
+    from engine.contracts import FindingSide
+
+    vf = VerificationField.model_validate({
+        "id": "VF-90", "title": "Profit", "area": "turnover",
+        "windows": {"completed_years": {"count": 1, "compare": {"method": "amount", "limit": {"percent": 10}}}},
+        "sources": [{"from": "income_tax_return.line:profit_before_tax", "grain": "year", "combine": "as_is"},
+                    {"from": "income_tax_return.gross_total_income", "grain": "year", "combine": "as_is",
+                     "role": "reference"}]})
+    value = CombinedValue(source_index=1, doc_type="income_tax_return", period_key="2026-03-31", value=5.0,
+                          grain="year", role="reference")
+    wr = WindowResult(scope="2025-26", period_key="2026-03-31", result=None, values=[value])  # type: ignore[arg-type]
+    names = {"income_tax_return": "Income tax return"}
+    judged = [FindingSide(label="Income tax return", value=4.0, sources=["income_tax_return"])]
+    [side], values, _ = _shown_beside(vf, wr, judged, names, _Expected(set(), set(), names))
+    assert side.label == "Income tax return · gross total income" and side.role == "reference"
+    assert values[0].label == side.label
+
+
+def test_a_changed_reference_value_alone_does_not_change_a_decisions_evidence():
+    from engine.contracts import Finding, FindingSide
+    from engine.crosschecks import evidence_of
+
+    def finding(reference: float) -> Finding:
+        return Finding(id="f", case_id="c", rule_id="VF-07", title="t", area="turnover", outcome="fail",
+                       severity="moderate", blocking=False, explanation="", config_version="v", sides=[
+                           FindingSide(label="Audited financial statements", value=1.0),
+                           FindingSide(label="ITR gross total income", value=reference, role="reference")])
+
+    assert evidence_of(finding(5.0)) == evidence_of(finding(9.0))

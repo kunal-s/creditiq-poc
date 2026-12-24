@@ -518,7 +518,7 @@ class TestSourceColumns:
     PROVENANCE = {"audited_financial_statements": "borrower_supplied", "gstr_3b": "independent",
                   "bank_statement": "independent"}
     NAMES = {"audited_financial_statements": "Audited financial statements", "gstr_3b": "GSTR-3B",
-             "bank_statement": "Bank statement"}
+             "bank_statement": "Bank statement", "income_tax_return": "Income tax return"}
 
     def _window(self, gst_months=12):
         from engine.contracts import Evidence
@@ -557,13 +557,13 @@ class TestSourceColumns:
     def test_a_block_per_source_in_order_with_provenance(self):
         wr, total = self._window()
         f = self._finding(wr)
-        assert [c.key for c in f.columns] == ["audited_financial_statements", "gstr_3b"]
-        assert [c.label for c in f.columns] == ["Audited financial statements", "GSTR-3B"]
-        assert [c.provenance for c in f.columns] == [["borrower_supplied"], ["independent"]]
+        assert [c.key for c in f.columns] == ["audited_financial_statements", "gstr_3b", "income_tax_return"]
+        assert [c.label for c in f.columns] == ["Audited financial statements", "GSTR-3B", "Income tax return"]
+        assert [c.provenance for c in f.columns] == [["borrower_supplied"], ["independent"], []]
         assert all(c.unit == "inr" for c in f.columns)
         assert [c.value for c in f.columns] == [s.value for s in f.sides]
-        # A reference value (not judged) is not a block.
-        assert "income_tax_return" not in [c.key for c in f.columns]
+        # A reference value (not judged) is a block after the compared ones, marked as such.
+        assert [c.role for c in f.columns] == ["judged", "judged", "reference"]
 
     def test_a_summed_value_lists_its_months_and_the_total(self):
         wr, total = self._window()
@@ -596,7 +596,8 @@ class TestSourceColumns:
         wr, total = self._window()
         f = self._finding(wr)
         assert f.outcome == "pass"
-        assert [s.value for s in f.sides] == [total, total]
+        assert [s.value for s in f.sides if s.role == "judged"] == [total, total]
+        assert [(s.value, s.differs) for s in f.sides if s.role == "reference"] == [(1.0, False)]
 
     def test_whole_years_keep_the_months_they_add(self):
         from engine.xv_combine import CombinedValue, _whole_years

@@ -674,6 +674,7 @@ crossVerification:
     pages: "{n} pages"
     agrees: Agrees
     differs: Differs
+    reference: For reference
     manual: Relies on a person's entry
     awaitingReview: Waiting for review
     reviewHint: Open the value at its page, to confirm or correct it.

@@ -6,10 +6,11 @@
 # API, no api-version), `deployment` is the deployment's name (sent as the request's model), `model` stays the
 # model id (the call log, the prices and the names on Model usage use it), and api_key_env is
 # AZURE_OPENAI_API_KEY (workflow/private/azure.env).
-provider: openai
-model: gpt-5.4-nano          # confirm the exact id against the provider before first live use
-base_url: https://api.openai.com/v1
-api_key_env: OPENAI_API_KEY
+provider: azure
+model: gpt-4.1-mini
+base_url: https://rbl-credit-iq-south-india.services.ai.azure.com/openai/v1
+deployment: gpt-4.1-mini
+api_key_env: AZURE_OPENAI_API_KEY
 temperature: 0
 seed: 1
 timeout_s: 120

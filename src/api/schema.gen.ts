@@ -5367,6 +5367,12 @@ export interface components {
        * @default false
        */
       relies_on_manual: boolean;
+      /**
+       * Role
+       * @default judged
+       * @enum {string}
+       */
+      role: "judged" | "reference" | "unstated";
       /** Sources */
       sources?: string[];
       /** Value */
@@ -8916,6 +8922,12 @@ export interface components {
        * @default false
        */
       relies_on_manual: boolean;
+      /**
+       * Role
+       * @default judged
+       * @enum {string}
+       */
+      role: "judged" | "reference" | "unstated";
       /** Row Columns */
       row_columns?: string[];
       /** Rows */

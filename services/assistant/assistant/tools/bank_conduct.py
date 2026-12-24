@@ -63,6 +63,7 @@ async def get_bank_conduct(ctx: ToolContext, args: dict) -> dict:
                          "months": {m["month"]: ctx.amount(m.get("salary")) for m in months if m.get("salary")}}
     if "statutory" in topics:
         out["statutory"] = {m["month"]: m.get("statutory") for m in months if m.get("statutory")}
+        out["statutory_note"] = "the day of the month each tax was paid; whether it was late is in flags"
     if "promoter" in topics:
         out["promoter"] = {"in": ctx.amount(body.get("promoter_in")), "out": ctx.amount(body.get("promoter_out"))}
     if "balances" in topics:
@@ -82,8 +83,13 @@ async def get_bank_conduct(ctx: ToolContext, args: dict) -> dict:
         out["round_trips"] = {"count": len(trips), "items": [
             {"party": ctx.text(t.get("party"), name=True), "in": ctx.amount(t.get("in_amount")),
              "out": ctx.amount(t.get("out_amount")), "docs": ctx.docs(t.get("evidence"), 2)} for t in trips[:5]]}
-    if "flags" in topics:
+    flags = [f for f in body.get("flags") or [] if isinstance(f, dict)]
+    if "flags" not in topics:
+        # The engine's flags on a topic asked for come with it: asked about statutory dues alone, the tool gave the
+        # day GST was paid (the 25th) without the flag that says it is due by the 20th, and the answer said "on time".
+        stems = [t.rstrip("s") for t in topics]
+        flags = [f for f in flags if any(st in str(f.get("kind") or "") for st in stems)]
+    if "flags" in topics or flags:
         out["flags"] = [{"kind": f.get("kind"), "severity": f.get("severity"), "message": ctx.text(f.get("message")),
-                         "month": f.get("month"), "docs": ctx.docs(f.get("evidence"), 2)}
-                        for f in body.get("flags") or [] if isinstance(f, dict)]
+                         "month": f.get("month"), "docs": ctx.docs(f.get("evidence"), 2)} for f in flags]
     return out

@@ -18,7 +18,7 @@ MAX_FLAGS = 12
 FLAGS_NOTE = "documents whose printed name matches no party on this case, or another party, as flagged when read"
 
 
-def _side(ctx: ToolContext, s: dict) -> dict:
+def _side(ctx: ToolContext, s: dict, money: bool = False) -> dict:
     # The engine's `differs` marks the side a failed check is about, not values that differ: for "property is not on
     # another appraisal" it marks the other appraisals that hold the same property. Passed on as "differs", it was
     # read as "the values differ" and the answer said the opposite of the check.
@@ -28,8 +28,18 @@ def _side(ctx: ToolContext, s: dict) -> dict:
     shown = ctx.text(value) if isinstance(value, str) else value
     side = {"label": label, "value": shown, "docs": ctx.docs(s.get("evidence")), "flagged": bool(s.get("differs"))}
     if label and shown is not None:
-        side["says"] = f"{label}: {_grouped(shown) if isinstance(shown, (int, float)) else shown}"
+        if money and isinstance(shown, (int, float)) and not isinstance(shown, bool):
+            # A check with a rupee gap compares rupees: written out with the display unit, as every other tool does
+            # ("₹2,12,69,71,000 (212.70 cr)"). Given the grouped figure alone, the model wrote "₹21,26,97,100
+            # (212.70 cr)": a digit lost in the regrouping.
+            side["says"] = f"{label}: {ctx.amount(shown)['text']}"
+        else:
+            side["says"] = f"{label}: {_grouped(shown) if isinstance(shown, (int, float)) else shown}"
     return side
+
+
+def _number(v: object) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def _grouped(n: float) -> str:
@@ -45,12 +55,17 @@ def _stem(word: str) -> str:
 def _entry(ctx: ToolContext, item: dict, f: dict) -> dict:
     decision = ((item.get("escalation") and "escalate") or (item.get("decision") or {}).get("decision") or "none")
     title = ctx.text(str(f.get("title") or ""))
+    gaps = [g for g in f.get("gaps") or [] if isinstance(g, dict)]
+    money = any(_number(g.get("amount")) for g in gaps)     # a gap in rupees: the sides it compares are rupees
     out = {
         "title": title, "area": f.get("area"), "outcome": f.get("outcome"),
         "severity": f.get("severity"), "blocking": bool(f.get("blocking")),
-        "sides": [_side(ctx, s) for s in f.get("sides") or [] if isinstance(s, dict)],
+        "sides": [_side(ctx, s, money) for s in f.get("sides") or [] if isinstance(s, dict)],
         "gap": [{"label": ctx.text(g.get("label")), "amount": g.get("amount"), "pct": g.get("pct"),
-                 "breached": bool(g.get("breached"))} for g in f.get("gaps") or [] if isinstance(g, dict)],
+                 "breached": bool(g.get("breached")),
+                 **({"says": f"{ctx.text(g.get('label'))}: {ctx.amount(g['amount'])['text']}"
+                             + (f", {g['pct']}%" if _number(g.get("pct")) else "")}
+                    if _number(g.get("amount")) else {})} for g in gaps],
         "missing": [ctx.text(m) for m in f.get("missing") or []], "decision": decision}
     if f.get("outcome") == "fail" and title:
         # A check's title says what should hold. Failed "Property is not on another appraisal" (three other
@@ -123,7 +138,16 @@ def _checks(ctx: ToolContext, args: dict, read: Read) -> dict:
                 "checks_note": "call again with check set to a title below for its sides; none is named so, all are listed"}
     pool = named if wanted else every
     if not args.get("only_open"):
-        return {"checks": pool}
+        if wanted:
+            return {"checks": pool}
+        # Every check at once: the failed ones in full and first, the rest in short. Given all in full, a case with
+        # 27 checks was cut at the result limit, the failed turnover checks after the identity ones were lost, and
+        # the answer said the promoter check was the only one that failed.
+        full = {k: e for k, e in pool.items() if e["outcome"] == "fail"}
+        short = {k: {f: e[f] for f in ("title", "area", "outcome", "decision")} for k, e in pool.items() if k not in full}
+        return {"checks": {**full, **short},
+                **({"checks_note": "failed checks in full; the rest in short (call again with check set to a title "
+                                   "for its sides)"} if short and full else {})}
     opened = {k: e for k, e in pool.items() if _is_open(e)}
     if opened or not wanted:
         return {"checks": opened} if opened else {"checks": {}, "note": "no cross-check is failed and still open"}

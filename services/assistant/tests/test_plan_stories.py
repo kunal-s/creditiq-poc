@@ -58,7 +58,11 @@ def test_one_log_line_per_turn_without_question_answer_or_token(harness):
     lines = [json.loads(line) for line in keep.lines if line.startswith("{")]
     turns = [line for line in lines if line.get("event") == "turn"]
     assert len(turns) == 1 and turns[0]["tools"] == ["get_parties"] and turns[0]["case_id"] == CASE
-    assert set(turns[0]) == {"event", "chat_id", "message_id", "user_id", "case_id", "rounds", "tools", "confidence", "ms", "error"}
+    assert set(turns[0]) == {"event", "chat_id", "message_id", "user_id", "case_id", "rounds", "tools", "confidence",
+                             "tokens", "stopped_by", "ms", "error"}
+    steps = [line for line in lines if line.get("event") == "step"]       # the trace's steps, joined by message_id
+    assert [s["kind"] for s in steps] == ["model", "tools", "model"]
+    assert {s["message_id"] for s in steps} == {turns[0]["message_id"]}
     assert "director" not in err and "Meera" not in err and TOKEN not in err
 
 

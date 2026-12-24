@@ -196,6 +196,11 @@ class Runner:
         self._ran = 0
         self.limit_reached = False
 
+    @property
+    def exhausted(self) -> bool:
+        """True once max_tool_calls tool calls have run: the answer must then come from their results."""
+        return self._ran >= self.limits.max_tool_calls
+
     def _next_r(self) -> str:
         self._counter += 1
         return f"R{self._counter}"

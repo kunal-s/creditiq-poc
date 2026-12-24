@@ -92,6 +92,22 @@ def spread_ratios(spread: dict) -> dict[str, dict]:
     return found
 
 
+def _norm_figures(ctx: ToolContext, norm: dict) -> dict:
+    """The figures a policy norm was worked from, by their labels ("Annual instalments on existing facilities"), in
+    the shape of a spread ratio's `figures`. Without them a model asked why a norm falls short fills the formula in
+    from other lines (finance costs for instalments) and explains it wrongly."""
+    out: dict = {}
+    for i in norm.get("inputs") or []:
+        value = i.get("value") if isinstance(i, dict) else None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue                     # a figure the engine gives as text or not at all: nothing to show
+        label = ctx.text(i.get("label") or i.get("name"))
+        if label:
+            out[label] = ctx.amount(value) if norm.get("unit") != "count" and i.get("unit", "inr") == "inr" \
+                else {"value": value, "unit": i.get("unit")}
+    return out
+
+
 def _spread_ratio(ctx: ToolContext, spread: dict, row: dict, picked: list[Year]) -> dict:
     out = {}
     for y in picked:
@@ -172,6 +188,8 @@ async def _calculate(ctx: ToolContext, args: dict) -> dict:
                     if n.get("actual") is None:
                         entry["missing"] = [ctx.text(m) for m in n.get("missing") or []] or ["no value"]
                         entry["reason"] = ctx.text(n.get("reason"))
+                    elif (figures := _norm_figures(ctx, n)):
+                        entry["figures"] = figures      # what the norm was worked from, so "why" is answered with it
                     return {"ratio": ctx.text(n.get("label")), "years": {period: entry},
                             "note": "the norm's value for the period the policy assesses"}
 

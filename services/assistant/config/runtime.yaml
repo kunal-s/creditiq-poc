@@ -1,8 +1,9 @@
 # How much one question may use, and the fixed replies.
 limits:
   max_rounds: 4                   # model calls that may ask for tools; then one final call with tools off
-  max_tool_calls: 8
+  max_tool_calls: 5               # tool calls per question (1-10); once used up, the answer is made from their results
   max_model_calls: 6              # 4 rounds + 1 final call + 1 retry for an answer that is not valid JSON
+  max_tokens_per_question: 10000  # input + output tokens; a call that would pass it is replaced by the final answer
   history_turns: 6                # earlier answers of the same chat sent with a question
   max_question_chars: 2000
   max_result_chars: 8000          # per tool result after trimming (a statement's two tables fit whole)
@@ -36,3 +37,9 @@ notes:
   not_party_statement: "The bank statement used belongs to someone who is not a party on this case."
   other_same_type: "Other documents of the same type on this case give other values; this answer gives one only."
   repeats_earlier: "This answer repeats an earlier one and uses nothing read for this question. Ask again."
+# The trace of each question (GET /chat/trace/{message_id}; `python -m assistant.cli trace <message_id>`): the steps in
+# order (each model call with its tokens and what it returned, each tool call with its input and result) are always
+# kept; keep_messages adds what each model call was sent, each message cut at max_message_chars.
+trace:
+  keep_messages: true
+  max_message_chars: 20000

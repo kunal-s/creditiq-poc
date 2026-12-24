@@ -73,8 +73,12 @@ class LlmConfig(_Strict):
 
 class Limits(_Strict):
     max_rounds: int = Field(4, ge=1, le=10)
-    max_tool_calls: int = Field(8, ge=1, le=30)
+    max_tool_calls: int = Field(5, ge=1, le=10)
     max_model_calls: int = Field(6, ge=2, le=20)
+    # Input plus output tokens of all the model calls of one question. When the next call that may still ask for
+    # tools would go past it, the tools are turned off and the model answers from the results it has; that final
+    # call is always made, so a question is never left without an answer.
+    max_tokens_per_question: int = Field(10000, ge=2000, le=200000)
     history_turns: int = Field(6, ge=0, le=20)
     max_question_chars: int = Field(2000, ge=10, le=20000)
     max_result_chars: int = Field(6000, ge=500)
@@ -126,10 +130,19 @@ class Notes(_Strict):
         return v
 
 
+class TraceConfig(_Strict):
+    """What the trace of a question keeps (GET /chat/trace/{message_id}, `assistant.cli trace`). The steps are always
+    kept; `keep_messages` adds the messages each model call was sent, so a wrong answer can be traced to the
+    instructions, a tool's description or a tool's result."""
+    keep_messages: bool = True
+    max_message_chars: int = Field(20000, ge=500)
+
+
 class RuntimeConfig(_Strict):
     limits: Limits
     messages: Messages
     notes: Notes
+    trace: TraceConfig = TraceConfig()
 
 
 class ToolSpec(_Strict):

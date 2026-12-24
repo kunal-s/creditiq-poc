@@ -43,6 +43,13 @@ MIGRATIONS = [
     CREATE TRIGGER model_calls_no_update BEFORE UPDATE ON model_calls BEGIN SELECT RAISE(ABORT, 'model_calls are append-only'); END;
     CREATE TRIGGER model_calls_no_delete BEFORE DELETE ON model_calls BEGIN SELECT RAISE(ABORT, 'model_calls are append-only'); END;
     """,
+    # 2: the trace of each question (trace.py): its steps in order, its totals and the limit that stopped it.
+    """
+    CREATE TABLE traces (
+        message_id TEXT PRIMARY KEY, trace_json TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TRIGGER traces_no_update BEFORE UPDATE ON traces BEGIN SELECT RAISE(ABORT, 'traces are append-only'); END;
+    CREATE TRIGGER traces_no_delete BEFORE DELETE ON traces BEGIN SELECT RAISE(ABORT, 'traces are append-only'); END;
+    """,
 ]
 
 MODEL_CALL_COLUMNS = ("id", "message_id", "at", "task", "case_ref", "provider", "model", "mode", "source",
@@ -138,8 +145,9 @@ class Store:
         return out
 
     def save_turn(self, *, chat_id: str, message_id: str, question: str, reply: dict, confidence: str | None,
-                  error: str | None, ms: int, tool_calls: list[dict], model_calls: list[dict]) -> None:
-        """The turn, its tool calls and its model calls in one transaction; the chat's last time moves on."""
+                  error: str | None, ms: int, tool_calls: list[dict], model_calls: list[dict],
+                  trace: dict | None = None) -> None:
+        """The turn, its tool calls, its model calls and its trace in one transaction; the chat's last time moves on."""
         t = iso(now())
         with self.tx() as c:
             seq = c.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE chat_id = ?", (chat_id,)).fetchone()[0]
@@ -151,7 +159,53 @@ class Store:
                           tuple(row.get(k) for k in TOOL_CALL_COLUMNS))
             for row in model_calls:
                 self._insert_model_call(c, {**row, "message_id": message_id})
+            if trace is not None:
+                c.execute("INSERT INTO traces (message_id, trace_json, created_at) VALUES (?,?,?)",
+                          (message_id, json.dumps(trace, ensure_ascii=False, default=str), t))
             c.execute("UPDATE chats SET last_at = ? WHERE chat_id = ?", (t, chat_id))
+
+    def trace(self, message_id: str) -> dict | None:
+        """A question's trace with its turn (chat, case, user, question, answer, confidence) and its tool calls'
+        results, or None when the message is unknown. A turn saved before traces were kept has `trace: None`."""
+        with self.conn() as c:
+            m = c.execute("SELECT m.message_id, m.chat_id, m.seq, m.question, m.reply_json, m.confidence, m.error, "
+                          "m.created_at, m.ms, ch.case_id, ch.user_id FROM messages m JOIN chats ch "
+                          "ON ch.chat_id = m.chat_id WHERE m.message_id = ?", (message_id,)).fetchone()
+            if m is None:
+                return None
+            t = c.execute("SELECT trace_json FROM traces WHERE message_id = ?", (message_id,)).fetchone()
+            calls = c.execute("SELECT round, r_id, tool, input_json, status, result_json, ms FROM tool_calls "
+                              "WHERE message_id = ? ORDER BY round, rowid", (message_id,)).fetchall()
+        try:
+            reply = json.loads(m["reply_json"] or "{}")
+        except ValueError:
+            reply = {}
+        reply = reply if isinstance(reply, dict) else {}
+        return {"message_id": m["message_id"], "chat_id": m["chat_id"], "seq": m["seq"], "case_id": m["case_id"],
+                "user_id": m["user_id"], "asked_at": m["created_at"], "ms": m["ms"], "question": m["question"],
+                "answer": reply.get("answer"), "confidence": m["confidence"], "error": m["error"],
+                "notes": reply.get("notes"), "trace": json.loads(t["trace_json"]) if t else None,
+                "tool_results": [{**dict(r), "result": json.loads(r["result_json"])} for r in calls]}
+
+    def recent_messages(self, limit: int, case_id: str | None = None) -> list[dict]:
+        """The latest questions, newest first, with their trace totals (for `assistant.cli trace --last`)."""
+        sql = ("SELECT m.message_id, m.created_at, m.question, m.confidence, m.error, ch.case_id, t.trace_json "
+               "FROM messages m JOIN chats ch ON ch.chat_id = m.chat_id LEFT JOIN traces t ON t.message_id = m.message_id")
+        args: list[Any] = []
+        if case_id:
+            sql += " WHERE ch.case_id = ?"
+            args.append(case_id)
+        sql += " ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?"
+        args.append(limit)
+        with self.conn() as c:
+            rows = c.execute(sql, args).fetchall()
+        out = []
+        for r in rows:
+            t = json.loads(r["trace_json"]) if r["trace_json"] else None
+            out.append({"message_id": r["message_id"], "asked_at": r["created_at"], "case_id": r["case_id"],
+                        "question": r["question"], "confidence": r["confidence"], "error": r["error"],
+                        "totals": t.get("totals") if t else None, "stopped_by": t.get("stopped_by") if t else None})
+        return out
 
     @staticmethod
     def _insert_model_call(c: sqlite3.Connection, row: dict) -> None:

@@ -28,6 +28,7 @@ from .model import ModelError
 from .model.recorder import Recorder, deadline_in, provider_for
 from .store import Store
 from .tools import Runner, ToolContext, allowed, load_handlers
+from .trace import Trace
 
 log = logging.getLogger("creditiq.assistant")
 if not log.handlers:
@@ -44,6 +45,7 @@ MESSAGES = {
     "no_access": "Your role cannot read cases.",
     "case_not_found": "That case was not found.",
     "chat_not_found": "That chat was not found.",
+    "message_not_found": "That question was not found.",
     "chat_other_case": "That chat belongs to another case. Start a new chat for this case.",
     "chat_busy": "The previous question in this chat is still being answered.",
     "engine_unavailable": "The case data could not be read just now. Please try again.",
@@ -193,7 +195,11 @@ def create_app(cfg: Config, settings: Settings, *, http: httpx.AsyncClient | Non
         message_id = f"m_{ULID()}"
         masked = masking.sweep(question)
         recorder = Recorder(cfg.llm, settings.model_mode, st, request.app.state.provider, case["id"])
-        state: dict[str, Any] = {"runner": None}
+        trace = Trace(message_id, cfg.version, keep_messages=cfg.runtime.trace.keep_messages,
+                      max_message_chars=cfg.runtime.trace.max_message_chars,
+                      limits={"max_tool_calls": lim.max_tool_calls, "max_rounds": lim.max_rounds,
+                              "max_tokens_per_question": lim.max_tokens_per_question})
+        state: dict[str, Any] = {"runner": None, "trace": trace}
         status, body, err, confidence, rounds = 200, None, None, None, 0
         why: str | None = None
         try:
@@ -231,11 +237,14 @@ def create_app(cfg: Config, settings: Settings, *, http: httpx.AsyncClient | Non
             status, err, body = 500, "internal_error", {"error": "internal_error", "message": msg.failed}
         runner: Runner | None = state.get("runner")
         ms = int((time.monotonic() - started) * 1000)
+        kept = trace.data()
         st.save_turn(chat_id=chat_id, message_id=message_id, question=masked, reply=body, confidence=confidence,
-                     error=err, ms=ms, tool_calls=runner.rows() if runner else [], model_calls=recorder.rows)
+                     error=err, ms=ms, tool_calls=runner.rows() if runner else [], model_calls=recorder.rows,
+                     trace=kept)
         log.info(json.dumps({"event": "turn", "chat_id": chat_id, "message_id": message_id, "user_id": p.id,
                              "case_id": case["id"], "rounds": rounds,
                              "tools": [c.name for c in runner.calls] if runner else [], "confidence": confidence,
+                             "tokens": kept["totals"]["tokens"]["total"], "stopped_by": kept["stopped_by"],
                              "ms": ms, "error": err, **({"why": why} if why else {})}))
         return JSONResponse(body, status_code=status)
 
@@ -257,14 +266,19 @@ def create_app(cfg: Config, settings: Settings, *, http: httpx.AsyncClient | Non
         runner = Runner(ToolContext(engine, case, card, p, cfg), specs, message_id)
         state["runner"] = runner
         history = request.app.state.store.history(chat_id, lim.history_turns)
-        outcome = await agent.run(cfg, card, history, question, runner, recorder, deadline_in(lim.turn_timeout_s))
+        trace: Trace = state["trace"]
+        outcome = await agent.run(cfg, card, history, question, runner, recorder, deadline_in(lim.turn_timeout_s),
+                                  trace)
         if outcome.final is None:
             return failed_reply(chat_id, message_id, case, runner, outcome.rounds)
-        limit_hit = runner.limit_reached or outcome.forced
+        # The note "may be incomplete" goes with an answer that something was held back from: a tool call refused,
+        # the rounds or the token budget used up. Using exactly the allowed tool calls holds nothing back.
+        limit_hit = runner.limit_reached or (outcome.forced and outcome.stopped_by != "tool_limit")
         verdict = check.judge(outcome.final, runner.results, question, cfg.host.case_id_pattern,
                               limit_reached=limit_hit, partial=runner.partial, texts=cfg.runtime.notes,
                               card=card.text,
                               earlier=[t["answer"] for t in history if t.get("confidence") in ("high", "medium")])
+        trace.checked(verdict)
         # Checked as the model wrote it; returned and stored with any identity number masked.
         shown = {**outcome.final, "answer": masking.sweep(outcome.final["answer"]),
                  "explanation": masking.sweep(outcome.final.get("explanation") or ""),
@@ -280,6 +294,16 @@ def create_app(cfg: Config, settings: Settings, *, http: httpx.AsyncClient | Non
         case = await visible_case(engine_for(request, p), cid)
         rows = request.app.state.store.chats(p.id, case["id"], max(1, min(int(limit), 100)), before)
         return {"case_id": case["id"], "chats": rows}
+
+    @app.get("/chat/trace/{message_id}")
+    async def one_trace(request: Request, message_id: str) -> dict:
+        """How one question was answered, step by step (trace.py), for the user who asked it."""
+        p = await who(request)
+        found = request.app.state.store.trace(message_id)
+        if found is None or found["user_id"] != p.id:
+            raise ApiError(404, "message_not_found")
+        await visible_case(engine_for(request, p), found["case_id"])
+        return {k: v for k, v in found.items() if k != "user_id"}
 
     @app.get("/chat/history/{chat_id}")
     async def one_chat(request: Request, chat_id: str) -> dict:

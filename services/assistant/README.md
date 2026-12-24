@@ -137,8 +137,40 @@ Every error has `{"error": "<code>", "message": "<words for the user>"}`.
 
 ## Limits (`config/runtime.yaml`)
 
-At most 4 rounds of tool calls, 8 tool calls and 6 model calls a question; a tool result is cut to 8,000
+Per question: at most 5 tool calls (`max_tool_calls`, 1 to 10), 4 rounds of tool calls, 6 model calls and
+10,000 tokens (`max_tokens_per_question`, input + output, cached input included). A tool result is cut to 8,000
 characters; a question is at most 2,000 characters; 6 questions a user a minute and 200 a day.
+
+A limit never leaves a question without an answer. Before each model call the assistant estimates its size (the
+last call's input tokens, plus a quarter of the new characters, plus 400 for the reply). When the tool calls are
+used up, or the estimate would take the question past its token budget, it turns the tools off and makes one
+last call that answers from the results already collected. That last call is always made, so a question can end
+a little over the budget. When something was held back (a tool call refused, or the rounds or tokens used up) the
+answer carries the note "may be incomplete"; using exactly the allowed tool calls is not held back.
+
+Every model call carries about 4,300 tokens of instructions and case card, so a question with one round of tools
+spends about 10,000. On a 15-question test (24 Dec) the 10,000 budget stopped 8 questions before their second
+look; 20,000 stopped none, with the same answers right.
+
+## Trace: how a question was answered
+
+Every question keeps a trace, in the same transaction as its answer (`traces` table, append-only): each model
+call in order (round, tools on or off, tokens in / cached / out, time, recorded or live, what it returned: tool
+calls or an answer, and what it was sent since the step before; the instructions are named by configuration
+version, not copied), each tool call (input, status, time, result size), the limit that stopped it, and the
+answer check's confidence and notes. `trace.keep_messages: false` keeps the steps without what was sent.
+
+```sh
+# the latest questions, with their tool calls, tokens and the limit that stopped them
+PYTHONPATH=. .venv/bin/python -m assistant.cli trace --last 20 [--case BBG-2026-000029]
+# one question, step by step (--messages adds what each call was sent; --json the whole trace)
+PYTHONPATH=. .venv/bin/python -m assistant.cli trace m_01... [--messages] [--json]
+# over the API, for the user who asked it (404 for anyone else)
+curl -s http://127.0.0.1:8020/chat/trace/m_01... -H "Authorization: Bearer $TOKEN"
+```
+
+The `turn` log line names the `message_id` and adds `tokens` and `stopped_by`; each step is also logged as a
+`step` line with the same `message_id`. Neither carries the question or the answer.
 
 ## Tuning
 

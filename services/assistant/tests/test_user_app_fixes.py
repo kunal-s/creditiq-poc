@@ -846,7 +846,7 @@ async def test_a_cross_check_side_is_marked_flagged_not_differs(cfg, engine):
     # appraisal holds the same values, so the tool must not tell the model they differ
     runner = await make_runner(cfg, engine)
     out = await call(runner, "get_cross_check_results", {})
-    sides = [s for c in out["checks"].values() for s in c["sides"]]
+    sides = [s for c in out["checks"].values() for s in c.get("sides", [])]
     assert sides and all("differs" not in s and isinstance(s["flagged"], bool) for s in sides)
     assert any(s["flagged"] for s in sides)
 
@@ -1003,9 +1003,39 @@ def test_an_answer_giving_one_of_several_same_type_documents_is_noted(question, 
 async def test_a_cross_check_side_puts_its_value_beside_its_label(cfg, engine):
     # "the return and the form show ₹29,40,000 and ₹26,14,550 respectively" had them the wrong way round
     out = await call(await make_runner(cfg, engine), "get_cross_check_results", {})
-    sides = [s for c in out["checks"].values() for s in c["sides"]]
+    sides = [s for c in out["checks"].values() for s in c.get("sides", [])]
     assert sides and all(s["says"].startswith(f"{s['label']}: ") for s in sides if s["value"] is not None)
-    assert any(s["says"].endswith("52,00,00,000") for s in sides)
+    assert any("52,00,00,000" in s["says"] for s in sides)
+
+
+async def test_a_cross_check_with_a_rupee_gap_writes_its_sides_with_the_display_unit(cfg, engine):
+    # "₹21,26,97,100 (212.70 cr)" for 2,12,69,71,000: given the grouped figure alone, the model lost a digit
+    out = await call(await make_runner(cfg, engine), "get_cross_check_results", {})
+    money = [c for c in out["checks"].values() if any(isinstance(g.get("amount"), (int, float)) for g in c.get("gap", []))]
+    assert money
+    for c in money:
+        assert all(s["says"].startswith(f"{s['label']}: ₹") and " cr)" in s["says"] for s in c.get("sides", [])
+                   if isinstance(s["value"], (int, float)))
+        assert all(g["says"].endswith(f"%") and "₹" in g["says"] for g in c["gap"] if g.get("amount") is not None)
+    plain = [s for c in out["checks"].values() if c not in money for s in c.get("sides", []) if isinstance(s["value"], (int, float))]
+    assert all("₹" not in s["says"] for s in plain)          # no rupee gap: no unit is claimed
+
+
+async def test_a_norm_from_the_policy_gives_the_figures_it_was_worked_from(cfg, engine):
+    # Asked why the DSCR fell short, the model took finance costs for the instalments: the tool gave no inputs
+    path = f"/api/cases/{CASE}/policy"
+    pol = engine.routes[path]
+    for n in pol["norms"]:
+        if n["id"] == "interest-coverage":
+            n["inputs"] = [{"name": "profit_before_tax", "label": "Profit before tax", "value": 97_195_000.0},
+                           {"name": "finance_costs", "label": "Finance costs", "value": 71_676_000.0},
+                           {"name": "other", "label": "Not read", "value": None}]
+    out = await call(await make_runner(cfg, engine), "calculate_ratio", {"ratio": "interest coverage"})
+    entry = next(iter(out["years"].values()))
+    assert set(entry["figures"]) == {"Profit before tax", "Finance costs"}
+    assert entry["figures"]["Finance costs"]["inr"] == 71_676_000.0 and "₹7,16,76,000" in entry["figures"]["Finance costs"]["text"]
+    dscr = await call(await make_runner(cfg, engine), "calculate_ratio", {"ratio": "dscr"})
+    assert "figures" not in next(iter(dscr["years"].values()))      # no value, no figures: its missing inputs instead
 
 
 def test_a_cannot_written_as_an_answer_on_a_not_on_file_result_is_a_cannot():
@@ -1058,3 +1088,29 @@ def test_a_figure_worked_from_several_documents_is_not_one_of_several():
     final = {"answer": "₹12,25,000 apart", "explanation": "", "sources": ["R1"], "cannot_answer": False}
     v = judge(final, _DEEDS, "How far apart are the two values?", None, limit_reached=False, partial=False, texts=texts)
     assert texts.other_same_type not in v.notes
+
+
+async def test_every_cross_check_at_once_gives_the_failed_ones_in_full_and_first(cfg, engine):
+    # 27 checks in full were cut at the result limit: the failed turnover checks after the identity ones were lost,
+    # and the answer said the promoter check was the only one that failed
+    out = await call(await make_runner(cfg, engine), "get_cross_check_results", {})
+    entries = list(out["checks"].values())
+    failed = [e for e in entries if e["outcome"] == "fail"]
+    assert failed and entries[:len(failed)] == failed and all("sides" in e for e in failed)
+    passed = [e for e in entries if e["outcome"] != "fail"]
+    assert passed and all(set(e) == {"title", "area", "outcome", "decision"} for e in passed)
+    named = await call(await make_runner(cfg, engine), "get_cross_check_results", {"check": "bank credits against revenue"})
+    assert all("sides" in e for e in named["checks"].values())          # a check asked for by name: in full
+
+
+async def test_a_conduct_topic_comes_with_the_engines_flags_on_it(cfg, engine):
+    # asked about statutory dues alone, the tool gave the day GST was paid (the 25th) without the flag saying it is
+    # due by the 20th, and the answer said the borrower pays GST on time
+    path = f"/api/cases/{CASE}/transactions/conduct"
+    body = engine.routes[path]
+    body["flags"] = [{"kind": "statutory_late", "severity": "watch", "message": "GST paid after the due date (the 20th) in 3 of 3 months"},
+                     {"kind": "concentration", "severity": "info", "message": "Top 5 customers account for 100% of receipts"}]
+    out = await call(await make_runner(cfg, engine), "get_bank_conduct", {"topics": ["statutory"]})
+    assert [f["kind"] for f in out["flags"]] == ["statutory_late"] and "statutory_note" in out
+    out = await call(await make_runner(cfg, engine), "get_bank_conduct", {"topics": ["returns"]})
+    assert "flags" not in out                                      # no flag on that topic: none given

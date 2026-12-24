@@ -13,6 +13,9 @@ from engine import db, pipeline
 from tests.conftest import ANALYST, make_case, sign_in
 from tests.triangulation import add_doc, audited, bank, gstr, months
 
+# The rules in config/crosschecks.yaml, which the published verification_fields section switches off.
+pytestmark = pytest.mark.usefixtures("legacy_rules")
+
 CO = "Kestrel Tools Pvt Ltd"
 PAN, BUREAU_PAN = "AAACK1234F", "AAACK9999Z"
 GSTIN, BUREAU_GSTIN = "27AAACK1234F1Z0", "29AAACK1234F1ZW"

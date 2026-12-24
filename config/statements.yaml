@@ -161,7 +161,7 @@ gst_outward: {table: outward_supplies, wordings: [outward taxable supplies, othe
 # is used. Rows found by their printed label; derived lines (total borrowings) are summed as for the statements.
 itr_lines:
   profit_before_tax:
-    - {table: income_computation, wordings: [profit as per profit and loss, profit as per statement of profit and loss, profit before tax as per profit and loss, profit before tax as per statement of profit and loss, profit as per p and l], column: amount}
+    - {table: income_computation, wordings: [profit as per profit and loss, profit as per statement of profit and loss, profit before tax as per profit and loss, profit before tax as per statement of profit and loss, profit as per p and l, profit before tax as per p and l], column: amount}
     - {table: profit_and_loss, wordings: [net profit before taxes, profit before taxes, profit before tax], column: current_period}
   turnover:
     - {table: income_computation, wordings: [revenue from operations, gross receipts, turnover, sales turnover, total sales], column: amount}

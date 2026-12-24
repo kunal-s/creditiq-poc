@@ -4,6 +4,9 @@
 // for the rest of that test.
 import type { Locator, Page, Request, Route } from "@playwright/test";
 import type {
+  FieldDraft,
+  VerificationCatalogue,
+  VerificationField,
   CaseDocumentType,
   NewCaseDocumentType,
   NewCaseTypeMapping,
@@ -115,6 +118,8 @@ import {
   DISPLAY_UNITS,
   SETTINGS,
   TAXONOMY,
+  VF_CATALOGUE,
+  VF_TRIAL,
   XV_DECIDED_AT,
   XV_RULES,
   ZIP_FILES,
@@ -384,6 +389,12 @@ export class MockApi {
   modelCalls = usageCalls();
   /** The settings an Administrator edits, as the version in force has them (F-00.6). */
   settings: EditableSettings = structuredClone(SETTINGS);
+  /** What the rule editor builds from. The older rules run by default, so nothing is editable
+   * whole; a test that edits verification fields sets VF_CATALOGUE (and VF_RULES). */
+  verificationCatalogue: VerificationCatalogue = {
+    ...structuredClone(VF_CATALOGUE),
+    legacy_rules: true,
+  };
   /** Problems the engine finds in any change, for a test to set: a preview lists them and a
    * publish is refused with them. */
   settingsProblems: string[] = [];
@@ -587,6 +598,31 @@ export class MockApi {
           if (!this.can("config.publish")) return this.denied("config.publish");
           const { changes, problems } = this.applySettings(req.postDataJSON() as SettingsChanges);
           return { json: { changes, problems } };
+        },
+      ],
+      [
+        "GET",
+        /^\/api\/admin\/verification-fields$/,
+        () =>
+          this.can("config.read")
+            ? { json: this.verificationCatalogue }
+            : this.denied("config.read"),
+      ],
+      [
+        "POST",
+        /^\/api\/admin\/verification-fields\/check$/,
+        (req) =>
+          this.can("config.publish")
+            ? { json: { problems: this.fieldProblems(req.postDataJSON() as FieldDraft) } }
+            : this.denied("config.publish"),
+      ],
+      [
+        "POST",
+        /^\/api\/admin\/verification-fields\/try$/,
+        (req) => {
+          if (!this.can("config.publish")) return this.denied("config.publish");
+          const problems = this.fieldProblems(req.postDataJSON() as FieldDraft);
+          return { json: problems.length ? { problems } : VF_TRIAL };
         },
       ],
       [
@@ -1248,6 +1284,21 @@ export class MockApi {
   /** F-00.6: the changes applied to the settings in force, as engine/admin_config.py applies
    * them: each value that differs, in order, with its label and its value before and after; the
    * problems the test set; "Nothing has changed." when nothing would. */
+  /** The engine's check of a draft rule, as far as the screen relies on it: every source reads
+   * something, and a name is compared only by a name method. */
+  private fieldProblems(draft: FieldDraft): string[] {
+    const f = draft.field as unknown as VerificationField;
+    const problems: string[] = [];
+    (f.sources ?? []).forEach((src, i) => {
+      if (!src.from && !src.derive)
+        problems.push(
+          `Source ${i + 1}: choose what the source reads: a document's value or a computed one`,
+        );
+    });
+    if (!f.title?.trim()) problems.push("title: give the rule a title");
+    return problems;
+  }
+
   private applySettings(body: SettingsChanges) {
     const next = structuredClone(this.settings);
     const changes: SettingChange[] = [];
@@ -1301,7 +1352,7 @@ export class MockApi {
     for (const [id, change] of Object.entries(body.rules ?? {})) {
       const r = next.rules.find((x) => x.id === id);
       if (!r) {
-        problems.push(`There is no cross-check '${id}'.`);
+        problems.push(`There is no cross-verification rule '${id}'.`);
         continue;
       }
       for (const field of ["enabled", "severity", "blocking"] as const) {
@@ -1310,6 +1361,37 @@ export class MockApi {
           add("crosschecks", id, `${r.id} ${r.title}`, field, r[field], after);
           Object.assign(r, { [field]: after });
         }
+      }
+    }
+    // Verification fields edited whole: a new one is "added"; an edited one, a change per value moved.
+    const fieldsHeld = this.verificationCatalogue.fields;
+    for (const [id, raw] of Object.entries(body.verification_fields ?? {})) {
+      const f = raw as unknown as VerificationField;
+      const old = fieldsHeld.find((x) => x.id === id);
+      if (!old) {
+        add("verification_fields", id, `${id} ${f.title}`, "added", null, f.title);
+        continue;
+      }
+      const leaves = (v: unknown, path: string, out: Record<string, unknown>) => {
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          for (const [k, x] of Object.entries(v)) leaves(x, path ? `${path}.${k}` : k, out);
+        } else if (Array.isArray(v) && v.some((x) => x && typeof x === "object")) {
+          v.forEach((x, i) => leaves(x, `${path}[${i}]`, out));
+        } else out[path] = v ?? null;
+        return out;
+      };
+      const before = leaves(old, "", {});
+      const after = leaves(f, "", {});
+      for (const path of new Set([...Object.keys(before), ...Object.keys(after)])) {
+        if (JSON.stringify(before[path] ?? null) !== JSON.stringify(after[path] ?? null))
+          add(
+            "verification_fields",
+            id,
+            `${id} ${f.title}`,
+            path,
+            (before[path] ?? null) as SettingChange["before"],
+            (after[path] ?? null) as SettingChange["after"],
+          );
       }
     }
     for (const [key, bands] of Object.entries(body.bands ?? {})) {
@@ -2315,13 +2397,14 @@ export async function signedIn(page: Page, api: MockApi, user: SessionUser = api
   });
 }
 
-/** Select an area's tab on the Cross-checks board, which shows one area's section at a time. */
+/** Select an area on the Cross-checks board by its card; the board shows one area's section at a time. */
 export async function showArea(page: Page, area: string): Promise<void> {
-  const tab = page.getByTestId(`xv-area-tab-${area}`);
-  if ((await tab.getAttribute("data-state")) !== "active") await tab.click();
+  const card = page.getByTestId(`xv-area-card-${area}`);
+  if ((await card.getAttribute("data-active")) !== "true")
+    await card.getByTestId("xv-area-open-section").click();
 }
 
-/** Select the tab of the area whose section holds `el` (a card, a row, a list). */
+/** Select the area whose section holds `el` (a card, a row, a list), by its card. */
 export async function showAreaOf(page: Page, el: Locator): Promise<void> {
   const area = await el.evaluate(
     (node) => node.closest('section[id^="xv-area-"]')?.id.replace("xv-area-", "") ?? null,

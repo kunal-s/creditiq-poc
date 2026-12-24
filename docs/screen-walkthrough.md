@@ -28,8 +28,7 @@ password is the `auth.demoPassword` value in that file):
 | ananya.krishnan@rblbank.com | Credit Analyst | Resolves review items, reads data, cross-checks, policy, outputs |
 | meenal.kulkarni@rblbank.com | Credit Manager | Checker, escalated discrepancies, Comparison, Scorecard |
 
-**The three test files used throughout** (synthetic, seeded locally; see
-[cross-verification-demo-guide.md](cross-verification-demo-guide.md)):
+**The three test files used throughout** (synthetic, seeded locally):
 
 | Appraisal | Character |
 |---|---|

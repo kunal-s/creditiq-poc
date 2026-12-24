@@ -1,6 +1,7 @@
 import type { UseMutationResult } from "@tanstack/react-query";
 import { useState } from "react";
 import type {
+  SettingChange,
   SettingsChanges,
   SettingsPreview,
   SettingsPublished,
@@ -18,6 +19,7 @@ import {
 import { t } from "@/config/terminology";
 import { publishProblems } from "@/domain/admin";
 import { changeFieldLabel, formatChangeValue, NOTE_MIN } from "@/domain/settings";
+import { pathLabel } from "@/domain/verificationFields";
 
 /** Review the draft as the engine reads it (each change, and why it cannot be published if it
  * cannot), give the reason for it, and publish it as a new version (F-00.6). */
@@ -27,6 +29,7 @@ export function ReviewDialog({
   changes,
   onPublish,
   onClose,
+  formatValue,
 }: {
   preview: UseMutationResult<SettingsPreview, Error, SettingsChanges>;
   publish: UseMutationResult<SettingsPublished, Error, SettingsPublishRequest>;
@@ -34,7 +37,15 @@ export function ReviewDialog({
   changes: SettingsChanges;
   onPublish: (note: string) => void;
   onClose: () => void;
+  /** A changed value in words, where the screen knows what it names; null to show it as sent. */
+  formatValue?: (change: SettingChange, value: SettingChange["before"]) => string | null;
 }) {
+  const valueText = (c: SettingChange, v: SettingChange["before"]) =>
+    formatValue?.(c, v) ?? formatChangeValue(c, v);
+  const fieldText = (c: SettingChange) =>
+    c.section === "verification_fields" && c.field !== "added"
+      ? pathLabel(c.field)
+      : changeFieldLabel(c.field);
   const [note, setNote] = useState("");
   const result = preview.data;
   const refused = publishProblems(publish.error);
@@ -77,14 +88,24 @@ export function ReviewDialog({
                 data-testid="settings-change"
               >
                 <span className="font-medium text-foreground">{c.label}</span>
-                <span className="text-muted-foreground"> · {changeFieldLabel(c.field)}: </span>
-                <span className="tabular text-muted-foreground">
-                  {formatChangeValue(c, c.before)}
-                </span>
-                <span className="text-muted-foreground"> → </span>
-                <span className="tabular font-medium text-foreground">
-                  {formatChangeValue(c, c.after)}
-                </span>
+                {c.field === "added" ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    ·{" "}
+                    {c.item.startsWith("filters.") || c.item.startsWith("keys.")
+                      ? t("admin.settings.field.added")
+                      : t("admin.settings.field.addedRule")}
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-muted-foreground"> · {fieldText(c)}: </span>
+                    <span className="tabular text-muted-foreground">{valueText(c, c.before)}</span>
+                    <span className="text-muted-foreground"> → </span>
+                    <span className="tabular font-medium text-foreground">
+                      {valueText(c, c.after)}
+                    </span>
+                  </>
+                )}
               </li>
             ))}
           </ul>

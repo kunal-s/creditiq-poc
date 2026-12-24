@@ -74,7 +74,7 @@ def _asked(questions: list[dict]) -> set[str]:
     return {q["xv_ref"] for q in questions if q["xv_ref"]} | {a["xv_ref"] for q in questions for a in q["also"] if a["xv_ref"]}
 
 
-def test_tc27_questions_come_from_findings_deviations_and_gaps(client: TestClient, published_data_root: Path):
+def test_tc27_questions_come_from_findings_deviations_and_gaps(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     case_id = _case(client, analyst, published_data_root)
     questions = _note(client, analyst, published_data_root, case_id)
@@ -125,7 +125,7 @@ def test_questions_are_asked_by_topic_ranked_within_it_and_numbered_across_the_n
     assert {"identity", "policy"} <= {t["area"] for t in topics}
 
 
-def test_a_finding_found_not_valid_is_not_asked(client: TestClient, published_data_root: Path):
+def test_a_finding_found_not_valid_is_not_asked(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     case_id = _case(client, analyst, published_data_root)
     _note(client, analyst, published_data_root, case_id)
@@ -136,7 +136,7 @@ def test_a_finding_found_not_valid_is_not_asked(client: TestClient, published_da
     assert not [q for q in _note(client, analyst, published_data_root, case_id) if q["rule"] == "ID-01"]
 
 
-def test_an_accepted_or_escalated_finding_is_asked_with_its_status(client: TestClient, published_data_root: Path):
+def test_an_accepted_or_escalated_finding_is_asked_with_its_status(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     case_id = _case(client, analyst, published_data_root)
     _directors(published_data_root, case_id)
@@ -152,7 +152,7 @@ def test_an_accepted_or_escalated_finding_is_asked_with_its_status(client: TestC
     assert (questions["ID-01"]["status"], questions["ID-08"]["status"]) == ("Escalated", "Accepted as valid")
 
 
-def test_a_question_names_who_it_is_about(client: TestClient, published_data_root: Path):
+def test_a_question_names_who_it_is_about(legacy_rules, client: TestClient, published_data_root: Path):
     """ID-08's question names the director the explanation is about."""
     analyst = sign_in(client, ANALYST)
     case_id = make_case(client, analyst, published_data_root,
@@ -164,7 +164,7 @@ def test_a_question_names_who_it_is_about(client: TestClient, published_data_roo
                                 if i["finding"]["rule_id"] == "ID-08")
 
 
-def test_a_check_with_nothing_to_ask_the_promoter_is_not_asked(client: TestClient, published_data_root: Path):
+def test_a_check_with_nothing_to_ask_the_promoter_is_not_asked(legacy_rules, client: TestClient, published_data_root: Path):
     """A check left incomplete only because a value waits for a person's review is an internal step."""
     analyst = sign_in(client, ANALYST)
     case_id = make_case(client, analyst, published_data_root)
@@ -182,7 +182,7 @@ def test_a_check_with_nothing_to_ask_the_promoter_is_not_asked(client: TestClien
         assert asked and all(f["outcome"] == "incomplete" and f["request"] for f in asked)
 
 
-def test_the_gaps_of_a_topic_are_asked_together_naming_what_would_complete_them(client, published_data_root):
+def test_the_gaps_of_a_topic_are_asked_together_naming_what_would_complete_them(legacy_rules, client, published_data_root):
     analyst = sign_in(client, ANALYST)
     root = published_data_root
     case_id = make_case(client, analyst, root, facilities=["cash_credit"], amount_inr=40_000_000)
@@ -215,7 +215,7 @@ def test_the_gaps_of_a_topic_are_asked_together_naming_what_would_complete_them(
     assert "cleansed" not in gap["context"]
 
 
-def test_a_gap_whose_documents_are_to_be_collected_is_not_asked_again(client, published_data_root):
+def test_a_gap_whose_documents_are_to_be_collected_is_not_asked_again(legacy_rules, client, published_data_root):
     """No memorandum and no KYC: the identity checks wait for them, and so do the documents to collect."""
     analyst = sign_in(client, ANALYST)
     root = published_data_root
@@ -329,7 +329,7 @@ def test_a_worded_question_splits_into_why_and_what_is_asked():
     assert split("No question here.") == ("No question here.", "")
 
 
-def test_questions_link_to_their_tab(client: TestClient, published_data_root: Path):
+def test_questions_link_to_their_tab(legacy_rules, client: TestClient, published_data_root: Path):
     analyst = sign_in(client, ANALYST)
     case_id = _case(client, analyst, published_data_root)
     questions = _note(client, analyst, published_data_root, case_id)
@@ -392,7 +392,7 @@ def test_differing_dins_are_attributed_and_cited(client: TestClient, published_d
     assert note["sources"][0]["document_id"] == note["people"][0]["evidence"][0]["document_id"]
 
 
-def test_every_finding_not_found_not_valid_is_asked_and_none_relies_on_a_sentence_it_drops(client, published_data_root):
+def test_every_finding_not_found_not_valid_is_asked_and_none_relies_on_a_sentence_it_drops(legacy_rules, client, published_data_root):
     """Including a failed finding whose rule has no question of its own, and those asked together."""
     from tests.test_cam import _full_case
 
@@ -411,7 +411,7 @@ def test_every_finding_not_found_not_valid_is_asked_and_none_relies_on_a_sentenc
         assert q["question"], f["rule_id"]
 
 
-def test_a_question_cites_the_rows_its_finding_is_about(client: TestClient, published_data_root: Path):
+def test_a_question_cites_the_rows_its_finding_is_about(legacy_rules, client: TestClient, published_data_root: Path):
     """ID-06 cites the flagged director's KYC, not the first KYC on file; BA-01 the sourcing message that
     declares the account; as the memo cites them."""
     from tests.test_cam import _full_case
@@ -427,7 +427,7 @@ def test_a_question_cites_the_rows_its_finding_is_about(client: TestClient, publ
     assert docs["message"] in {e["document_id"] for e in declared["evidence"]}
 
 
-def test_a_failed_finding_whose_rule_asks_nothing_is_put_the_general_question(client, published_data_root):
+def test_a_failed_finding_whose_rule_asks_nothing_is_put_the_general_question(legacy_rules, client, published_data_root):
     """A rule published without a question of its own: its finding is still asked (crosschecks pd_finding)."""
     from tests.test_cam import _full_case
 
@@ -455,7 +455,7 @@ def test_a_failed_finding_whose_rule_asks_nothing_is_put_the_general_question(cl
         reader._load_section_json.cache_clear()
 
 
-def test_findings_of_a_topic_that_ask_the_same_are_asked_once(client, published_data_root):
+def test_findings_of_a_topic_that_ask_the_same_are_asked_once(legacy_rules, client, published_data_root):
     """GST returns and the books well above the business credits for FY 2025-26: the checks that come to
     the same question for the year are asked once."""
     from tests.test_cam import FY26, PERIODS

@@ -10,10 +10,11 @@ export function StackTable({ className, ...props }: ComponentPropsWithoutRef<"ta
     const table = ref.current;
     if (!table) return;
     const label = () => {
-      const heads = Array.from(table.querySelectorAll("thead th")).map(
+      // The table's own header and rows: not those of a table nested in one of its cells.
+      const heads = Array.from(table.querySelectorAll(":scope > thead > tr > th")).map(
         (th) => th.textContent?.trim() ?? "",
       );
-      for (const row of Array.from(table.querySelectorAll("tbody tr"))) {
+      for (const row of Array.from(table.querySelectorAll(":scope > tbody > tr"))) {
         let col = 0;
         for (const cell of Array.from(row.children) as HTMLTableCellElement[]) {
           const head = heads[col];

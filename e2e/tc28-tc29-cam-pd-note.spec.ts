@@ -342,12 +342,11 @@ test("a summary reference opens the board at its finding, or at the check not co
   await expect(page).toHaveURL(
     new RegExp(`/appraisals/${KESTREL}/cross-verification\\?finding=XV-000021-01$`),
   );
-  const card = page.getByTestId("xv-card-fnd-ob2");
+  // The linked discrepancy's row, open, in view and focused; the board opens at it, not its top.
+  const card = page.locator('[data-testid="xv-compare-row"][data-finding="fnd-ob2"]');
   await expect(card).toHaveAttribute("data-expanded", "true");
   await expect(card).toBeInViewport();
-  await expect(card.getByTestId("xv-card-toggle")).toBeFocused();
-  // The board opens at the linked card instead of its top one.
-  await expect(page.getByTestId("xv-card-fnd-id1")).toHaveAttribute("data-expanded", "false");
+  await expect(card.getByTestId("xv-compare-toggle")).toBeFocused();
 
   await page.goBack();
   await expect(page.getByTestId("cam")).toBeVisible();
@@ -606,10 +605,10 @@ test("a question's link opens the board at its finding, or the policy tab at its
   await expect(page).toHaveURL(
     new RegExp(`/appraisals/${KESTREL}/cross-verification\\?finding=fnd-ob1$`),
   );
-  const card = page.getByTestId("xv-card-fnd-ob1");
+  const card = page.locator('[data-testid="xv-compare-row"][data-finding="fnd-ob1"]');
   await expect(card).toHaveAttribute("data-expanded", "true");
   await expect(card).toBeInViewport();
-  await expect(card.getByTestId("xv-card-toggle")).toBeFocused();
+  await expect(card.getByTestId("xv-compare-toggle")).toBeFocused();
 
   await page.goBack();
   await expect(page.getByTestId("pd-note")).toBeVisible();

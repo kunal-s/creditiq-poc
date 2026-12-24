@@ -1,4 +1,4 @@
-"""The cards of the cross-verification board (F-19.3; docs/cross-verification-logic.md).
+"""The cards of the cross-verification board (F-19.3; docs/cross-verification-architecture.md).
 
 A finding's card shows each source the rule compared as a column (2 to 4): its provenance,
 headline value, what it covers, the rows extracted behind it and the page each came from. It

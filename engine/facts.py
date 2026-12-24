@@ -66,7 +66,7 @@ from . import case_types
 from .pipeline import effective_types
 from .store import MESSAGE_FILE_NAME
 from .txn_intel import Context, Txn as IntelTxn
-from .txn_labels import Final, label_case, load_state
+from .txn_labels import Final, label_case, load_state, model_versions
 from .util import assessment_year_start, format_inr, month_add, month_label, parse_date, parse_period, period_months
 
 USABLE = {"accepted", "in_review", "extracted", "classified"}
@@ -739,14 +739,52 @@ def _balances(b: Build, txns: list[Txn], years: list[FinancialYear]) -> list[Bal
     return out
 
 
+def _statement_owners(b: Build) -> dict[tuple[str, str, tuple[int, int]], int]:
+    """Which statement a month of an account is read from, where several statements of one account cover
+    the month (a statement to October and a later one to November): (bank, last four digits, month) → the
+    index of the statement among the case's bank statements. alignment.overlapping_statements says how:
+    latest_statement (the one ending latest; then the one with more transactions that month), or keep_all
+    (every statement is read: transactions they share are counted twice). An account without its number
+    read is never merged with another."""
+    if b.align.overlapping_statements == "keep_all":
+        return {}
+    candidates: dict[tuple[str, str, tuple[int, int]], list[tuple[tuple, int]]] = defaultdict(list)
+    for i, d in enumerate(b.of_type("bank_statement")):
+        last4 = _last4(d.get("account_number").value if d.get("account_number") else None)
+        if last4 is None:
+            continue
+        bank = normalise_name(str((d.get("bank_name").value if d.get("bank_name") else "") or ""))
+        start = parse_date(d.get("statement_period_start").value) if d.get("statement_period_start") else None
+        end = parse_date(d.get("statement_period_end").value) if d.get("statement_period_end") else None
+        per_month: dict[tuple[int, int], int] = defaultdict(int)
+        latest = end
+        for r in d.rows("transactions"):
+            when = parse_date(r["date"].value) if r.get("date") else None
+            if when:
+                per_month[(when.year, when.month)] += 1
+                latest = max(latest, when) if latest else when
+        months = set(per_month)
+        if start and end:
+            ym = (start.year, start.month)
+            while ym <= (end.year, end.month):
+                months.add(ym)
+                ym = month_add(*ym, 1)
+        for ym in months:
+            candidates[(bank, last4, ym)].append(((latest or date.min, per_month.get(ym, 0), i), i))
+    return {key: max(options)[1] for key, options in candidates.items() if len(options) > 1}
+
+
 def _transactions(b: Build) -> tuple[list[Txn], dict[str, set[tuple[int, int]]]]:
-    """Every statement transaction, and the months each account's statements cover."""
+    """Every statement transaction, and the months each account's statements cover. Where statements of
+    one account overlap, a month's transactions are read from one of them (_statement_owners)."""
     txns: list[Txn] = []
     coverage: dict[str, set[tuple[int, int]]] = defaultdict(set)
-    for d in b.of_type("bank_statement"):
+    owners = _statement_owners(b)
+    for index, d in enumerate(b.of_type("bank_statement")):
         bank = str((d.get("bank_name").value if d.get("bank_name") else "") or "Bank")
         last4 = _last4(d.get("account_number").value if d.get("account_number") else None)
         account = _account_label(bank, last4)
+        own_key = (normalise_name(str((d.get("bank_name").value if d.get("bank_name") else "") or "")), last4)
         start = parse_date(d.get("statement_period_start").value) if d.get("statement_period_start") else None
         end = parse_date(d.get("statement_period_end").value) if d.get("statement_period_end") else None
         rows = d.rows("transactions")
@@ -762,6 +800,8 @@ def _transactions(b: Build) -> tuple[list[Txn], dict[str, set[tuple[int, int]]]]
             when = parse_date(r["date"].value) if r.get("date") else None
             if when and not (start and end):
                 coverage[account].add((when.year, when.month))
+            if when and last4 and owners.get((*own_key, (when.year, when.month)), index) != index:
+                continue  # another statement of this account is read for the month
             txns.append(
                 Txn(
                     account=account,
@@ -782,7 +822,7 @@ def _transactions(b: Build) -> tuple[list[Txn], dict[str, set[tuple[int, int]]]]
 
 def _accounts(b: Build, txns: list[Txn]) -> tuple[list[AccountFact], bool]:
     """The account set (F-18.5): statements, the declaration, partner
-    analyses and accounts named in transfer narrations."""
+    analyses and accounts a transfer narration names (not a number after NEFT, RTGS or IMPS alone)."""
     found: dict[tuple[str, str | None], AccountFact] = {}
 
     def add(bank: str, last4: str | None, source: str, evidence: list[Evidence], *, declared: bool = False,
@@ -828,7 +868,9 @@ def _accounts(b: Build, txns: list[Txn]) -> tuple[list[AccountFact], bool]:
     for t in txns:
         for m in NARRATION_ACCOUNT.finditer(t.narration):
             last4 = _last4(m[1])
-            if last4 and last4 not in own and _phrase(t.narration, ["transfer", "trf", "neft", "rtgs", "imps", "self"]):
+            # Only a narration that says it is a transfer: a number after NEFT, RTGS or IMPS alone is the counterparty's
+            # account (a customer's, a supplier's), never one of the borrower's.
+            if last4 and last4 not in own and _phrase(t.narration, ["transfer", "trf", "self", "own a/c", "own account", "sweep"]):
                 add("", last4, f"Transfer in {t.account}", t.evidence)
     return list(found.values()), bool(b.of_type(DECLARATION))
 
@@ -853,7 +895,7 @@ def _cleanse(b: Build, txns: list[Txn], finals: list[Final], accounts: list[Acco
         slot = None
         if t.date:
             slot = account_months[t.account].setdefault(
-                (t.date.year, t.date.month), {"gross": 0.0, "excluded": 0.0, "net": 0.0, "evidence": []})
+                (t.date.year, t.date.month), {"gross": 0.0, "excluded": 0.0, "net": 0.0, "evidence": [], "counted": []})
             slot["gross"] += t.credit
             slot["evidence"] = slot["evidence"] or t.evidence[:1]
         rule = removes.get(final.category)
@@ -873,6 +915,7 @@ def _cleanse(b: Build, txns: list[Txn], finals: list[Final], accounts: list[Acco
         acct.net += t.credit
         if slot is not None:
             slot["net"] += t.credit
+            slot["counted"] += t.evidence[:1]
         if t.date:
             ym = (t.date.year, t.date.month)
             net_by_month[ym] += t.credit
@@ -883,7 +926,7 @@ def _cleanse(b: Build, txns: list[Txn], finals: list[Final], accounts: list[Acco
     for acct in per_account.values():
         acct.by_month = [
             AccountMonth(month=f"{y}-{m:02d}", label=month_label((y, m)), gross=s["gross"], excluded=s["excluded"],
-                         net=s["net"], evidence=s["evidence"])
+                         net=s["net"], evidence=s["evidence"], credit_evidence=s["counted"])
             for (y, m), s in sorted(account_months[acct.account].items())
         ]
     return list(per_account.values()), {"net": net_by_month, "evidence": evidence_by_month}
@@ -959,7 +1002,7 @@ def _months(b: Build, credits_by_month: dict, coverage: dict[str, set[tuple[int,
             month=f"{ym[0]}-{ym[1]:02d}", label=month_label(ym),
             gst=g[0] if g else None, bank=credits_by_month["net"].get(ym, 0.0) if ym in covered else None,
             gst_evidence=g[2].evidence[:1] if g else [],
-            bank_evidence=credits_by_month["evidence"].get(ym, [])[:1] if ym in covered else [],
+            bank_evidence=credits_by_month["evidence"].get(ym, []) if ym in covered else [],
             awaiting_review=bool(g and g[2].pending),
             gst_filed=str(g[1].get("filing_date").value) if g and g[1].get("filing_date") else None))
     return out
@@ -1005,7 +1048,8 @@ def _turnover(b: Build, credits_by_month: dict, coverage: dict[str, set[tuple[in
             years[fy].append(TurnoverFigure(
                 source="bank", label="Business credits in bank statements", value=sum(net.get(m, 0.0) for m in present),
                 months_covered=len(present), months_missing=[month_label(m) for m in months if m not in covered],
-                evidence=[e for m in present for e in credits_by_month["evidence"].get(m, [])[:1]][:12]))
+                # Every credit the figure sums, so each can be traced on its page.
+                evidence=[e for m in present for e in credits_by_month["evidence"].get(m, [])]))
 
     # The RM's declared turnover: taken as the latest financial year ended before as_of.
     declared = b.message_value("declared_turnover_inr")
@@ -1109,8 +1153,7 @@ def labelled_statement(conn: sqlite3.Connection, root: Path, case: CaseDetail):
 
 def label_statement(conn: sqlite3.Connection, root: Path, case_id: str, inputs: StatementInputs) -> list[Final]:
     """Each statement row's final label (rules, then the model, then a person), in the order of `inputs.txns`."""
-    version = reader.published_version(root)["version"]
-    models, overrides = load_state(conn, case_id, version)
+    models, overrides = load_state(conn, case_id, model_versions(root))
     ctx = Context(borrower_name=inputs.borrower, own_account_last4=inputs.own_account_last4,
                   lender_names=inputs.lender_names, director_names=inputs.director_names,
                   emi_min_months=inputs.emi_min_months, emi_tolerance_pct=inputs.emi_tolerance_pct)
@@ -1148,6 +1191,7 @@ def compute(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> CaseFacts
         months=_months(b, by_month, coverage),
         balances=_balances(b, txns, years),
         types_on_file=sorted({t for d in b.docs for t in d.types}),
+        bank_coverage={a: [f"{y}-{m:02d}" for y, m in sorted(months)] for a, months in coverage.items()},
     )
 
 

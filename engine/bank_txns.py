@@ -25,7 +25,7 @@ from .db import log_decision, transaction
 from .review_items import close_item, raise_item
 from .ingest_client import IngestError
 from .txn_intel import Context, Txn, classify, cluster_key
-from .txn_labels import apply_model, load_state
+from .txn_labels import apply_model, labels_version, load_state, model_versions
 from .util import dumps, now_iso
 
 REVIEW_KIND = "transactions"
@@ -50,8 +50,8 @@ def _basis(cfg_version: str, inputs: facts.StatementInputs, models: dict) -> str
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def _model_labels(conn: sqlite3.Connection, case_id: str, cfg_version: str) -> dict:
-    return load_state(conn, case_id, cfg_version)[0]
+def _model_labels(conn: sqlite3.Connection, root: Path, case_id: str) -> dict:
+    return load_state(conn, case_id, model_versions(root))[0]
 
 
 def _last4(account: str) -> str | None:
@@ -63,7 +63,7 @@ def refresh(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> dict:
     cfg_version = reader.published_version(root)["version"]
     inputs = facts.statement_inputs(conn, root, case)
     rows = [t for t in inputs.txns if t.ref]
-    models = _model_labels(conn, case.id, cfg_version)
+    models = _model_labels(conn, root, case.id)
     basis = _basis(cfg_version, inputs, models)
     known = conn.execute("SELECT basis FROM txn_class_basis WHERE case_id = ?", (case.id,)).fetchone()
     rewritten = known is None or known["basis"] != basis
@@ -120,7 +120,7 @@ def run_model_pass(conn: sqlite3.Connection, root: Path, case: CaseDetail, clien
         return result
     refresh(conn, root, case)
     cfg_version = reader.published_version(root)["version"]
-    have = _model_labels(conn, case.id, cfg_version)
+    have = _model_labels(conn, root, case.id)
     clusters: dict[tuple[str, str], list[sqlite3.Row]] = {}
     for r in conn.execute(
         """SELECT t.* FROM txn_class t LEFT JOIN txn_class_overrides o ON o.case_id = t.case_id AND o.txn_id = t.txn_id
@@ -161,7 +161,7 @@ def run_model_pass(conn: sqlite3.Connection, root: Path, case: CaseDetail, clien
                        ON CONFLICT(case_id, cluster_key, direction) DO UPDATE SET config_version = excluded.config_version,
                        category = excluded.category, confidence = excluded.confidence, reason = excluded.reason,
                        model = excluded.model, at = excluded.at""",
-                    (case.id, ckey, direction, cfg_version, a["category"], a["confidence"], str(a.get("reason") or "")[:120],
+                    (case.id, ckey, direction, labels_version(root), a["category"], a["confidence"], str(a.get("reason") or "")[:120],
                      str(response.get("model") or ""), now_iso()),
                 )
                 result["answered"] += 1

@@ -17,6 +17,15 @@ roles:
   - id: administrator
     label: Administrator
 
+# Who may use the Administration screen (view, edit and publish settings, model usage).
+#   access: administrator  only the roles given those permissions below (the Administrator).
+#   access: everyone       every role also gets `role`'s permissions and its Administration menu.
+# Set `access: administrator` to keep it to the Administrator again; nothing else changes.
+administration:
+  access: everyone
+  role: administrator
+  navGroup: administration
+
 # Nav groups each role may see (src/components/shell/nav.ts). Anything not
 # listed here is not rendered for that role; within a group, each item is
 # also gated by its permission. A case's tabs are gated by permission only.

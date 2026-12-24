@@ -45,7 +45,7 @@ export const AREA_STATUS: Record<XvAreaStatus, { icon: LucideIcon; text: string;
  * is open, grey once decided, amber for a check that could not run, green for one that passed. */
 export function highlightMark(outcome: FindingOutcome, decided: boolean): string {
   if (outcome === "fail") return decided ? "border-l-muted-foreground/50" : "border-l-destructive";
-  if (outcome === "incomplete") return "border-l-flag";
+  if (outcome === "incomplete" || outcome === "error") return "border-l-flag";
   if (outcome === "pass") return "border-l-positive";
   return "border-l-border";
 }
@@ -62,9 +62,6 @@ export const PROVENANCE_TONE: Record<Provenance, Tone> = {
   borrower_supplied: "muted",
   declared: "muted",
 };
-
-export const headerButton =
-  "inline-flex h-9 items-center gap-1.5 rounded border border-border bg-surface px-3 text-[12.5px] font-medium text-foreground hover:bg-muted";
 
 /** The heading of a part of an area's section: could not be checked, passed, facts. */
 export const subsectionTitle = "text-[13px] font-semibold text-foreground";

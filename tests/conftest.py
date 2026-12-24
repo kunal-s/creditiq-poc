@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,24 @@ def _pinned_load_yaml(path: Path):
 
 
 writer._load_yaml = _pinned_load_yaml
+REPO_CONFIG = writer.CONFIG_DIR
+
+
+@pytest.fixture(autouse=True)
+def authored_config(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The configuration files the test publishes from, a copy of config/: a publish from the
+    Administration screen writes the cross-verification settings into their files, and a test must
+    never write the repository's. The files written are copies; every other entry links to config/."""
+    from engine.configstore import authored
+
+    folder = tmp_path_factory.mktemp("config")
+    for entry in REPO_CONFIG.iterdir():
+        if entry.suffix == ".yaml" and entry.stem in authored.WRITTEN_BACK:
+            shutil.copy2(entry, folder / entry.name)
+        else:
+            (folder / entry.name).symlink_to(entry)
+    monkeypatch.setattr(writer, "CONFIG_DIR", folder)
+    return folder
 
 RM = "arjun.deshpande@rblbank.com"
 ANALYST = "ananya.krishnan@rblbank.com"
@@ -64,6 +83,24 @@ def _fresh_breakers():
 
 
 @pytest.fixture(autouse=True)
+def administration_access(monkeypatch: pytest.MonkeyPatch) -> dict:
+    """The Administration screen kept to the Administrator, whatever config/roles.yaml
+    `administration.access` says: the tests check each role's own permissions. A test of the
+    screen open to every role sets it in the returned map (`administration_access["access"] = "everyone"`)."""
+    from engine import config
+
+    override: dict = {"access": "administrator"}
+    real = config.load_roles_config
+
+    def with_access() -> dict:
+        roles = real()
+        return {**roles, "administration": {**(roles.get("administration") or {}), **override}}
+
+    monkeypatch.setattr(config, "load_roles_config", with_access)
+    return override
+
+
+@pytest.fixture(autouse=True)
 def features_on(monkeypatch: pytest.MonkeyPatch) -> dict:
     """Every feature of config/app.yaml `features:` switched on, whatever the deployment's file
     says: the tests are of the features. A test of a feature switched off sets it in the returned
@@ -96,6 +133,24 @@ def all_rules_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
         return section.model_copy(update={"rules": [r.model_copy(update={"enabled": True}) for r in section.rules]})
 
     monkeypatch.setattr(reader, "load_crosschecks", every_rule_enabled)
+
+
+@pytest.fixture()
+def legacy_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rules in config/crosschecks.yaml alone: legacy_rules set and every verification field switched
+    off, for the tests of those rules, which config switches off but keeps so that they can be switched
+    back on."""
+    from engine.configstore import reader
+
+    published = reader.load_verification_fields
+
+    def with_legacy_rules(data_root: Path):
+        section = published(data_root)
+        return section.model_copy(update={
+            "legacy_rules": True,
+            "verification_fields": [f.model_copy(update={"enabled": False}) for f in section.verification_fields]})
+
+    monkeypatch.setattr(reader, "load_verification_fields", with_legacy_rules)
 
 
 @pytest.fixture()

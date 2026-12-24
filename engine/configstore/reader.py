@@ -29,6 +29,7 @@ from .schema import (
     StatementsSection,
     TolerancesSection,
     TxnClassificationSection,
+    VerificationFieldsConfig,
     UserDocumentTypesSection,
 )
 from .lap_grids_schema import LapGridsSection
@@ -152,6 +153,8 @@ def load_crosschecks(data_root: Path) -> CrossChecksSection:
     return CrossChecksSection.model_validate(_load_section(data_root, "crosschecks"))
 
 
+def load_verification_fields(data_root: Path) -> VerificationFieldsConfig:
+    return VerificationFieldsConfig.model_validate(_load_section(data_root, "verification_fields"))
 def load_lap_grids(data_root: Path) -> LapGridsSection:
     """The loan against property grids (engine/lap/policy.py checks them against the form)."""
     return LapGridsSection.model_validate(_load_section(data_root, "lap_grids"))

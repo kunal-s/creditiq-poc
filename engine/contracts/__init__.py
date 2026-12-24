@@ -21,6 +21,11 @@ from .admin import (
     SettingsPreview,
     SettingsPublished,
     SettingsPublishRequest,
+    FieldCheck,
+    FieldDraft,
+    FieldTrial,
+    FieldTrialRequest,
+    VerificationCatalogue,
 )
 from .approval import ApprovingAuthority, AuthorityRef, AuthorityStep
 from .comparison import (
@@ -48,6 +53,7 @@ from .appraisal import (
     Provenance,
     SourceColumn,
     XvCounts,
+    XvChange,
     XvDecision,
     XvDecisionKind,
     XvDecisionRequest,
@@ -56,6 +62,7 @@ from .appraisal import (
     XvArea,
     XvAreaStatus,
     XvItem,
+    XvReopened,
     XvQueryRequest,
     XvRun,
     FindingDetail,
@@ -377,6 +384,7 @@ __all__ = [
     "Provenance",
     "SourceColumn",
     "XvCounts",
+    "XvChange",
     "XvDecision",
     "XvDecisionKind",
     "XvDecisionRequest",
@@ -385,6 +393,7 @@ __all__ = [
     "XvArea",
     "XvAreaStatus",
     "XvItem",
+    "XvReopened",
     "XvQueryRequest",
     "XvRun",
     "Exclusion",

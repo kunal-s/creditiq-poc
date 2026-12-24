@@ -25,7 +25,10 @@ it (`rg` the visible words in `terminology/rbl.yaml`, then the key in `src/`).
    machine-readable). It flags raw colours and Tailwind's default palette, solid red areas, bold or
    dark-red words, words written in components instead of `t()`, `scrollIntoView`, inline colour
    styles, raw HTML, browser storage of records, the excluded words, buttons without `type`, images
-   without `alt`. Its warnings are questions: open each one and decide.
+   without `alt`, and copy noise — rule codes and record ids rendered from a component or written
+   into a terminology value, `{rule}`/`{id}`/`{version}`/`{owner}` placeholders, "not yet
+   assigned"/TBD phrases and ISO dates (with no arguments it also scans `terminology/rbl.yaml`).
+   Its warnings are questions: open each one and decide.
 2. **Gates** — `npx tsc --noEmit`, `npx eslint <files>`, `npx prettier --check <files>`,
    `npm run check:terms`. Any failure is a finding.
 3. **Colour and contrast** — against `tokens.md`: every status in its three strengths (glyph solid,
@@ -33,7 +36,8 @@ it (`rg` the visible words in `terminology/rbl.yaml`, then the key in `src/`).
    `text-critical-text` on full `bg-critical-soft` is only 4.2:1); colour never the only signal.
 4. **Numbers and words** — totals equal the sum of their parts; the same count reads the same on
    every screen that shows it (compare them); the readiness vocabulary and retired words
-   (`copy.md`); nothing that reads as a project note, a person or a meeting.
+   (`copy.md`); nothing that reads as a project note, a person or a meeting; one word per act or
+   state across screens; no internal ids, placeholders or audit detail on the reading path.
 5. **Behaviour** — a person's change goes to the engine (no record-like state kept only in the
    browser); the page never jumps on load or selection; skeletons match the loaded shape; keyboard
    paths work and focus is visible; disabled controls say why.
@@ -61,6 +65,19 @@ answer, in this order:
    who changed it, when and why? Does the screen admit what it does not know (provisional, waiting
    for documents) rather than show a misleading zero?
 6. **Words.** Plain, short, in the bank's terms; no system jargon; errors say what to do.
+7. **Noise.** Read every line on the screenshot as the credit analyst and ask "what does that
+   mean?" and "so what?" (`copy.md`, "Every line earns its place"). Each of these is a finding,
+   Major when it sits in a banner, heading, tile or card:
+   - an internal identifier on screen (`VF-05`, `XV-000018-01`, a run id, a configuration version);
+   - a placeholder for something not there ("owner not yet assigned");
+   - how a check works shown where its result is read (the rule's definition and tolerance, "checked
+     on …", "9 checks across 11 documents") instead of behind a disclosure or in the Audit Trail;
+   - a zero with a sentence under it, or zero counts listed in a breakdown;
+   - the same count repeated across tiles, cards and headers;
+   - two or more words for one act or state (adjudicate / decide / resolve);
+   - an ISO date or timestamp;
+   - system narration in the chrome (configuration footers, version stamps).
+   Count the lines a reader must scan before the screen's one answer; fewer is the goal.
 
 ## The report
 

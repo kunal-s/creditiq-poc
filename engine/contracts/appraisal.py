@@ -78,7 +78,8 @@ class QueryItem(BaseModel):
     Always false for business banking. Implies `resolved`."""
 
 
-Outcome = Literal["pass", "fail", "incomplete", "not_applicable"]
+Outcome = Literal["pass", "fail", "incomplete", "not_applicable", "error"]
+"""error: the check itself could not run (an evaluator failed); the other checks still ran."""
 Severity = Literal["serious", "moderate", "mild"]
 
 
@@ -88,6 +89,9 @@ CheckArea = Literal["identity", "authority", "turnover", "tax", "financials", "a
 Provenance = Literal["declared", "borrower_supplied", "independent"]
 """Where a document comes from (config/document_types.yaml): declared by the RM or the
 borrower, supplied by the borrower, or obtained independently (bureau, partner reports)."""
+
+
+SideRole = Literal["judged", "reference", "unstated"]
 
 
 class FindingSide(BaseModel):
@@ -103,6 +107,9 @@ class FindingSide(BaseModel):
     field_ids: list[str] = Field(default_factory=list)
     sources: list[str] = Field(default_factory=list)
     """The document types the value comes from (the RM's sourcing message is application_message)."""
+    role: SideRole = "judged"
+    """judged: compared; reference: shown beside the compared sources, never judged; unstated: a source
+    the check requires that states nothing for this period (no value)."""
 
 
 class EvidenceRow(BaseModel):
@@ -138,6 +145,9 @@ class SourceColumn(BaseModel):
     """Headings of `rows`."""
     rows: list[EvidenceRow] = Field(default_factory=list)
     """The extracted rows behind the value, and the lines excluded to reach it."""
+    role: SideRole = "judged"
+    """As its side's role: a reference source, or a required source that states nothing (its coverage
+    says why), is shown beside the compared ones and never judged."""
 
 
 class GapLeg(BaseModel):
@@ -155,6 +165,9 @@ class GapLeg(BaseModel):
     """The two sources compared, for "breached on ...": "audited against bank credits"."""
     breached: bool = False
     """Beyond the rule's tolerance."""
+    tolerance: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    """The limit this leg was held to, where legs have their own ("2%"); else the finding's gap_tolerance.
+    Left out where there is none."""
 
 
 class FindingDetailRow(BaseModel):
@@ -165,6 +178,11 @@ class FindingDetailRow(BaseModel):
     flagged_cells: list[int] = []
     """Which of the row's cells (by position) are the reason, where the row says more than one thing
     (a name's middle name missing, its first and last names the same)."""
+    evidence: list[Evidence] = Field(default_factory=list)
+    """Where the row was read: every page of every document that names it."""
+    cell_evidence: list[list[Evidence]] = Field(default_factory=list)
+    """Where each cell was read, by position: the page that states a value or names a member; for a
+    list that does not name the member, the pages of that list. Empty where a cell has no page."""
 
 
 class FindingDetail(BaseModel):
@@ -209,6 +227,8 @@ class Finding(BaseModel):
     outcome: Outcome
     severity: Severity
     blocking: bool
+    case_field: str | None = None
+    """The case header identifier (pan, gstin, cin) the agreed value of this check can be recorded onto."""
     explanation: str
     sides: list[FindingSide]
     detail: FindingDetail | None = None
@@ -257,6 +277,23 @@ class XvDecision(BaseModel):
     at: str
 
 
+class XvChange(BaseModel):
+    """One figure behind a finding that changed after it was decided: a source's value, or a row's cells."""
+
+    item: str
+    was: list[str | float | None]
+    now: list[str | float | None]
+
+
+class XvReopened(BaseModel):
+    """A decided finding reopened because the evidence behind it changed (a revised document, a corrected
+    value): the earlier decision, kept in the decision log too, and what changed."""
+
+    at: str
+    previous: XvDecision
+    changed: list[XvChange] = Field(default_factory=list)
+
+
 class XvItem(BaseModel):
     """One finding of the latest run, with its review state, as the board shows it."""
 
@@ -271,6 +308,8 @@ class XvItem(BaseModel):
     adjudicated: bool = False
     in_query_list: bool = False
     """Incomplete checks: whether its request has been added to the query list."""
+    reopened: XvReopened | None = None
+    """Set while a finding reopened by changed evidence waits for its new decision."""
 
 
 class XvRun(BaseModel):

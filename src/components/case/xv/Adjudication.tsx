@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Lock } from "lucide-react";
 import { toast } from "sonner";
-import type { XvDecision, XvDecisionKind, XvItem } from "@/api/types";
+import type { XvDecision, XvDecisionKind, XvItem, XvReopened } from "@/api/types";
 import { Chip } from "@/components/common/Panel";
 import { ErrorState } from "@/components/common/States";
 import { t } from "@/config/terminology";
@@ -63,6 +63,7 @@ export function Adjudication({ caseId, item }: { caseId: string; item: XvItem })
 
   return (
     <div className="space-y-2.5 px-4 py-3" data-testid="xv-adjudication">
+      {item.reopened && <ReopenedNote reopened={item.reopened} />}
       {escalation && <EscalationNote escalation={escalation} />}
       {!canDecide ? (
         <p className="text-[12px] text-muted-foreground" data-testid="xv-read-only">
@@ -211,6 +212,53 @@ function RecordedDecision({ decision }: { decision: XvDecision }) {
       <p className="mt-1 text-[11.5px] text-muted-foreground">
         {t(`crossVerification.decision.${decision.decision}Help`)}
       </p>
+    </div>
+  );
+}
+
+/** A decided discrepancy reopened because its figures changed: the earlier decision, and what
+ * changed (each source or row, its value then and now). */
+function ReopenedNote({ reopened }: { reopened: XvReopened }) {
+  const { previous } = reopened;
+  const changed = reopened.changed ?? [];
+  const cells = (v: (string | number | null)[]) =>
+    v.length
+      ? v.map((c) => (c === null ? "–" : String(c))).join(" · ")
+      : t("crossVerification.decision.reopenedNone");
+  return (
+    <div
+      className="rounded border border-flag/30 bg-flag-soft px-3 py-2 text-[12px]"
+      data-testid="xv-reopened-note"
+    >
+      <p className="font-medium text-flag">
+        {t("crossVerification.decision.reopened", {
+          at: formatStamp(reopened.at),
+          decision: t(
+            previous.decision === "accept"
+              ? "crossVerification.decision.reopenedAccept"
+              : "crossVerification.decision.reopenedDismiss",
+          ),
+          name: previous.by_name || previous.by,
+        })}
+      </p>
+      {previous.comment && (
+        <p className="mt-0.5 whitespace-pre-line break-words text-foreground/85">
+          {previous.comment}
+        </p>
+      )}
+      {changed.length > 0 && (
+        <ul className="mt-1 space-y-0.5 text-foreground/85">
+          {changed.map((c) => (
+            <li key={c.item} className="tabular-nums">
+              {t("crossVerification.decision.reopenedChange", {
+                item: c.item,
+                was: cells(c.was),
+                now: cells(c.now),
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

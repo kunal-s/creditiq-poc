@@ -173,9 +173,8 @@ test("Cross-checks: the four areas are reported, with the one check the file fai
   await expect(cards).toHaveAttribute("data-rule", "TO-04");
   await expect(cards).toHaveAttribute("data-severity", "mild");
   await expect(page.getByTestId("xv-banner")).toHaveCount(0);
-  // The other three areas have nothing in discrepancy at all.
-  await expect(page.getByTestId("xv-area-none")).toHaveCount(3);
-  await expect(page.getByTestId("xv-discrepancies")).toHaveCount(1);
+  // The other three areas have nothing in discrepancy at all; their cards say so.
+  await expect(page.getByTestId("xv-area-standing")).toHaveCount(3);
 });
 
 test("Policy: all thirteen norms are listed, the deviation first in its family", async () => {

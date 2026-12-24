@@ -19,7 +19,7 @@ export function useFacts(caseId: string) {
   });
 }
 
-export const OUTCOMES: FindingOutcome[] = ["fail", "incomplete", "pass", "not_applicable"];
+export const OUTCOMES: FindingOutcome[] = ["fail", "error", "incomplete", "pass", "not_applicable"];
 
 export function countOutcomes(findings: Finding[]): Record<FindingOutcome, number> {
   const counts: Record<FindingOutcome, number> = {
@@ -27,6 +27,7 @@ export function countOutcomes(findings: Finding[]): Record<FindingOutcome, numbe
     incomplete: 0,
     pass: 0,
     not_applicable: 0,
+    error: 0,
   };
   for (const f of findings) counts[f.outcome] += 1;
   return counts;

@@ -127,6 +127,68 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/admin/verification-fields": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Admin Verification Fields
+     * @description The verification fields as published, and every document field, statement line, computed value,
+     *     tolerance and choice a field may be built from (the Settings screen's editor).
+     */
+    get: operations["admin_verification_fields_api_admin_verification_fields_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/verification-fields/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Admin Verification Field Check
+     * @description Why a draft verification field could not be published, checked as a publish is; nothing is kept.
+     */
+    post: operations["admin_verification_field_check_api_admin_verification_fields_check_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/admin/verification-fields/try": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Admin Verification Field Try
+     * @description What a draft verification field makes of one case the user may read: the values each source
+     *     read, what was compared for each period, and the finding it would give. Nothing is recorded.
+     */
+    post: operations["admin_verification_field_try_api_admin_verification_fields_try_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/audit": {
     parameters: {
       query?: never;
@@ -344,7 +406,7 @@ export interface paths {
     /**
      * Case Additional Information
      * @description What the case's documents print that no field and no table claimed, each item with its page (Story 6.5).
-     *     Read through the API; no screen shows it.
+     *     For the assistant; no screen shows it.
      */
     get: operations["case_additional_information_api_cases__case_id__additional_information_get"];
     put?: never;
@@ -740,7 +802,7 @@ export interface paths {
     };
     /**
      * Case Document Content
-     * @description One document's content, read through the API: what it is (or that it is not identified), its fields and extra
+     * @description One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra
      *     data with their pages and whether each is confirmed, its figures as statement lines, and its page text from the
      *     document service's page store, cut to config/app.yaml `document_content`. A bank statement's months count its
      *     returned cheques only for a reader who may see the bank conduct analysis (output.read, assessment open). Read-only.
@@ -2270,6 +2332,8 @@ export interface components {
      * @description One account's credits in one month, before and after cleansing.
      */
     AccountMonth: {
+      /** Credit Evidence */
+      credit_evidence?: components["schemas"]["Evidence"][];
       /** Evidence */
       evidence?: components["schemas"]["Evidence"][];
       /** Excluded */
@@ -2523,6 +2587,25 @@ export interface components {
        * @default 0
        */
       score_pct: number;
+    };
+    /** AttributeSource */
+    AttributeSource: {
+      /** Derive */
+      derive?: string | null;
+      /** From */
+      from?: string | null;
+    };
+    /** AttributeSpec */
+    AttributeSpec: {
+      /**
+       * Combine
+       * @default each
+       * @enum {string}
+       */
+      combine: "each" | "as_is" | "sum" | "latest";
+      compare?: components["schemas"]["CompareSpec"];
+      /** Sources */
+      sources?: (string | components["schemas"]["AttributeSource"])[];
     };
     /** AuditEntry */
     AuditEntry: {
@@ -3355,6 +3438,10 @@ export interface components {
       authority?: components["schemas"]["AuthorityFact"][];
       /** Balances */
       balances?: components["schemas"]["BalanceFact"][];
+      /** Bank Coverage */
+      bank_coverage?: {
+        [key: string]: string[];
+      };
       /** Case Id */
       case_id: string;
       /** Credits */
@@ -3516,6 +3603,100 @@ export interface components {
        * @enum {string}
        */
       status: "proposed" | "confirmed" | "refused";
+    };
+    /** CatalogueColumn */
+    CatalogueColumn: {
+      /** Kind */
+      kind: string;
+      /** Name */
+      name: string;
+    };
+    /** CatalogueDerive */
+    CatalogueDerive: {
+      /** Available */
+      available: boolean;
+      /** Coverage */
+      coverage: string[];
+      /** Doc Type */
+      doc_type: string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "transform" | "case_facts";
+      /** Label */
+      label: string;
+      /** Member Key */
+      member_key: string | null;
+      /** Name */
+      name: string;
+      /** Value Kind */
+      value_kind: string;
+    };
+    /**
+     * CatalogueDocumentType
+     * @description A document type and what it is read for: a source's `from` is `<id>.<field>`,
+     *     `<id>.<table>.<column>` or `<id>.line:<line>`.
+     */
+    CatalogueDocumentType: {
+      /** Fields */
+      fields: components["schemas"]["CatalogueColumn"][];
+      /** Id */
+      id: string;
+      /** Line Families */
+      line_families: ("statement" | "itr")[];
+      /** Name */
+      name: string;
+      /** Tables */
+      tables: components["schemas"]["CatalogueTable"][];
+    };
+    /** CatalogueLine */
+    CatalogueLine: {
+      /**
+       * Family
+       * @enum {string}
+       */
+      family: "statement" | "derived" | "itr";
+      /** Id */
+      id: string;
+      /** Label */
+      label: string;
+    };
+    /** CatalogueRowSelector */
+    CatalogueRowSelector: {
+      /** Column */
+      column: string;
+      /** Key */
+      key: string;
+      /** Table */
+      table: string;
+    };
+    /** CatalogueTable */
+    CatalogueTable: {
+      /** Columns */
+      columns: components["schemas"]["CatalogueColumn"][];
+      /** Name */
+      name: string;
+    };
+    /**
+     * CatalogueTolerance
+     * @description A shared limit a rule may name instead of stating its own.
+     */
+    CatalogueTolerance: {
+      /** Amount */
+      amount?: number | null;
+      /** Key */
+      key: string;
+      /** Label */
+      label: string;
+      /** Pass When */
+      pass_when?: ("either" | "both") | null;
+      /** Percent */
+      percent?: number | null;
+      /** Unit */
+      unit: string;
+      /** Value */
+      value: number;
     };
     /**
      * CellEdit
@@ -3820,6 +4001,22 @@ export interface components {
         | ("model_unavailable" | "no_model" | "model_found_none" | "model_blocked" | "signals_weak")
         | null;
     };
+    /** CompareSpec */
+    CompareSpec: {
+      /** Adverse */
+      adverse?: string[];
+      /** Base */
+      base?: string | null;
+      limit?: components["schemas"]["Limit"] | null;
+      /**
+       * Method
+       * @default exact
+       * @enum {string}
+       */
+      method: "exact" | "name" | "name_parts" | "amount" | "nil" | "none";
+      /** Tolerance */
+      tolerance?: string | null;
+    };
     /**
      * ComparisonCounts
      * @description agree, differ, new, missed and no_deviation_either_side count the deviations area;
@@ -3882,6 +4079,21 @@ export interface components {
        * @enum {string}
        */
       status: "agree" | "differ" | "new" | "missed";
+    };
+    /** CompletedYearsWindow */
+    CompletedYearsWindow: {
+      compare?: components["schemas"]["CompareSpec"];
+      /** Count */
+      count: number;
+    };
+    /**
+     * CompositeKey
+     * @description A match key made of several parts, for a set: bank_and_last4 = the bank's name + the last four
+     *     digits of the account number.
+     */
+    CompositeKey: {
+      /** Parts */
+      parts: components["schemas"]["KeyPart"][];
     };
     /**
      * ConductFlag
@@ -4275,7 +4487,7 @@ export interface components {
     /**
      * DocumentFigures
      * @description The document's financial figures as statement lines by year, shaped like the spread (rows of lines, one cell per
-     *     column), so a ratio can be worked out from them the way it is from the spread.
+     *     column), so the assistant works a ratio out from them the way it does from the spread.
      */
     DocumentFigures: {
       /** Columns */
@@ -4760,6 +4972,71 @@ export interface components {
        */
       model_usage: boolean;
     };
+    /** FieldCheck */
+    FieldCheck: {
+      /** Problems */
+      problems: string[];
+    };
+    /**
+     * FieldDraft
+     * @description A verification field as edited, with any row filters and keys edited alongside it. Taken as
+     *     plain data so that a draft that is not yet whole is answered with its problems.
+     */
+    FieldDraft: {
+      /** Field */
+      field: {
+        [key: string]: unknown;
+      };
+      /** Filters */
+      filters?: {
+        [key: string]: {
+          [key: string]: unknown;
+        };
+      };
+      /** Keys */
+      keys?: {
+        [key: string]: {
+          [key: string]: unknown;
+        };
+      };
+    };
+    /**
+     * FieldTrial
+     * @description What a verification field (draft or published) makes of one case; nothing is recorded.
+     */
+    FieldTrial: {
+      /** As Of */
+      as_of?: string | null;
+      /** Case */
+      case: string;
+      /** Findings */
+      findings?: components["schemas"]["TrialFinding"][];
+      /** Problems */
+      problems: string[];
+      /** Steps */
+      steps?: components["schemas"]["TrialStep"][];
+    };
+    /** FieldTrialRequest */
+    FieldTrialRequest: {
+      /** Case Id */
+      case_id: string;
+      /** Field */
+      field: {
+        [key: string]: unknown;
+      };
+      /** Filters */
+      filters?: {
+        [key: string]: {
+          [key: string]: unknown;
+        };
+      };
+      /** Keys */
+      keys?: {
+        [key: string]: {
+          [key: string]: unknown;
+        };
+      };
+    };
     /**
      * FieldValue
      * @description One extracted value with its evidence and confidence (F-15, F-17).
@@ -4976,6 +5253,8 @@ export interface components {
         | "property";
       /** Blocking */
       blocking: boolean;
+      /** Case Field */
+      case_field?: string | null;
       /** Case Id */
       case_id: string;
       /** Columns */
@@ -5005,7 +5284,7 @@ export interface components {
        * Outcome
        * @enum {string}
        */
-      outcome: "pass" | "fail" | "incomplete" | "not_applicable";
+      outcome: "pass" | "fail" | "incomplete" | "not_applicable" | "error";
       /** Policy Ref */
       policy_ref?: string | null;
       /** Query */
@@ -5046,8 +5325,12 @@ export interface components {
     };
     /** FindingDetailRow */
     FindingDetailRow: {
+      /** Cell Evidence */
+      cell_evidence?: components["schemas"]["Evidence"][][];
       /** Cells */
       cells: (string | number | null)[];
+      /** Evidence */
+      evidence?: components["schemas"]["Evidence"][];
       /**
        * Flagged
        * @default false
@@ -5084,6 +5367,12 @@ export interface components {
        * @default false
        */
       relies_on_manual: boolean;
+      /**
+       * Role
+       * @default judged
+       * @enum {string}
+       */
+      role: "judged" | "reference" | "unstated";
       /** Sources */
       sources?: string[];
       /** Value */
@@ -5109,6 +5398,8 @@ export interface components {
       legs: string;
       /** Pct */
       pct?: number | null;
+      /** Tolerance */
+      tolerance?: string | null;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -5754,6 +6045,19 @@ export interface components {
       suspicious?: string[];
       /** Unconfigured */
       unconfigured?: string[];
+    };
+    /** KeyPart */
+    KeyPart: {
+      /** Columns */
+      columns: string[];
+      /** Last */
+      last?: number | null;
+      /**
+       * Normalise
+       * @default identifier
+       * @enum {string}
+       */
+      normalise: "identifier" | "name";
     };
     /** LapApplicant */
     LapApplicant: {
@@ -6677,6 +6981,25 @@ export interface components {
       tasks: components["schemas"]["LapVerificationTask"][];
     };
     /**
+     * Limit
+     * @description A limit stated on the rule itself: how far apart amounts may be (a percentage, a rupee amount, or
+     *     both), or how alike two names must be. A rule may instead name a shared limit (`tolerance`).
+     */
+    Limit: {
+      /** Amount */
+      amount?: number | null;
+      /**
+       * Pass When
+       * @default either
+       * @enum {string}
+       */
+      pass_when: "either" | "both";
+      /** Percent */
+      percent?: number | null;
+      /** Similarity */
+      similarity?: number | null;
+    };
+    /**
      * LogicalDocument
      * @description One logical document: a file and a page range (F-08).
      */
@@ -6763,9 +7086,46 @@ export interface components {
        */
       status: "active" | "provisional";
     };
+    /** MemberListSpec */
+    MemberListSpec: {
+      /**
+       * Complete
+       * @default true
+       */
+      complete: boolean;
+      /** Derive */
+      derive?: string | null;
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled: boolean;
+      /** From */
+      from?: string | null;
+      /** Only */
+      only?: string | null;
+      /** Side */
+      side?: ("declared" | "evidenced") | null;
+    };
+    /** MembersSpec */
+    MembersSpec: {
+      /** Lists */
+      lists: components["schemas"]["MemberListSpec"][];
+      /** Match On */
+      match_on: string[];
+      /**
+       * Per Member
+       * @default false
+       */
+      per_member: boolean;
+      /** Report */
+      report:
+        | ("missing_from_a_list" | "declared_without_statement" | "statement_not_declared")
+        | ("missing_from_a_list" | "declared_without_statement" | "statement_not_declared")[];
+    };
     /**
      * MessageRequest
-     * @description A customer message to record for sending.
+     * @description A customer message the case assistant asks the host to record for sending.
      */
     MessageRequest: {
       /** Body */
@@ -8359,6 +8719,28 @@ export interface components {
       /** Party */
       party: string;
     };
+    /**
+     * RowFilter
+     * @description Keeps the table rows whose `column` matches one of `values` (case ignored); with `exclude`, the rows
+     *     whose column does not match (a row with the column empty is then kept).
+     */
+    RowFilter: {
+      /** Column */
+      column: string;
+      /**
+       * Exclude
+       * @default false
+       */
+      exclude: boolean;
+      /**
+       * Match
+       * @default contains
+       * @enum {string}
+       */
+      match: "equals" | "contains";
+      /** Values */
+      values: string[];
+    };
     /** RuleChange */
     RuleChange: {
       /** Blocking */
@@ -8422,7 +8804,13 @@ export interface components {
        * Section
        * @enum {string}
        */
-      section: "tolerances" | "policy" | "crosschecks" | "approval_matrix" | "statements";
+      section:
+        | "tolerances"
+        | "policy"
+        | "crosschecks"
+        | "verification_fields"
+        | "approval_matrix"
+        | "statements";
       /** Unit */
       unit?: string | null;
     };
@@ -8441,6 +8829,18 @@ export interface components {
       };
       /** Display Unit */
       display_unit?: ("rupee" | "thousand" | "lakh" | "crore") | null;
+      /** Filters */
+      filters?: {
+        [key: string]: {
+          [key: string]: unknown;
+        };
+      };
+      /** Keys */
+      keys?: {
+        [key: string]: {
+          [key: string]: unknown;
+        };
+      };
       /** Norms */
       norms?: {
         [key: string]: number;
@@ -8456,6 +8856,12 @@ export interface components {
       /** Tolerances */
       tolerances?: {
         [key: string]: number;
+      };
+      /** Verification Fields */
+      verification_fields?: {
+        [key: string]: {
+          [key: string]: unknown;
+        };
       };
     };
     /** SettingsPreview */
@@ -8516,6 +8922,12 @@ export interface components {
        * @default false
        */
       relies_on_manual: boolean;
+      /**
+       * Role
+       * @default judged
+       * @enum {string}
+       */
+      role: "judged" | "reference" | "unstated";
       /** Row Columns */
       row_columns?: string[];
       /** Rows */
@@ -8530,6 +8942,65 @@ export interface components {
       unit: "inr" | "text" | "count" | "date";
       /** Value */
       value?: string | number | null;
+    };
+    /** SourceSpec */
+    SourceSpec: {
+      /** Column */
+      column?: string | null;
+      /**
+       * Combine
+       * @default each
+       * @enum {string}
+       */
+      combine: "each" | "as_is" | "sum" | "latest";
+      /** Coverage */
+      coverage?: ("every_account" | "any_account") | null;
+      /** Derive */
+      derive?: string | null;
+      /**
+       * Documents Differ
+       * @default review
+       * @enum {string}
+       */
+      documents_differ: "review" | "first" | "latest";
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled: boolean;
+      /** From */
+      from?: string | null;
+      /**
+       * Grain
+       * @default document
+       * @enum {string}
+       */
+      grain: "document" | "year" | "month" | "return_period";
+      /** Label */
+      label?: string | null;
+      limit?: components["schemas"]["Limit"] | null;
+      /** Only */
+      only?: string | null;
+      /**
+       * Optional
+       * @default false
+       */
+      optional: boolean;
+      /**
+       * Period Offset
+       * @default 0
+       */
+      period_offset: number;
+      /**
+       * Role
+       * @default judged
+       * @enum {string}
+       */
+      role: "judged" | "reference";
+      /** Rows */
+      rows?: string | null;
+      /** Tolerance */
+      tolerance?: string | null;
     };
     /**
      * Span
@@ -8760,6 +9231,131 @@ export interface components {
       lines?: {
         [key: string]: components["schemas"]["FactValue"];
       };
+    };
+    /** TrialCombined */
+    TrialCombined: {
+      /** Documents */
+      documents: number;
+      /** Documents Differ */
+      documents_differ: components["schemas"]["TrialDisagreement"][];
+      /** Period */
+      period?: string | null;
+      /** Source */
+      source: string;
+      /** Value */
+      value?:
+        | number
+        | boolean
+        | string
+        | unknown[]
+        | {
+            [key: string]: unknown;
+          }
+        | null;
+    };
+    /** TrialDisagreement */
+    TrialDisagreement: {
+      /** Document */
+      document: string;
+      /** Document Name */
+      document_name?: string | null;
+      /** Value */
+      value?:
+        | number
+        | boolean
+        | string
+        | unknown[]
+        | {
+            [key: string]: unknown;
+          }
+        | null;
+    };
+    /** TrialFinding */
+    TrialFinding: {
+      /** Explanation */
+      explanation: string;
+      /** Gaps */
+      gaps: components["schemas"]["TrialGap"][];
+      /** Missing */
+      missing: string[];
+      /** Outcome */
+      outcome: string;
+      /** Scope */
+      scope?: string | null;
+      /** Sides */
+      sides: components["schemas"]["TrialSide"][];
+      /** Title */
+      title: string;
+    };
+    /** TrialGap */
+    TrialGap: {
+      /** Amount */
+      amount?: number | null;
+      /** Breached */
+      breached: boolean;
+      /** Leg */
+      leg: string;
+      /** Limit */
+      limit?: string | null;
+      /** Pct */
+      pct?: number | null;
+    };
+    /** TrialSide */
+    TrialSide: {
+      /** Differs */
+      differs: boolean;
+      /** Source */
+      source: string;
+      /** Value */
+      value?:
+        | number
+        | boolean
+        | string
+        | unknown[]
+        | {
+            [key: string]: unknown;
+          }
+        | null;
+    };
+    /** TrialStep */
+    TrialStep: {
+      /** Collected */
+      collected: components["schemas"]["TrialValue"][];
+      /** Combined */
+      combined: components["schemas"]["TrialCombined"][];
+      /** Line */
+      line?: string | null;
+    };
+    /** TrialValue */
+    TrialValue: {
+      /**
+       * Awaiting Review
+       * @default false
+       */
+      awaiting_review: boolean;
+      /**
+       * Corrected
+       * @default false
+       */
+      corrected: boolean;
+      /** Document */
+      document?: string | null;
+      /** Document Name */
+      document_name?: string | null;
+      /** Period */
+      period?: string | null;
+      /** Source */
+      source: string;
+      /** Value */
+      value?:
+        | number
+        | boolean
+        | string
+        | unknown[]
+        | {
+            [key: string]: unknown;
+          }
+        | null;
     };
     /**
      * TurnoverFigure
@@ -9018,6 +9614,135 @@ export interface components {
       type: string;
     };
     /**
+     * VerificationCatalogue
+     * @description The verification fields as published, and everything a field may be built from.
+     */
+    VerificationCatalogue: {
+      /** Derives */
+      derives: components["schemas"]["CatalogueDerive"][];
+      /** Document Types */
+      document_types: components["schemas"]["CatalogueDocumentType"][];
+      /** Fields */
+      fields: components["schemas"]["VerificationField"][];
+      /** Filters */
+      filters: {
+        [key: string]: components["schemas"]["RowFilter"];
+      };
+      /** Keys */
+      keys: {
+        [key: string]: components["schemas"]["CompositeKey"];
+      };
+      /** Legacy Rules */
+      legacy_rules: boolean;
+      /** Lines */
+      lines: components["schemas"]["CatalogueLine"][];
+      options: components["schemas"]["VerificationOptions"];
+      /** Row Selectors */
+      row_selectors: components["schemas"]["CatalogueRowSelector"][];
+      /** Tolerances */
+      tolerances: components["schemas"]["CatalogueTolerance"][];
+      /** Version */
+      version: string;
+    };
+    /** VerificationField */
+    VerificationField: {
+      /**
+       * Area
+       * @enum {string}
+       */
+      area:
+        "identity" | "authority" | "turnover" | "tax" | "financials" | "accounts" | "obligations";
+      /** Attributes */
+      attributes?: {
+        [key: string]: components["schemas"]["AttributeSpec"];
+      };
+      /**
+       * Blocking
+       * @default false
+       */
+      blocking: boolean;
+      /** Case Field */
+      case_field?: ("pan" | "gstin" | "cin" | "udyam") | null;
+      compare?: components["schemas"]["CompareSpec"];
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled: boolean;
+      /** Id */
+      id: string;
+      /**
+       * Kind
+       * @default scalar
+       * @enum {string}
+       */
+      kind: "scalar" | "set";
+      /** Lines */
+      lines?: string[];
+      members?: components["schemas"]["MembersSpec"] | null;
+      /**
+       * Severity
+       * @default moderate
+       * @enum {string}
+       */
+      severity: "serious" | "moderate" | "mild";
+      /** Sources */
+      sources?: components["schemas"]["SourceSpec"][];
+      /** Title */
+      title: string;
+      windows?: components["schemas"]["WindowsSpec"];
+    };
+    /**
+     * VerificationOptions
+     * @description Every value the engine accepts for each choice, read from its definitions: the screen offers
+     *     these and nothing else.
+     */
+    VerificationOptions: {
+      /** Areas */
+      areas: string[];
+      /** Case Fields */
+      case_fields: string[];
+      /** Combines */
+      combines: string[];
+      /** Coverage */
+      coverage: string[];
+      /** Documents Differ */
+      documents_differ: string[];
+      /** Filter Match */
+      filter_match: string[];
+      /** Grains */
+      grains: string[];
+      /** Kinds */
+      kinds: string[];
+      /** List Sides */
+      list_sides: string[];
+      /** Method Kinds */
+      method_kinds: {
+        [key: string]: string[];
+      };
+      /** Methods */
+      methods: string[];
+      /** Normalise */
+      normalise: string[];
+      /** Pass When */
+      pass_when: string[];
+      /** Roles */
+      roles: string[];
+      /** Set Reports */
+      set_reports: string[];
+      /** Severities */
+      severities: string[];
+      /** Snap */
+      snap: string[];
+      /** Window To */
+      window_to: string[];
+    };
+    /** WindowsSpec */
+    WindowsSpec: {
+      completed_years?: components["schemas"]["CompletedYearsWindow"] | null;
+      year_to_date?: components["schemas"]["YearToDateWindow"] | null;
+    };
+    /**
      * Working
      * @description One step of the working-capital assessment (F-22.2).
      */
@@ -9140,6 +9865,18 @@ export interface components {
       /** Top Finding Id */
       top_finding_id?: string | null;
     };
+    /**
+     * XvChange
+     * @description One figure behind a finding that changed after it was decided: a source's value, or a row's cells.
+     */
+    XvChange: {
+      /** Item */
+      item: string;
+      /** Now */
+      now: (string | number | null)[];
+      /** Was */
+      was: (string | number | null)[];
+    };
     /** XvCounts */
     XvCounts: {
       /** Adjudicated */
@@ -9223,7 +9960,7 @@ export interface components {
        * Outcome
        * @enum {string}
        */
-      outcome: "pass" | "fail" | "incomplete" | "not_applicable";
+      outcome: "pass" | "fail" | "incomplete" | "not_applicable" | "error";
       /** Rule Id */
       rule_id: string;
     };
@@ -9247,8 +9984,21 @@ export interface components {
       in_query_list: boolean;
       /** Rank */
       rank?: number | null;
+      reopened?: components["schemas"]["XvReopened"] | null;
       /** Review Item Id */
       review_item_id?: string | null;
+    };
+    /**
+     * XvReopened
+     * @description A decided finding reopened because the evidence behind it changed (a revised document, a corrected
+     *     value): the earlier decision, kept in the decision log too, and what changed.
+     */
+    XvReopened: {
+      /** At */
+      at: string;
+      /** Changed */
+      changed?: components["schemas"]["XvChange"][];
+      previous: components["schemas"]["XvDecision"];
     };
     /** XvRun */
     XvRun: {
@@ -9260,6 +10010,18 @@ export interface components {
       rules: number;
       /** Sources */
       sources: number;
+    };
+    /** YearToDateWindow */
+    YearToDateWindow: {
+      compare?: components["schemas"]["CompareSpec"];
+      /** Snap */
+      snap?: "coarsest_grain" | null;
+      /**
+       * To
+       * @default last_full_month
+       * @constant
+       */
+      to: "last_full_month";
     };
   };
   responses: never;
@@ -9466,6 +10228,107 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SettingsPublished"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  admin_verification_fields_api_admin_verification_fields_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationCatalogue"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  admin_verification_field_check_api_admin_verification_fields_check_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FieldDraft"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FieldCheck"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  admin_verification_field_try_api_admin_verification_fields_try_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["FieldTrialRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FieldTrial"];
         };
       };
       /** @description Validation Error */

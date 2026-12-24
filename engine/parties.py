@@ -222,9 +222,23 @@ def build_party_set(conn: sqlite3.Connection, root: Path, case_id: str) -> list[
         for name in str(promoters["value"]).split(";"):
             add(_Party(name=name.strip(), role="promoter", source=promoters.get("source") or "person"))
 
-    for p in parties:
-        p.id = stable_id("PTY", case_id, normalise_name(p.name))
+    _assign_ids(parties, case_id)
     return parties
+
+
+def _assign_ids(parties: list[_Party], case_id: str) -> None:
+    """Each party's id, from its name. Two people of one name are kept apart when their PANs or DINs differ: the
+    first keeps the id of the name, so what refers to it stays put, and each later one adds its identifiers (and,
+    if those match too, its place)."""
+    taken: set[str] = set()
+    for p in parties:
+        pid = stable_id("PTY", case_id, normalise_name(p.name))
+        if pid in taken:
+            pid = stable_id("PTY", case_id, normalise_name(p.name), p.pan or "", p.din or "")
+        if pid in taken:
+            pid = stable_id("PTY", case_id, normalise_name(p.name), p.pan or "", p.din or "", p.ord)
+        taken.add(pid)
+        p.id = pid
 
 
 def _add_intake_people(case: sqlite3.Row, borrower: _Party, add, tol: float) -> None:

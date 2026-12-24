@@ -1,4 +1,4 @@
-"""Cross-checks across the nine document types (docs/cross-verification-plan.md): the
+"""Cross-checks across the nine document types (FRD F-19): the
 identity, borrowing-authority, turnover-window, tax, statement, account and obligation
 rules; values waiting for review (F-17.2) and documents not on file (F-19.3). The
 borrowing-authority, tax and statement rules are switched off in configuration: their tests
@@ -12,6 +12,9 @@ from fastapi.testclient import TestClient
 from engine import db, pipeline
 from tests.conftest import ANALYST, make_case, sign_in
 from tests.triangulation import add_doc, audited, bank, gstr, months
+
+# The rules in config/crosschecks.yaml, which the published verification_fields section switches off.
+pytestmark = pytest.mark.usefixtures("legacy_rules")
 
 MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                "November", "December"]

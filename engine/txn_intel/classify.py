@@ -60,7 +60,8 @@ def _counterparty(c: _Compiled, rule: TxnRule, rx: re.Pattern | None, text: str)
         return None
     if rx is not None:
         m = rx.search(text)
-        return re.sub(r"\s+", " ", m[1]).strip(" -.").upper() or None if m else None
+        party = next((g for g in m.groups() if g), None) if m else None   # the first alternative that matched
+        return re.sub(r"\s+", " ", party).strip(" -.").upper() or None if party else None
     return _auto_counterparty(c, text)
 
 
@@ -156,10 +157,17 @@ def _recurring(c: _Compiled, txns: list[Txn], labels: dict[str, Label], ctx: Con
 
 
 def _pair(c: _Compiled, txns: list[Txn], labels: dict[str, Label]) -> None:
-    """Equal amounts out of one account and into another within a few days, with nothing more said of either."""
-    generic = {"other_debit", "other_credit"}
-    outs = [t for t in txns if t.debit and t.date and labels[t.id].category in generic]
-    ins = [t for t in txns if t.credit and t.date and labels[t.id].category in generic]
+    """Equal amounts out of one account and into another within a few days, with nothing more said of either: a row
+    nothing matched, or one only the channel placed (the lowest tier, "an RTGS is trade"), whatever its narration."""
+    lowest = max((r.tier for r in c.cfg.rules), default=0)
+    by_channel = {r.id for r in c.cfg.rules if r.tier == lowest}
+
+    def open_(t: Txn) -> bool:
+        lab = labels[t.id]
+        return lab.category in ("other_debit", "other_credit") or lab.rule_id in by_channel
+
+    outs = [t for t in txns if t.debit and t.date and open_(t)]
+    ins = [t for t in txns if t.credit and t.date and open_(t)]
     used: set[str] = set()
     for o in outs:
         for i in ins:

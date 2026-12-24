@@ -121,14 +121,16 @@ test("technical detail stays closed until asked for", async ({ page }) => {
   const api = new MockApi();
   await signedIn(page, api);
   await page.goto(`/appraisals/${KESTREL}/cross-verification`);
-  const ob2 = page.getByTestId("xv-card-fnd-ob2");
+  // A discrepancy is the exception: its row's detail and the lines it rests on are open from the
+  // start.
   await showArea(page, "obligations");
-  await ob2.getByTestId("xv-card-toggle").click();
-  await expect(ob2).toHaveAttribute("data-expanded", "true");
-  const lines = ob2.getByTestId("xv-line-by-line");
-  await expect(lines).not.toHaveAttribute("open", "");
-  await expect(lines.getByTestId("xv-detail-table")).toBeHidden();
-  await lines.getByText("Line by line (2)").click();
+  await expect(
+    page.locator('[data-testid="xv-compare-row"][data-finding="fnd-ob2"]'),
+  ).toHaveAttribute("data-expanded", "true");
+  const lines = page
+    .locator('[data-testid="xv-compare-detail"][data-finding="fnd-ob2"]')
+    .getByTestId("xv-line-by-line");
+  await expect(lines).toHaveAttribute("open", "");
   await expect(lines.getByTestId("xv-detail-table")).toBeVisible();
 
   await page.goto(`/appraisals/${KESTREL}/policy`);

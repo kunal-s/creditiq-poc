@@ -1,4 +1,4 @@
-"""Cross-checks across the nine document types (FRD F-19; docs/cross-verification-plan.md).
+"""Cross-checks across the nine document types (FRD F-19; docs/cross-verification-schema.md).
 
 Each configured rule (config/crosschecks.yaml) compares one aligned fact
 (engine/facts.py) across its sources; a rule switched off there (`enabled:
@@ -23,6 +23,7 @@ never changes the outcome. engine/xv keeps the finding references and the run.
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from collections.abc import Callable
@@ -47,11 +48,11 @@ from .contracts import (
     PersonSet,
     TurnoverFigure,
 )
-from .db import transaction
+from .db import log_decision, transaction
 from .intake import declared_label, declared_phrase, declared_side
 from .names import compare_name_parts, name_parts, same_by_parts, normalise_name, similarity
-from .review_items import raise_item
-from .util import display_date, dumps, parse_date, parse_period, ranges_label, stable_id
+from .review_items import raise_item, reopen_item
+from .util import display_date, dumps, now_iso, parse_date, parse_period, ranges_label, stable_id
 
 inr = facts_module.inr
 
@@ -1348,24 +1349,91 @@ def _lap_evaluator(variable: str) -> Callable[[Context, CrossCheckRule], list[Fi
     return lap_crosschecks.EVALUATORS.get(variable)
 
 
+def evidence_of(f: Finding) -> dict:
+    """The figures a decision on a finding rests on: each side's value and each row of its comparison, by label.
+    Pages and positions are left out, so reading a document again does not change it; a revised figure does."""
+    # A reference value is shown, never judged: a change to it alone does not reopen a decision.
+    return {"sides": {s.label: [s.value] for s in f.sides if s.role != "reference"},
+            "rows": {r.label: list(r.cells) for r in (f.detail.rows if f.detail else [])}}
+
+
+def _changes(was: dict, now: dict) -> list[dict]:
+    out = []
+    for part in ("sides", "rows"):
+        old, new = was.get(part) or {}, now.get(part) or {}
+        for label in dict.fromkeys([*old, *new]):
+            if old.get(label) != new.get(label):
+                out.append({"item": label, "was": old.get(label) or [], "now": new.get(label) or []})
+    return out
+
+
+def keep_evidence(conn: sqlite3.Connection, case_id: str, f: Finding, summary: str, evidence: dict) -> None:
+    """Keep a finding's review item in step with the evidence (S-02). An open item takes the latest figures, so a
+    decision rests on what the officer saw. A decided item whose figures have since changed is reopened for a new
+    decision: the earlier decision goes to the decision log and stays on the item as `reopened`, with what changed.
+    A decided item whose figures did not change keeps its decision."""
+    ref = f"finding:{f.id}"
+    item = conn.execute("SELECT * FROM review_items WHERE case_id = ? AND kind = 'finding' AND ref = ?",
+                        (case_id, ref)).fetchone()
+    if item is None:
+        return
+    detail = json.loads(item["detail"] or "{}")
+    held = detail.get("evidence")
+    if item["status"] == "open" or held is None:
+        if held != evidence:     # an open item, or one decided before its evidence was kept: the figures it rests on
+            conn.execute("UPDATE review_items SET detail = ? WHERE id = ?", (dumps({**detail, "evidence": evidence}),
+                                                                             item["id"]))
+        return
+    if held == evidence:
+        return
+    at = now_iso()
+    previous = {"decision": item["decision"], "comment": item["reason"], "by": item["decided_by"],
+                "at": item["decided_at"]}
+    changed = _changes(held, evidence)
+    log_decision(conn, at=at, actor=SYSTEM_ACTOR, case_id=case_id, action="finding.reopened",
+                 detail=dumps({"finding_id": f.id, "rule_id": f.rule_id, "ref": f.ref, "previous": previous,
+                               "changed": changed}))
+    detail = {k: v for k, v in detail.items() if k != "reopened"}
+    reopen_item(conn, case_id=case_id, kind="finding", ref=ref, summary=summary, maker=SYSTEM_ACTOR,
+                detail={**detail, "evidence": evidence, "reopened": {"at": at, "previous": previous, "changed": changed}})
+
+
+SYSTEM_ACTOR = "system"
+
+
 CARD_FIELDS = {"ref", "finding_title", "compares", "policy_ref", "columns", "gaps", "gap_tolerance", "mismatch",
-               "reference", "amount", "request", "highlights"}
+               "reference", "amount", "request", "highlights", "case_field"}
 
 
 def run(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> list[Finding]:
-    """Evaluate every rule switched on and replace the case's findings. A failure
+    """Evaluate the checks of the case's product (xv.active_rules: for business banking every
+    verification field switched on, and the rules here too when the published verification_fields
+    section sets legacy_rules; nothing for a loan against property, which is not cross-verified for
+    now) and replace the case's findings. A failure
     raises a finding review item (F-17.4); an open item whose finding no longer
     fails, or whose rule was switched off, is withdrawn. Decided items stay, as
     the record of the decision. An escalation to the Credit Manager outlives a
     withdrawn item (engine/review_items.py): the item raised when the discrepancy
     fails again carries it, so it is still the Credit Manager's to decide."""
-    from . import xv
+    from . import xv, xv_runner
     from .review_items import unresolved_escalations
 
-    found = evaluate(root, case, facts_module.compute(conn, root, case))
+    facts = facts_module.compute(conn, root, case)
+    docs = facts_module.load_documents(conn, root, case.id)
+    # Only a cross-verified product's case runs checks (xv.cross_verification_runs): the verification
+    # fields, and the rules of crosschecks.yaml when legacy_rules is on. Any other case's findings are cleared.
+    runs = xv.cross_verification_runs(case.product)
+    found = evaluate(root, case, facts) if runs and reader.load_verification_fields(root).legacy_rules else []
+    # A rule of crosschecks.yaml says which case identifier its agreed value can be recorded onto, as a field does.
+    checks = reader.load_crosschecks(root)
+    case_fields = {r.id: r.case_field for r in [*checks.rules, *checks.lap_rules]}
+    for f in found:
+        f.case_field = f.case_field or case_fields.get(f.rule_id)
+    if runs:
+        found += xv_runner.evaluate(root, case, facts, docs)
     failing = {f"finding:{f.id}" for f in found if f.outcome == "fail"}
     with transaction(conn):
-        rules = reader.load_crosschecks(root).rules_for(case.product)
+        rules = xv.active_rules(root, case.product)
         xv.assign_refs(conn, case.id, found, rules)
         xv.record_run(conn, case.id, found, rules, [t.id for t in reader.load_document_types(root).types])
         escalated = unresolved_escalations(conn, case.id)
@@ -1381,14 +1449,15 @@ def run(conn: sqlite3.Connection, root: Path, case: CaseDetail) -> list[Finding]
                  dumps(f.model_dump(mode="json", include=CARD_FIELDS))),
             )
             if f.outcome == "fail":
-                detail: dict = {"finding_id": f.id, "rule_id": f.rule_id}
+                detail: dict = {"finding_id": f.id, "rule_id": f.rule_id, "evidence": evidence_of(f)}
                 # Raised again after a run withdrew it: still with the Credit Manager. An item that
-                # is still there (open or decided) is left as it is.
+                # is still there keeps its state; a decided one is reopened if its evidence changed.
                 escalation = escalated.get((f.rule_id, f.scope or ""))
                 if escalation:
                     detail["escalation"] = escalation
-                raise_item(conn, case_id=case.id, kind="finding", ref=f"finding:{f.id}",
-                           summary=f"{f.rule_id} {f.title}: {f.explanation}", detail=detail)
+                summary = f"{f.rule_id} {f.title}: {f.explanation}"
+                raise_item(conn, case_id=case.id, kind="finding", ref=f"finding:{f.id}", summary=summary, detail=detail)
+                keep_evidence(conn, case.id, f, summary, detail["evidence"])
         for row in conn.execute(
             "SELECT id, ref FROM review_items WHERE case_id = ? AND kind = 'finding' AND status = 'open'", (case.id,)
         ).fetchall():

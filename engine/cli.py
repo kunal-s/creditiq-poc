@@ -1,6 +1,7 @@
 """creditiq CLI: case inspection, the configuration store (validate,
 publish, version, diff), RBL's reference record (template, import, show;
-F-25.1) and the excluded-terms check. Scorecard commands land with F-26 in
+F-25.1), cross-verification fields (try one against a case, the catalogue
+of what documents are read for, the report of a case store) and the excluded-terms check. Scorecard commands land with F-26 in
 docs/functional-requirements.md.
 
 Publishing re-runs every case's checks afterwards (FRD principle 3), unless
@@ -34,6 +35,89 @@ def _cmd_case_list(args: argparse.Namespace) -> int:
         return 0
     for case in rows:
         print(f"{case.id}\t{case.borrower}\t{case.stage}")
+    return 0
+
+
+def _draft_fields(root: Path, path: str | None):
+    """The verification fields to try: a draft file, checked as a publish would check it, or the
+    published ones. Returns (config, problems)."""
+    import yaml
+
+    from . import xv_catalogue, xv_config
+
+    if path is None:
+        return reader.load_verification_fields(root), []
+    try:
+        config = xv_config.parse(yaml.safe_load(Path(path).read_text()))
+    except Exception as exc:  # a schema error: shown as it is
+        return None, [str(exc)]
+    # A draft is checked as `config validate` checks it: against the authored document types (config/ingestion).
+    catalogue = xv_catalogue.build(writer.load_ingestion_sections()["document_types"])
+    return config, xv_catalogue.problems(config, catalogue, reader.load_statements(root))
+
+
+def _cmd_xv_try(args: argparse.Namespace) -> int:
+    """One verification field against one case, every step shown; nothing is recorded."""
+    from . import cases, db, facts, xv_runner
+
+    root = Path(args.data_root)
+    config, problems = _draft_fields(root, args.file)
+    if problems:
+        print("the fields do not validate:", file=sys.stderr)
+        for line in problems:
+            print(f"  {line}", file=sys.stderr)
+        if config is None:
+            return 1
+    field = config.by_id(args.field)
+    if field is None:
+        print(f"no verification field {args.field!r}", file=sys.stderr)
+        return 1
+    conn = db.connect(root)
+    try:
+        case = cases.get_case(conn, args.case_id)
+        if case is None:
+            print(f"no case {args.case_id!r}", file=sys.stderr)
+            return 1
+        result = xv_runner.trial(root, case, facts.compute(conn, root, case),
+                                 facts.load_documents(conn, root, case.id), field, config)
+    finally:
+        conn.close()
+    if args.json:
+        print(json.dumps(result, indent=2, default=str))
+        return 0
+    print(f"{result['field']} {result['title']} · {result['case']} (as of {result['as_of']})")
+    for step in result["steps"]:
+        if step["line"]:
+            print(f"\n== line {step['line']}")
+        print("\ncollected:")
+        for v in step["collected"] or [{"source": "(nothing)", "period": "", "value": "", "document": ""}]:
+            flags = " [awaiting review]" if v.get("awaiting_review") else ""
+            print(f"  {v['source']:<60} {str(v['period'] or ''):<16} {str(v['value']):>18}  {v['document']}{flags}")
+        print("combined:")
+        for v in step["combined"]:
+            differ = "".join(f"\n      differs: {d['document']} {d['value']}" for d in v["documents_differ"])
+            print(f"  {v['source']:<60} {str(v['period'] or ''):<16} {str(v['value']):>18}  "
+                  f"({v['documents']} document{'s' if v['documents'] != 1 else ''}){differ}")
+    print("\nfindings:")
+    for f in result["findings"]:
+        print(f"  [{f['outcome']}] {f['title']}: {f['explanation']}")
+        for side in f["sides"]:
+            print(f"      {side['source']}: {side['value']}{'  (differs)' if side['differs'] else ''}")
+        for g in f["gaps"]:
+            print(f"      gap {g['leg']}: {g['pct']}% ({g['amount']}) limit {g['limit']}"
+                  f"{'  BREACHED' if g['breached'] else ''}")
+    return 0
+
+
+def _cmd_xv_catalogue(args: argparse.Namespace) -> int:
+    """What each document type is read for, with the kind of each value: what a field can name."""
+    from . import xv_catalogue
+
+    catalogue = xv_catalogue.build(reader.published_ingestion_sections(Path(args.data_root))["document_types"])
+    data = xv_catalogue.describe(catalogue)
+    if args.type:
+        data = {k: v for k, v in data.items() if k == args.type}
+    print(json.dumps(data, indent=2))
     return 0
 
 
@@ -248,6 +332,29 @@ def _cmd_check_excluded_terms(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_xv_report(args: argparse.Namespace) -> int:
+    """The cross-verification report of a case store (engine/scoring.py), written as JSON; with --against,
+    what moved since an earlier report."""
+    from datetime import date
+
+    from . import scoring
+
+    root = Path(args.data_root).resolve()
+    if args.refresh and root == Path(DEFAULT_DATA_ROOT).resolve():
+        print("--refresh re-runs every case's checks: run it on a test copy (--data-root), not the team's data root",
+              file=sys.stderr)
+        return 2
+    out = scoring.report(root, refresh=args.refresh, label=args.label, only=args.case or None)
+    path = Path(args.out) if args.out else Path("workflow/reports") / f"xv-{args.label}-{date.today().isoformat()}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(out, indent=2, sort_keys=True, default=str))
+    print(f"{out['cases']} cases, outcomes {out['outcomes']}, errors {len(out['errors'])}: {path}")
+    if args.against:
+        lines = scoring.compare(json.loads(Path(args.against).read_text()), out)
+        print("\n".join(lines) if lines else "nothing moved")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="creditiq")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -321,6 +428,31 @@ def build_parser() -> argparse.ArgumentParser:
     ref_show.add_argument("case_id")
     ref_show.add_argument("--data-root", default=DEFAULT_DATA_ROOT)
     ref_show.set_defaults(func=_cmd_reference_show)
+
+    xv = sub.add_parser("xv", help="cross-verification fields")
+    xv_sub = xv.add_subparsers(dest="xv_command", required=True)
+    xv_try = xv_sub.add_parser("try", help="run one verification field against one case and show every step "
+                                           "(nothing is recorded)")
+    xv_try.add_argument("case_id")
+    xv_try.add_argument("--field", required=True, help="the field's id, e.g. VF-05")
+    xv_try.add_argument("--file", help="a draft verification_fields.yaml to try instead of the published one")
+    xv_try.add_argument("--json", action="store_true", help="print the steps as JSON")
+    xv_try.add_argument("--data-root", default=DEFAULT_DATA_ROOT)
+    xv_try.set_defaults(func=_cmd_xv_try)
+    xv_cat = xv_sub.add_parser("catalogue", help="the fields and tables each document type is read for, with kinds")
+    xv_cat.add_argument("--type", help="one document type")
+    xv_cat.add_argument("--data-root", default=DEFAULT_DATA_ROOT)
+    xv_cat.set_defaults(func=_cmd_xv_catalogue)
+    xv_rep = xv_sub.add_parser("report", help="what every check found on every case, the bank credits by category, "
+                                              "the entities resolved and the model calls, as JSON")
+    xv_rep.add_argument("--label", default="report", help="names the report, e.g. baseline")
+    xv_rep.add_argument("--refresh", action="store_true",
+                        help="refresh each case first as a publish does (no model calls); test copies only")
+    xv_rep.add_argument("--case", action="append", help="only this case (repeatable)")
+    xv_rep.add_argument("--out", help="where to write the JSON (default workflow/reports/xv-<label>-<date>.json)")
+    xv_rep.add_argument("--against", help="an earlier report: print what moved")
+    xv_rep.add_argument("--data-root", default=DEFAULT_DATA_ROOT)
+    xv_rep.set_defaults(func=_cmd_xv_report)
 
     check = sub.add_parser("check", help="static checks")
     check_sub = check.add_subparsers(dest="check_command", required=True)

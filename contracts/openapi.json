@@ -143,6 +143,13 @@
       "AccountMonth": {
         "description": "One account's credits in one month, before and after cleansing.",
         "properties": {
+          "credit_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Credit Evidence",
+            "type": "array"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/Evidence"
@@ -819,6 +826,70 @@
           "can_open"
         ],
         "title": "AssessmentGate",
+        "type": "object"
+      },
+      "AttributeSource": {
+        "additionalProperties": false,
+        "properties": {
+          "derive": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derive"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          }
+        },
+        "title": "AttributeSource",
+        "type": "object"
+      },
+      "AttributeSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "combine": {
+            "default": "each",
+            "enum": [
+              "each",
+              "as_is",
+              "sum",
+              "latest"
+            ],
+            "title": "Combine",
+            "type": "string"
+          },
+          "compare": {
+            "$ref": "#/components/schemas/CompareSpec"
+          },
+          "sources": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/AttributeSource"
+                }
+              ]
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "title": "AttributeSpec",
         "type": "object"
       },
       "AuditEntry": {
@@ -3226,6 +3297,16 @@
             "title": "Balances",
             "type": "array"
           },
+          "bank_coverage": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Bank Coverage",
+            "type": "object"
+          },
           "case_id": {
             "title": "Case Id",
             "type": "string"
@@ -3691,6 +3772,278 @@
           "proposed_at"
         ],
         "title": "CaseTypeMapping",
+        "type": "object"
+      },
+      "CatalogueColumn": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "CatalogueColumn",
+        "type": "object"
+      },
+      "CatalogueDerive": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "coverage": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Coverage",
+            "type": "array"
+          },
+          "doc_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc Type"
+          },
+          "kind": {
+            "enum": [
+              "transform",
+              "case_facts"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "member_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Key"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "value_kind": {
+            "title": "Value Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "value_kind",
+          "doc_type",
+          "coverage",
+          "member_key",
+          "available"
+        ],
+        "title": "CatalogueDerive",
+        "type": "object"
+      },
+      "CatalogueDocumentType": {
+        "description": "A document type and what it is read for: a source's `from` is `<id>.<field>`,\n`<id>.<table>.<column>` or `<id>.line:<line>`.",
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueColumn"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "line_families": {
+            "items": {
+              "enum": [
+                "statement",
+                "itr"
+              ],
+              "type": "string"
+            },
+            "title": "Line Families",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueTable"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "fields",
+          "tables",
+          "line_families"
+        ],
+        "title": "CatalogueDocumentType",
+        "type": "object"
+      },
+      "CatalogueLine": {
+        "properties": {
+          "family": {
+            "enum": [
+              "statement",
+              "derived",
+              "itr"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "family"
+        ],
+        "title": "CatalogueLine",
+        "type": "object"
+      },
+      "CatalogueRowSelector": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "table": {
+            "title": "Table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "table",
+          "column"
+        ],
+        "title": "CatalogueRowSelector",
+        "type": "object"
+      },
+      "CatalogueTable": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "columns"
+        ],
+        "title": "CatalogueTable",
+        "type": "object"
+      },
+      "CatalogueTolerance": {
+        "description": "A shared limit a rule may name instead of stating its own.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "pass_when": {
+            "anyOf": [
+              {
+                "enum": [
+                  "either",
+                  "both"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass When"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "unit"
+        ],
+        "title": "CatalogueTolerance",
         "type": "object"
       },
       "CellEdit": {
@@ -4622,6 +4975,65 @@
         "title": "Classification",
         "type": "object"
       },
+      "CompareSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "adverse": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Adverse",
+            "type": "array"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Limit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "default": "exact",
+            "enum": [
+              "exact",
+              "name",
+              "name_parts",
+              "amount",
+              "nil",
+              "none"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tolerance"
+          }
+        },
+        "title": "CompareSpec",
+        "type": "object"
+      },
       "ComparisonCounts": {
         "description": "agree, differ, new, missed and no_deviation_either_side count the deviations area;\nto_adjudicate counts every item in either area awaiting a current decision.",
         "properties": {
@@ -4810,6 +5222,43 @@
           "scored"
         ],
         "title": "ComparisonItem",
+        "type": "object"
+      },
+      "CompletedYearsWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "$ref": "#/components/schemas/CompareSpec"
+          },
+          "count": {
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "CompletedYearsWindow",
+        "type": "object"
+      },
+      "CompositeKey": {
+        "additionalProperties": false,
+        "description": "A match key made of several parts, for a set: bank_and_last4 = the bank's name + the last four\ndigits of the account number.",
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/KeyPart"
+            },
+            "minItems": 1,
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "title": "CompositeKey",
         "type": "object"
       },
       "ConductFlag": {
@@ -5766,7 +6215,7 @@
         "type": "object"
       },
       "DocumentFigures": {
-        "description": "The document's financial figures as statement lines by year, shaped like the spread (rows of lines, one cell per\ncolumn), so a ratio can be worked out from them the way it is from the spread.",
+        "description": "The document's financial figures as statement lines by year, shaped like the spread (rows of lines, one cell per\ncolumn), so the assistant works a ratio out from them the way it does from the spread.",
         "properties": {
           "columns": {
             "items": {
@@ -7014,6 +7463,135 @@
         "title": "Features",
         "type": "object"
       },
+      "FieldCheck": {
+        "properties": {
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "problems"
+        ],
+        "title": "FieldCheck",
+        "type": "object"
+      },
+      "FieldDraft": {
+        "description": "A verification field as edited, with any row filters and keys edited alongside it. Taken as\nplain data so that a draft that is not yet whole is answered with its problems.",
+        "properties": {
+          "field": {
+            "additionalProperties": true,
+            "title": "Field",
+            "type": "object"
+          },
+          "filters": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Filters",
+            "type": "object"
+          },
+          "keys": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Keys",
+            "type": "object"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "title": "FieldDraft",
+        "type": "object"
+      },
+      "FieldTrial": {
+        "description": "What a verification field (draft or published) makes of one case; nothing is recorded.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "case": {
+            "title": "Case",
+            "type": "string"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/TrialFinding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TrialStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "problems",
+          "case"
+        ],
+        "title": "FieldTrial",
+        "type": "object"
+      },
+      "FieldTrialRequest": {
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "field": {
+            "additionalProperties": true,
+            "title": "Field",
+            "type": "object"
+          },
+          "filters": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Filters",
+            "type": "object"
+          },
+          "keys": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Keys",
+            "type": "object"
+          }
+        },
+        "required": [
+          "field",
+          "case_id"
+        ],
+        "title": "FieldTrialRequest",
+        "type": "object"
+      },
       "FieldValue": {
         "description": "One extracted value with its evidence and confidence (F-15, F-17).",
         "properties": {
@@ -7648,6 +8226,17 @@
             "title": "Blocking",
             "type": "boolean"
           },
+          "case_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Field"
+          },
           "case_id": {
             "title": "Case Id",
             "type": "string"
@@ -7758,7 +8347,8 @@
               "pass",
               "fail",
               "incomplete",
-              "not_applicable"
+              "not_applicable",
+              "error"
             ],
             "title": "Outcome",
             "type": "string"
@@ -7917,6 +8507,16 @@
       },
       "FindingDetailRow": {
         "properties": {
+          "cell_evidence": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/Evidence"
+              },
+              "type": "array"
+            },
+            "title": "Cell Evidence",
+            "type": "array"
+          },
           "cells": {
             "items": {
               "anyOf": [
@@ -7932,6 +8532,13 @@
               ]
             },
             "title": "Cells",
+            "type": "array"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
             "type": "array"
           },
           "flagged": {
@@ -7993,6 +8600,16 @@
             "default": false,
             "title": "Relies On Manual",
             "type": "boolean"
+          },
+          "role": {
+            "default": "judged",
+            "enum": [
+              "judged",
+              "reference",
+              "unstated"
+            ],
+            "title": "Role",
+            "type": "string"
           },
           "sources": {
             "items": {
@@ -8071,6 +8688,17 @@
               }
             ],
             "title": "Pct"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tolerance"
           }
         },
         "required": [
@@ -9713,6 +10341,45 @@
           "state"
         ],
         "title": "IntegrityStatus",
+        "type": "object"
+      },
+      "KeyPart": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Columns",
+            "type": "array"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "normalise": {
+            "default": "identifier",
+            "enum": [
+              "identifier",
+              "name"
+            ],
+            "title": "Normalise",
+            "type": "string"
+          }
+        },
+        "required": [
+          "columns"
+        ],
+        "title": "KeyPart",
         "type": "object"
       },
       "LapApplicant": {
@@ -12606,6 +13273,60 @@
         "title": "LapVerifications",
         "type": "object"
       },
+      "Limit": {
+        "additionalProperties": false,
+        "description": "A limit stated on the rule itself: how far apart amounts may be (a percentage, a rupee amount, or\nboth), or how alike two names must be. A rule may instead name a shared limit (`tolerance`).",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "pass_when": {
+            "default": "either",
+            "enum": [
+              "either",
+              "both"
+            ],
+            "title": "Pass When",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "similarity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity"
+          }
+        },
+        "title": "Limit",
+        "type": "object"
+      },
       "LogicalDocument": {
         "description": "One logical document: a file and a page range (F-08).",
         "properties": {
@@ -12837,8 +13558,130 @@
         "title": "MatrixAuthority",
         "type": "object"
       },
+      "MemberListSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "complete": {
+            "default": true,
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "derive": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derive"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "only": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Only"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "declared",
+                  "evidenced"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          }
+        },
+        "title": "MemberListSpec",
+        "type": "object"
+      },
+      "MembersSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "lists": {
+            "items": {
+              "$ref": "#/components/schemas/MemberListSpec"
+            },
+            "minItems": 1,
+            "title": "Lists",
+            "type": "array"
+          },
+          "match_on": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Match On",
+            "type": "array"
+          },
+          "per_member": {
+            "default": false,
+            "title": "Per Member",
+            "type": "boolean"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing_from_a_list",
+                  "declared_without_statement",
+                  "statement_not_declared"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "enum": [
+                    "missing_from_a_list",
+                    "declared_without_statement",
+                    "statement_not_declared"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Report"
+          }
+        },
+        "required": [
+          "match_on",
+          "lists",
+          "report"
+        ],
+        "title": "MembersSpec",
+        "type": "object"
+      },
       "MessageRequest": {
-        "description": "A customer message to record for sending.",
+        "description": "A customer message the case assistant asks the host to record for sending.",
         "properties": {
           "body": {
             "title": "Body",
@@ -17333,6 +18176,44 @@
         "title": "RoundTrip",
         "type": "object"
       },
+      "RowFilter": {
+        "additionalProperties": false,
+        "description": "Keeps the table rows whose `column` matches one of `values` (case ignored); with `exclude`, the rows\nwhose column does not match (a row with the column empty is then kept).",
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "exclude": {
+            "default": false,
+            "title": "Exclude",
+            "type": "boolean"
+          },
+          "match": {
+            "default": "contains",
+            "enum": [
+              "equals",
+              "contains"
+            ],
+            "title": "Match",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "values"
+        ],
+        "title": "RowFilter",
+        "type": "object"
+      },
       "RuleChange": {
         "properties": {
           "blocking": {
@@ -17525,6 +18406,7 @@
               "tolerances",
               "policy",
               "crosschecks",
+              "verification_fields",
               "approval_matrix",
               "statements"
             ],
@@ -17591,6 +18473,22 @@
             ],
             "title": "Display Unit"
           },
+          "filters": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Filters",
+            "type": "object"
+          },
+          "keys": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Keys",
+            "type": "object"
+          },
           "norms": {
             "additionalProperties": {
               "type": "number"
@@ -17617,6 +18515,14 @@
               "type": "number"
             },
             "title": "Tolerances",
+            "type": "object"
+          },
+          "verification_fields": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Verification Fields",
             "type": "object"
           }
         },
@@ -17766,6 +18672,16 @@
             "title": "Relies On Manual",
             "type": "boolean"
           },
+          "role": {
+            "default": "judged",
+            "enum": [
+              "judged",
+              "reference",
+              "unstated"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
           "row_columns": {
             "items": {
               "type": "string"
@@ -17818,6 +18734,171 @@
           "label"
         ],
         "title": "SourceColumn",
+        "type": "object"
+      },
+      "SourceSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "combine": {
+            "default": "each",
+            "enum": [
+              "each",
+              "as_is",
+              "sum",
+              "latest"
+            ],
+            "title": "Combine",
+            "type": "string"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "every_account",
+                  "any_account"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          },
+          "derive": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derive"
+          },
+          "documents_differ": {
+            "default": "review",
+            "enum": [
+              "review",
+              "first",
+              "latest"
+            ],
+            "title": "Documents Differ",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "grain": {
+            "default": "document",
+            "enum": [
+              "document",
+              "year",
+              "month",
+              "return_period"
+            ],
+            "title": "Grain",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Limit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "only": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Only"
+          },
+          "optional": {
+            "default": false,
+            "title": "Optional",
+            "type": "boolean"
+          },
+          "period_offset": {
+            "default": 0,
+            "title": "Period Offset",
+            "type": "integer"
+          },
+          "role": {
+            "default": "judged",
+            "enum": [
+              "judged",
+              "reference"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tolerance"
+          }
+        },
+        "title": "SourceSpec",
         "type": "object"
       },
       "Span": {
@@ -18302,6 +19383,397 @@
           "fy_end"
         ],
         "title": "TaxYear",
+        "type": "object"
+      },
+      "TrialCombined": {
+        "properties": {
+          "documents": {
+            "title": "Documents",
+            "type": "integer"
+          },
+          "documents_differ": {
+            "items": {
+              "$ref": "#/components/schemas/TrialDisagreement"
+            },
+            "title": "Documents Differ",
+            "type": "array"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "source",
+          "documents",
+          "documents_differ"
+        ],
+        "title": "TrialCombined",
+        "type": "object"
+      },
+      "TrialDisagreement": {
+        "properties": {
+          "document": {
+            "title": "Document",
+            "type": "string"
+          },
+          "document_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Name"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "title": "TrialDisagreement",
+        "type": "object"
+      },
+      "TrialFinding": {
+        "properties": {
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/TrialGap"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "sides": {
+            "items": {
+              "$ref": "#/components/schemas/TrialSide"
+            },
+            "title": "Sides",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "outcome",
+          "explanation",
+          "sides",
+          "gaps",
+          "missing"
+        ],
+        "title": "TrialFinding",
+        "type": "object"
+      },
+      "TrialGap": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "breached": {
+            "title": "Breached",
+            "type": "boolean"
+          },
+          "leg": {
+            "title": "Leg",
+            "type": "string"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct"
+          }
+        },
+        "required": [
+          "leg",
+          "breached"
+        ],
+        "title": "TrialGap",
+        "type": "object"
+      },
+      "TrialSide": {
+        "properties": {
+          "differs": {
+            "title": "Differs",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "source",
+          "differs"
+        ],
+        "title": "TrialSide",
+        "type": "object"
+      },
+      "TrialStep": {
+        "properties": {
+          "collected": {
+            "items": {
+              "$ref": "#/components/schemas/TrialValue"
+            },
+            "title": "Collected",
+            "type": "array"
+          },
+          "combined": {
+            "items": {
+              "$ref": "#/components/schemas/TrialCombined"
+            },
+            "title": "Combined",
+            "type": "array"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          }
+        },
+        "required": [
+          "collected",
+          "combined"
+        ],
+        "title": "TrialStep",
+        "type": "object"
+      },
+      "TrialValue": {
+        "properties": {
+          "awaiting_review": {
+            "default": false,
+            "title": "Awaiting Review",
+            "type": "boolean"
+          },
+          "corrected": {
+            "default": false,
+            "title": "Corrected",
+            "type": "boolean"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "document_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Name"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "title": "TrialValue",
         "type": "object"
       },
       "TurnoverFigure": {
@@ -18983,6 +20455,392 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VerificationCatalogue": {
+        "description": "The verification fields as published, and everything a field may be built from.",
+        "properties": {
+          "derives": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueDerive"
+            },
+            "title": "Derives",
+            "type": "array"
+          },
+          "document_types": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueDocumentType"
+            },
+            "title": "Document Types",
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/VerificationField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "filters": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RowFilter"
+            },
+            "title": "Filters",
+            "type": "object"
+          },
+          "keys": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CompositeKey"
+            },
+            "title": "Keys",
+            "type": "object"
+          },
+          "legacy_rules": {
+            "title": "Legacy Rules",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "options": {
+            "$ref": "#/components/schemas/VerificationOptions"
+          },
+          "row_selectors": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueRowSelector"
+            },
+            "title": "Row Selectors",
+            "type": "array"
+          },
+          "tolerances": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueTolerance"
+            },
+            "title": "Tolerances",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "legacy_rules",
+          "fields",
+          "filters",
+          "keys",
+          "document_types",
+          "lines",
+          "row_selectors",
+          "derives",
+          "tolerances",
+          "options"
+        ],
+        "title": "VerificationCatalogue",
+        "type": "object"
+      },
+      "VerificationField": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "enum": [
+              "identity",
+              "authority",
+              "turnover",
+              "tax",
+              "financials",
+              "accounts",
+              "obligations"
+            ],
+            "title": "Area",
+            "type": "string"
+          },
+          "attributes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AttributeSpec"
+            },
+            "title": "Attributes",
+            "type": "object"
+          },
+          "blocking": {
+            "default": false,
+            "title": "Blocking",
+            "type": "boolean"
+          },
+          "case_field": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pan",
+                  "gstin",
+                  "cin",
+                  "udyam"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Field"
+          },
+          "compare": {
+            "$ref": "#/components/schemas/CompareSpec"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "default": "scalar",
+            "enum": [
+              "scalar",
+              "set"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "members": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MembersSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "severity": {
+            "default": "moderate",
+            "enum": [
+              "serious",
+              "moderate",
+              "mild"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSpec"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "windows": {
+            "$ref": "#/components/schemas/WindowsSpec"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "area"
+        ],
+        "title": "VerificationField",
+        "type": "object"
+      },
+      "VerificationOptions": {
+        "description": "Every value the engine accepts for each choice, read from its definitions: the screen offers\nthese and nothing else.",
+        "properties": {
+          "areas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Areas",
+            "type": "array"
+          },
+          "case_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Case Fields",
+            "type": "array"
+          },
+          "combines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Combines",
+            "type": "array"
+          },
+          "coverage": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Coverage",
+            "type": "array"
+          },
+          "documents_differ": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Documents Differ",
+            "type": "array"
+          },
+          "filter_match": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Filter Match",
+            "type": "array"
+          },
+          "grains": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Grains",
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "list_sides": {
+            "items": {
+              "type": "string"
+            },
+            "title": "List Sides",
+            "type": "array"
+          },
+          "method_kinds": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Method Kinds",
+            "type": "object"
+          },
+          "methods": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "normalise": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Normalise",
+            "type": "array"
+          },
+          "pass_when": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pass When",
+            "type": "array"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "set_reports": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Set Reports",
+            "type": "array"
+          },
+          "severities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Severities",
+            "type": "array"
+          },
+          "snap": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Snap",
+            "type": "array"
+          },
+          "window_to": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Window To",
+            "type": "array"
+          }
+        },
+        "required": [
+          "areas",
+          "kinds",
+          "severities",
+          "grains",
+          "combines",
+          "methods",
+          "method_kinds",
+          "roles",
+          "coverage",
+          "documents_differ",
+          "set_reports",
+          "case_fields",
+          "window_to",
+          "snap",
+          "filter_match",
+          "normalise",
+          "list_sides",
+          "pass_when"
+        ],
+        "title": "VerificationOptions",
+        "type": "object"
+      },
+      "WindowsSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "completed_years": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompletedYearsWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "year_to_date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YearToDateWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "WindowsSpec",
+        "type": "object"
+      },
       "Working": {
         "description": "One step of the working-capital assessment (F-22.2).",
         "properties": {
@@ -19258,6 +21116,56 @@
         "title": "XvArea",
         "type": "object"
       },
+      "XvChange": {
+        "description": "One figure behind a finding that changed after it was decided: a source's value, or a row's cells.",
+        "properties": {
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "now": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Now",
+            "type": "array"
+          },
+          "was": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Was",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item",
+          "was",
+          "now"
+        ],
+        "title": "XvChange",
+        "type": "object"
+      },
       "XvCounts": {
         "properties": {
           "adjudicated": {
@@ -19437,7 +21345,8 @@
               "pass",
               "fail",
               "incomplete",
-              "not_applicable"
+              "not_applicable",
+              "error"
             ],
             "title": "Outcome",
             "type": "string"
@@ -19503,6 +21412,16 @@
             ],
             "title": "Rank"
           },
+          "reopened": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/XvReopened"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "review_item_id": {
             "anyOf": [
               {
@@ -19519,6 +21438,31 @@
           "finding"
         ],
         "title": "XvItem",
+        "type": "object"
+      },
+      "XvReopened": {
+        "description": "A decided finding reopened because the evidence behind it changed (a revised document, a corrected\nvalue): the earlier decision, kept in the decision log too, and what changed.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "changed": {
+            "items": {
+              "$ref": "#/components/schemas/XvChange"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/XvDecision"
+          }
+        },
+        "required": [
+          "at",
+          "previous"
+        ],
+        "title": "XvReopened",
         "type": "object"
       },
       "XvRun": {
@@ -19547,6 +21491,34 @@
           "sources"
         ],
         "title": "XvRun",
+        "type": "object"
+      },
+      "YearToDateWindow": {
+        "additionalProperties": false,
+        "properties": {
+          "compare": {
+            "$ref": "#/components/schemas/CompareSpec"
+          },
+          "snap": {
+            "anyOf": [
+              {
+                "const": "coarsest_grain",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snap"
+          },
+          "to": {
+            "const": "last_full_month",
+            "default": "last_full_month",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "title": "YearToDateWindow",
         "type": "object"
       }
     }
@@ -20061,6 +22033,167 @@
           }
         },
         "summary": "Admin Settings Publish"
+      }
+    },
+    "/api/admin/verification-fields": {
+      "get": {
+        "description": "The verification fields as published, and every document field, statement line, computed value,\ntolerance and choice a field may be built from (the Settings screen's editor).",
+        "operationId": "admin_verification_fields_api_admin_verification_fields_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationCatalogue"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Verification Fields"
+      }
+    },
+    "/api/admin/verification-fields/check": {
+      "post": {
+        "description": "Why a draft verification field could not be published, checked as a publish is; nothing is kept.",
+        "operationId": "admin_verification_field_check_api_admin_verification_fields_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FieldDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Verification Field Check"
+      }
+    },
+    "/api/admin/verification-fields/try": {
+      "post": {
+        "description": "What a draft verification field makes of one case the user may read: the values each source\nread, what was compared for each period, and the finding it would give. Nothing is recorded.",
+        "operationId": "admin_verification_field_try_api_admin_verification_fields_try_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FieldTrialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldTrial"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Verification Field Try"
       }
     },
     "/api/audit": {
@@ -20844,7 +22977,7 @@
     },
     "/api/cases/{case_id}/additional-information": {
       "get": {
-        "description": "What the case's documents print that no field and no table claimed, each item with its page (Story 6.5).\nRead through the API; no screen shows it.",
+        "description": "What the case's documents print that no field and no table claimed, each item with its page (Story 6.5).\nFor the assistant; no screen shows it.",
         "operationId": "case_additional_information_api_cases__case_id__additional_information_get",
         "parameters": [
           {
@@ -22270,7 +24403,7 @@
     },
     "/api/cases/{case_id}/documents/{document_id}/content": {
       "get": {
-        "description": "One document's content, read through the API: what it is (or that it is not identified), its fields and extra\ndata with their pages and whether each is confirmed, its figures as statement lines, and its page text from the\ndocument service's page store, cut to config/app.yaml `document_content`. A bank statement's months count its\nreturned cheques only for a reader who may see the bank conduct analysis (output.read, assessment open). Read-only.",
+        "description": "One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra\ndata with their pages and whether each is confirmed, its figures as statement lines, and its page text from the\ndocument service's page store, cut to config/app.yaml `document_content`. A bank statement's months count its\nreturned cheques only for a reader who may see the bank conduct analysis (output.read, assessment open). Read-only.",
         "operationId": "case_document_content_api_cases__case_id__documents__document_id__content_get",
         "parameters": [
           {

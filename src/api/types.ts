@@ -126,6 +126,7 @@ export type XvCounts = S["XvCounts"];
 export type XvRun = S["XvRun"];
 export type XvDecision = S["XvDecision"];
 export type XvDecisionKind = XvDecision["decision"];
+export type XvReopened = S["XvReopened"];
 export type XvDecisionRequest = S["XvDecisionRequest"];
 export type XvHighlight = S["XvHighlight"];
 export type XvFact = S["XvFact"];
@@ -244,6 +245,31 @@ export type SettingsPublishRequest = S["SettingsPublishRequest"];
 export type SettingChange = S["SettingChange"];
 export type SettingsPreview = S["SettingsPreview"];
 export type SettingsPublished = S["SettingsPublished"];
+// Verification fields on the Settings screen: the rules as published, what they may be built from,
+// a draft's problems and a draft tried on an appraisal.
+export type VerificationCatalogue = S["VerificationCatalogue"];
+export type VerificationOptions = S["VerificationOptions"];
+export type CatalogueDocumentType = S["CatalogueDocumentType"];
+export type CatalogueLine = S["CatalogueLine"];
+export type VerificationField = S["VerificationField"];
+export type SourceSpec = S["SourceSpec"];
+export type CompareSpec = S["CompareSpec"];
+export type Limit = S["Limit"];
+export type WindowsSpec = S["WindowsSpec"];
+export type CompletedYearsWindow = S["CompletedYearsWindow"];
+export type YearToDateWindow = S["YearToDateWindow"];
+export type MembersSpec = S["MembersSpec"];
+export type MemberListSpec = S["MemberListSpec"];
+export type AttributeSpec = S["AttributeSpec"];
+export type AttributeSource = S["AttributeSource"];
+export type RowFilter = S["RowFilter"];
+export type CompositeKey = S["CompositeKey"];
+export type KeyPart = S["KeyPart"];
+export type FieldDraft = S["FieldDraft"];
+export type FieldCheck = S["FieldCheck"];
+export type FieldTrialRequest = S["FieldTrialRequest"];
+export type FieldTrial = S["FieldTrial"];
+export type TrialCombined = S["TrialCombined"];
 
 /** A product of config/app.yaml; one with `form` set is created from its own form. */
 export type ProductOption = S["ProductMeta"];

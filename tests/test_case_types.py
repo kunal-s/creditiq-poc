@@ -201,7 +201,7 @@ def test_an_item_that_is_not_mandatory_is_mapped_at_once(client, published_data_
 def test_a_gap_field_fills_a_gap_and_counts_in_the_identity_checks_once_confirmed(client, published_data_root):
     """F-15.9, F-17.7, F-19.10: the PAN read from a case-type document is held for review; it fills a gap
     (no other document gives the entity's PAN: the director's KYC PAN is a person's); once confirmed it is a
-    source of ID-01 under its type's name."""
+    source of the PAN check (VF-01) under its type's name."""
     rm, analyst, case_id = _case(client, published_data_root)
     doc = _unknown(client, rm, case_id)
     t = _make(client, analyst, case_id, name="Shop and establishment certificate").json()
@@ -220,7 +220,7 @@ def test_a_gap_field_fills_a_gap_and_counts_in_the_identity_checks_once_confirme
     assert client.post(f"/api/review/{item['id']}/decision", json={"decision": "confirm"},
                        headers=analyst).status_code == 200
     assert ("case_documents", "Shop and establishment certificate") in pan_sources()
-    [id01] = [f for f in client.get(f"/api/cases/{case_id}/findings", headers=analyst).json() if f["rule_id"] == "ID-01"]
+    [id01] = [f for f in client.get(f"/api/cases/{case_id}/findings", headers=analyst).json() if f["rule_id"] == "VF-01"]
     assert "Shop and establishment certificate" in str(id01) and id01["outcome"] == "pass"
 
 

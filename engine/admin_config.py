@@ -1,9 +1,12 @@
 """The settings an Administrator edits on the Administration screen (F-00.6).
 
-Tolerances, the policy norms' thresholds, the cross-check rules (on or off, severity, whether they
-block) and the approval matrix's bands and deviation steps. An edit is checked as a publish from
+Tolerances, the policy norms' thresholds, the cross-verification rules (on or off, severity, whether
+they block; a verification field added or edited whole, engine/admin_xv.py) and the approval matrix's
+bands and deviation steps. An edit is checked as a publish from
 the configuration files is, then published as a new immutable version (origin "app") with the
-editor's name and note, recorded in the audit trail, and every case's checks re-run. Also the
+editor's name and note, recorded in the audit trail, and every case's checks re-run. The
+cross-verification settings (verification fields, tolerances, the earlier rules) are written into
+their files under config/ as they are published, so the files stay their one source. Also the
 user-defined document types, saved for a product whenever a type is made on the Files page (F-09.11).
 
 This module and the command line are the only ways to the configuration writer (CLAUDE.md rule 4,
@@ -19,7 +22,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
-from . import db, pipeline
+from . import admin_xv, db, pipeline
 from .contracts import CaseDocumentType, UserDocumentType
 from .config import option_ids
 from .configstore import reader, writer
@@ -34,6 +37,7 @@ from .configstore.schema import (
     UserDocumentTypesSection,
     cross_check,
 )
+from .xv_config import VerificationFieldsConfig
 from .intake import checklist_terms
 from .contracts.admin import (
     DisplayUnitOption,
@@ -75,13 +79,13 @@ def editable(root: Path) -> EditableSettings:
     record = reader.published_version(root)
     tolerances = reader.load_tolerances(root)
     policy = reader.load_policy(root)
-    checks = reader.load_crosschecks(root)
+    rules = _running_rules(root)
     matrix = reader.load_approval_matrix(root)
     statements = reader.load_statements(root)
     used_by: dict[str, list[str]] = {}
-    for rule in checks.rules:
-        if rule.tolerance:
-            used_by.setdefault(rule.tolerance, []).append(rule.id)
+    for rule in rules:
+        for key in _tolerances_used(rule):
+            used_by.setdefault(key, []).append(rule.id)
     ratio_norms: dict[str, list[str]] = {}
     for norm in policy.norms:
         if norm.ratio:
@@ -100,7 +104,7 @@ def editable(root: Path) -> EditableSettings:
                             threshold=n.threshold)
                for n in policy.norms if n.ratio is None and n.threshold is not None and n.kind is not None],
         rules=[EditableRule(id=r.id, title=r.title, area=r.area, severity=r.severity, blocking=r.blocking,
-                            enabled=r.enabled) for r in checks.rules],
+                            enabled=r.enabled) for r in rules],
         matrix=EditableMatrix(
             status=matrix.status,
             authorities=[EditableAuthority(key=a.key, level=a.level, label=a.label) for a in matrix.authorities],
@@ -118,6 +122,38 @@ def editable(root: Path) -> EditableSettings:
     )
 
 
+def _legacy(root: Path) -> bool:
+    """Whether the cases run the cross-checks of the crosschecks section rather than the verification fields."""
+    return reader.load_verification_fields(root).legacy_rules
+
+
+def _running_rules(root: Path) -> list:
+    """The cross-verification rules the cases run, in configured order: the verification fields, or the
+    crosschecks section's rules where verification_fields has legacy_rules on."""
+    if _legacy(root):
+        return list(reader.load_crosschecks(root).rules)
+    return list(reader.load_verification_fields(root).verification_fields)
+
+
+def _tolerances_used(rule: BaseModel) -> list[str]:
+    """Every tolerance key a rule names, wherever in it (its comparison, a window's, a source's own)."""
+    found: list[str] = []
+
+    def walk(value) -> None:
+        if isinstance(value, dict):
+            for k, v in value.items():
+                if k == "tolerance" and isinstance(v, str) and v not in found:
+                    found.append(v)
+                else:
+                    walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v)
+
+    walk(rule.model_dump(mode="json"))
+    return found
+
+
 def preview(root: Path, changes: SettingsChanges) -> SettingsPreview:
     """What the changes would change, and why they could not be published, without publishing."""
     _, out, problems = _apply(root, changes)
@@ -132,8 +168,11 @@ def publish(conn: sqlite3.Connection, root: Path, user: dict, note: str, changes
         problems = [f"A note of at least {NOTE_MIN} characters is required.", *problems]
     if problems:
         raise SettingsInvalid(problems)
-    record = writer.publish_edited(data_root=root, author=user["name"], note=note, sections=sections,
-                                   changes=[c.model_dump(mode="json") for c in out])
+    try:
+        record = writer.publish_edited(data_root=root, author=user["name"], note=note, sections=sections,
+                                       changes=[c.model_dump(mode="json") for c in out])
+    except (writer.authored.WriteBackError, OSError) as e:
+        raise SettingsInvalid([f"The settings could not be saved: {e}."]) from e
     db.log_decision(conn, at=now_iso(), actor=user["id"], action="config.published", case_id=None,
                     detail=json.dumps({"version": record["version"], "note": note,
                                        "changes": [c.model_dump(mode="json") for c in out]}))
@@ -151,6 +190,7 @@ def _apply(root: Path, changes: SettingsChanges) -> tuple[dict[str, BaseModel], 
     tolerances = reader.load_tolerances(root).model_copy(deep=True)
     policy = reader.load_policy(root).model_copy(deep=True)
     checks = reader.load_crosschecks(root).model_copy(deep=True)
+    fields = reader.load_verification_fields(root).model_copy(deep=True)
     matrix = reader.load_approval_matrix(root).model_copy(deep=True)
     statements = reader.load_statements(root).model_copy(deep=True)
     out: list[SettingChange] = []
@@ -158,7 +198,13 @@ def _apply(root: Path, changes: SettingsChanges) -> tuple[dict[str, BaseModel], 
     _tolerances(tolerances, changes, out, problems)
     _ratios(policy, changes, out, problems)
     _norms(policy, changes, out, problems)
-    _rules(checks, changes, out, problems)
+    admin_xv.apply(fields, changes.verification_fields, changes.filters, changes.keys,
+                   lambda item, label, field, before, after: _change(out, "verification_fields", item, label, field,
+                                                                     before, after), problems)
+    if fields.legacy_rules:
+        _rules("crosschecks", checks.rules, changes, out, problems)
+    else:
+        _rules("verification_fields", fields.verification_fields, changes, out, problems)
     _bands(matrix, changes, out, problems)
     _deviations(matrix, policy, changes, out, problems)
     _display(statements, changes, out, problems)
@@ -170,6 +216,7 @@ def _apply(root: Path, changes: SettingsChanges) -> tuple[dict[str, BaseModel], 
     try:
         for name, section, model in (("tolerances", tolerances, TolerancesSection), ("policy", policy, PolicySection),
                                      ("crosschecks", checks, CrossChecksSection),
+                                     ("verification_fields", fields, VerificationFieldsConfig),
                                      ("approval_matrix", matrix, ApprovalMatrixSection),
                                      ("statements", statements, StatementsSection)):
             if any(c.section == name for c in out):
@@ -179,6 +226,11 @@ def _apply(root: Path, changes: SettingsChanges) -> tuple[dict[str, BaseModel], 
     sections = {**reader.published_sections(root), **edited}
     problems = cross_check(sections, reader.published_ingestion_sections(root), facilities=option_ids("facilities"),
                            products=option_ids("products"), checklist_terms=checklist_terms())
+    # The cross-verification settings are written into their files (config/*.yaml) as they are
+    # published: not over changes made in a file and not yet published.
+    problems += [f"{path} has changes that are not published yet. Publish them first, or undo them, so that "
+                 "this publish does not overwrite them." for path in writer.unpublished_file_edits(
+                     data_root=root, names=list(edited))]
     return edited, out, problems
 
 
@@ -269,18 +321,19 @@ def _norms(policy: PolicySection, changes: SettingsChanges, out: list, problems:
                 wc.turnover_requirement_pct = requirement
 
 
-def _rules(checks: CrossChecksSection, changes: SettingsChanges, out: list, problems: list) -> None:
-    by_id = {r.id: r for r in checks.rules}
+def _rules(section: str, rules: list, changes: SettingsChanges, out: list, problems: list) -> None:
+    """Switch the running rules on or off, or change their severity or whether they block."""
+    by_id = {r.id: r for r in rules}
     for rule_id, change in changes.rules.items():
         r = by_id.get(rule_id)
         if r is None:
-            problems.append(f"There is no cross-check {rule_id!r}.")
+            problems.append(f"There is no cross-verification rule {rule_id!r}.")
             continue
         for field in ("enabled", "severity", "blocking"):
             after = getattr(change, field)
             before = getattr(r, field)
             if after is not None and after != before:
-                _change(out, "crosschecks", rule_id, f"{r.id} {r.title}", field, before, after)
+                _change(out, section, rule_id, f"{r.id} {r.title}", field, before, after)
                 setattr(r, field, after)
 
 

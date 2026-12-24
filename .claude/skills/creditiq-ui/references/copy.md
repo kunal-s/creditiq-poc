@@ -23,6 +23,42 @@ every screen in one pass); a word kept in code would be missed.
   `29 Sep 2026`; percentages without decimals unless the gate needs one (`74.3 points to go`).
 - Buttons are verbs: "Create case", "Download Excel", "Save my words", "Add to query list".
 
+## Every line earns its place
+
+Putting a word in `terminology/rbl.yaml` decides *where* it lives, not *whether* it belongs on screen.
+Before adding a line, read it as the credit analyst: if they would ask "what does that mean?" or
+"so what?", it does not go on the screen. A professional screen says less, not more.
+
+- **No internal identifiers.** Rule and check codes (`VF-05`, `TO-01`, `ID-02`), run, finding and
+  record ids (`XV-000018-01`), configuration versions, field keys. They are the engine's handles,
+  not the bank's words: name the thing instead ("Turnover", "Directors and promoters"). Use them as
+  keys and `data-*` attributes, never as text. The one exception is a reference a person must quote
+  to someone else, and then only in a detail view or the Audit Trail, never in a heading, banner,
+  chip or card.
+- **No placeholders for what is not there.** "Owner not yet assigned", "TBD", "pending setup",
+  "—" for a field that has no value in this deployment: leave the field out. Show a gap only when
+  the reader must act on it, and then say what to do ("Upload the GST returns to compare turnover").
+- **How a check works is not what it found.** The rule's definition, its tolerance, the
+  configuration it ran under, when it ran and how many checks ran are audit detail. Put them behind
+  a disclosure ("How this was checked") or in the Audit Trail, not on the line the reader scans.
+  The one exception: a tolerance is shown beside a figure *that breached it*.
+- **Zero needs no sentence.** A `0` tile is complete on its own; do not add "No moderate
+  discrepancy" under it. Do not print zero counts in breakdowns ("0 could not be checked") — list
+  only the parts that have something in them.
+- **One count, one place.** The same figure shown in the summary, the area card and the section
+  header is noise; show it where the reader decides, link to it elsewhere.
+- **One word per idea.** Pick the verb and its states once (for example *Decide* / *Decision
+  pending* / *Decided*) and use them on every screen; never mix *adjudicate*, *decide* and
+  *resolve* for the same act. Prefer the plain word over the legal one.
+- **Dates as the bank writes them** (`01 Dec 2026`, through `formatDay`/`formatDate`), never an ISO
+  date (`2026-12-01`) or a timestamp.
+- **No narration of the system** in the chrome: no "every check runs under the configuration…"
+  footers, version stamps or run ids in the sidebar, headers or tiles. That belongs to
+  Administration and the Audit Trail.
+
+`ui_check.py` flags the mechanical cases (codes and ids in terminology values or rendered from a
+component, placeholder phrases, ISO dates); the rest is the critique's job.
+
 ## The readiness vocabulary (agreed with the bank's reviewers)
 
 - The measure is **Document readiness**, shown as satisfied of total: **"3 / 7 requirements
@@ -42,7 +78,8 @@ every screen in one pass); a word kept in code would be missed.
 
 - *fraud, forged, fake, tampered* (and their variants): describe what was found ("the figures on
   page 2 do not match the totals").
-- A full model id, an internal job id, a stack trace, a file path on the server.
+- A full model id, an internal job, run, rule, check or finding id, a configuration version, a
+  stack trace, a file path on the server (see "Every line earns its place").
 - People at the bank, meetings, reviewers, requirement rationale or project notes ("until the
   template is received", "as agreed on Tuesday") — the screen must read as a working system at the
   bank (CLAUDE.md rule 9). Stakeholder names: `npm run check:terms` finds them.

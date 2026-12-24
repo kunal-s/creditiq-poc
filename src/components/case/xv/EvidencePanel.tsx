@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { Eye, X } from "lucide-react";
 import type { EvidenceRow, SourceColumn } from "@/api/types";
-import { useDocViewer } from "@/components/docviewer/DocViewer";
+import { evidenceRequest, useDocViewer } from "@/components/docviewer/DocViewer";
 import { t } from "@/config/terminology";
 import { cn } from "@/lib/utils";
 
@@ -44,8 +44,17 @@ export function EvidencePanel({
   );
   const firstExcluded = rows.findIndex((r) => r.kind === "excluded");
   const open = (row: EvidenceRow) => {
-    const e = row.evidence?.[0];
-    if (e) viewer.open({ caseId, documentId: e.document_id, page: e.page, bbox: e.bbox ?? null });
+    const evidence = row.evidence ?? [];
+    const e = evidence[0];
+    if (!e) return;
+    if (evidence.length === 1) {
+      viewer.open({ caseId, documentId: e.document_id, page: e.page, bbox: e.bbox ?? null });
+      return;
+    }
+    // A row added from several lines (a month of credits) opens every one of them, a page at a
+    // time with all its lines highlighted, so what is highlighted adds up to the row.
+    const request = evidenceRequest(caseId, evidence);
+    if (request) viewer.open(request);
   };
   return (
     <div

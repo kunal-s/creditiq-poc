@@ -14,6 +14,7 @@ root_packages =
 name = Runtime code must not import the config writer
 type = forbidden
 source_modules =
+    engine.admin_xv
     engine.approval
     engine.auth
     engine.bank_conduct
@@ -72,6 +73,7 @@ source_modules =
     engine.review_items
     engine.spread
     engine.reconcile
+    engine.scoring
     engine.statement_edits
     engine.statements
     engine.workings
@@ -84,9 +86,19 @@ source_modules =
     engine.xlsx
     engine.xv
     engine.xv_cards
+    engine.xv_catalogue
+    engine.xv_collect
+    engine.xv_combine
+    engine.xv_compare
+    engine.xv_config
+    engine.xv_evaluate
+    engine.xv_runner
+    engine.xv_sets
+    engine.xv_window
     engine.configstore.reader
 forbidden_modules =
     engine.configstore.writer
+    engine.configstore.authored
 
 # F-25.5: RBL's reference record and the reviewer's adjudications are for comparison only.
 # Nothing that produces the appraisal may read them, so a decision on the comparison can
@@ -118,6 +130,15 @@ source_modules =
     engine.workings
     engine.xv
     engine.xv_cards
+    engine.xv_catalogue
+    engine.xv_collect
+    engine.xv_combine
+    engine.xv_compare
+    engine.xv_config
+    engine.xv_evaluate
+    engine.xv_runner
+    engine.xv_sets
+    engine.xv_window
 forbidden_modules =
     engine.comparison
     engine.reference

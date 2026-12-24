@@ -583,52 +583,53 @@ crossCheck:
 crossVerification:
   kicker: "Appraisal {id} · Cross-verification"
   summary:
-    none: Every source lined up against every other. No discrepancy found for this borrower.
-    noneNotRun: "No discrepancy found, but {n} check(s) could not run: see what would complete them below."
-    one: Every source lined up against every other. One discrepancy found for this borrower, with its evidence attached and a decision required from you.
-    many: "Every source lined up against every other. {n} discrepancies found for this borrower, ranked by credit impact, each with its evidence attached and a decision required from you."
-    decidedOne: Every source lined up against every other. One discrepancy found for this borrower, decided and recorded.
-    decidedMany: "Every source lined up against every other. {n} discrepancies found for this borrower, each decided and recorded."
-    notRun: No checks have run yet for this borrower.
-  meta:
-    adjudicated: "{adjudicated} of {total} adjudicated"
-    run: "Checked {at} · {rules} checks across {sources} documents"
-    runId: "Cross-check run {id}"
-  # Keyed by the area the engine sends. The board shows the areas the enabled rules cover
-  # (identity, turnover, bank accounts, existing obligations); the others are worded for the day
-  # their rules are switched back on in configuration.
+    none: No discrepancies found.
+    noneNotRun: "No discrepancies found; {n} check(s) could not run."
+    one: 1 discrepancy needs a decision.
+    many: "{n} discrepancies need a decision."
+    decided: Every discrepancy has been decided.
+    notRun: No checks have run yet.
   area:
     identity:
       title: Identity consistency
       purpose: Whether PAN, GSTIN, CIN, name and directors agree across every document.
+      rowLabel: Checked
       purposeLap: Whether each applicant's PAN, name, date of birth, Aadhaar and residence agree across their documents and the application, and the field investigation bears them out.
     turnover:
-      title: Turnover
-      purpose: Whether audited, GST, banked and declared turnover agree within tolerance.
+      title: Financial consistency
+      purpose: Whether audited statements, income tax returns, GST returns and bank credits agree on each year's turnover and profit.
+      rowLabel: Period
     accounts:
       title: Bank accounts
       purpose: Whether every declared account has a statement, and every account on file was declared.
+      rowLabel: Account
       purposeLap: Whether every bank statement on file belongs to an applicant.
     obligations:
       title: Existing obligations
       purpose: Whether declared facilities agree with sanction letters, the bureau and the bank.
+      rowLabel: Lender
       purposeLap: Whether each applicant's declared instalments agree with the credit bureau and the bank statements, and the loan to be taken over agrees across its sources.
     authority:
       title: Borrowing authority
       purpose: Whether the board resolution covers the borrowing, from this bank, by its directors.
+      rowLabel: Checked
     tax:
       title: Income tax
       purpose: Whether each audited year has its income tax return, and its profit agrees with the books.
+      rowLabel: Year
     financials:
       title: Financial statements
       purpose: Whether each year's statements agree with the previous audit and the bank balances.
+      rowLabel: Year
     # A loan against property case's own areas, and its wording of the shared ones (purposeLap).
     income:
       title: Income
       purpose: Whether each applicant's declared income is supported by their returns, salary slips, Form 16, rent agreements, GST returns and bank credits.
+      rowLabel: Applicant
     property:
       title: Property
       purpose: Whether the owners of each property are on the application, its owners and address agree across its documents, every charge on it is explained, its valuations agree, and it is not on another appraisal.
+      rowLabel: Property
   overview:
     label: The areas checked
   status:
@@ -641,65 +642,39 @@ crossVerification:
     openMany: open discrepancies
     blocking: Blocking
     decided: "{adjudicated} of {total} decided"
-    noDiscrepancy: No discrepancy
-    notFullyChecked: "Not fully checked: {n} of {total} checks could not run"
+    noDiscrepancy: All checks agree
     allDecided: Every discrepancy decided
     keyFigures: Key figures
   # The severity tiles at the head of the board: the open discrepancies by credit impact, and
   # how many of all of them have been decided. Ranked by impact, not by the area they fall in.
-  tiles:
-    serious: Serious
-    moderate: Moderate
-    mild: Mild
-    adjudicated: Adjudicated
-    outOf: "of {total}"
-    blocking: Blocking
-    noneSerious: No serious discrepancy
-    noneModerate: No moderate discrepancy
-    noneMild: No mild discrepancy
-    allDecided: Every discrepancy decided
-    noneToDecide: Nothing to decide
   count:
     serious: "{n} serious"
     moderate: "{n} moderate"
     mild: "{n} mild"
-    ruleOne: 1 rule
-    ruleMany: "{n} rules"
-    discrepancyOne: 1 discrepancy
-    discrepancyMany: "{n} discrepancies"
     incomplete: "{n} could not be checked"
-    passed: "{n} passed"
-    notApplicable: "{n} not applicable"
-  section:
-    none: No discrepancy in this area.
   emptyTitle: No checks yet
   emptyDescription: The cross-checks run once documents have been read and their values extracted.
-  header:
-    spread: Spread
-    queue: Review queue
-    continue: Continue to draft
-    continueBlocked: Submission is blocked until every blocking discrepancy is accepted or dismissed.
   banner:
-    seriousOne: Submission blocked — 1 serious discrepancy unadjudicated
-    seriousMany: "Submission blocked — {n} serious discrepancies unadjudicated"
-    blockingOne: Submission blocked — 1 blocking discrepancy unadjudicated
-    blockingMany: "Submission blocked — {n} blocking discrepancies unadjudicated"
-    adjudicateNow: Adjudicate now
+    seriousOne: "Submission blocked: 1 serious discrepancy needs a decision"
+    seriousMany: "Submission blocked: {n} serious discrepancies need a decision"
+    blockingOne: "Submission blocked: 1 blocking discrepancy needs a decision"
+    blockingMany: "Submission blocked: {n} blocking discrepancies need a decision"
+    review: Review
   card:
     blocksSubmission: Blocks submission
-    ruleLine: "Rule {rule} — {compares}, tolerance {tolerance} · owner {owner}"
-    ruleLineNoTolerance: "Rule {rule} — {compares} · owner {owner}"
     compare: Compare the pages side by side
-  ownerUnassigned: not yet assigned
   decided:
     accept: Accepted
     dismiss: Dismissed
     escalate: Escalated
   column:
-    openEvidence: Open the evidence
-    hideEvidence: Hide the evidence
-    trace: Trace to the source
+    rows: "Rows ({n})"
+    hideRows: Hide rows
+    page: "Page {page}"
+    pages: "{n} pages"
+    agrees: Agrees
     differs: Differs
+    reference: For reference
     manual: Relies on a person's entry
     awaitingReview: Waiting for review
     reviewHint: Open the value at its page, to confirm or correct it.
@@ -710,8 +685,7 @@ crossVerification:
   gap:
     pctOf: "{pct}% of {base}"
     pct: "{pct}%"
-    tolerance: "{bank} tolerance"
-    breachedOn: "{tolerance} — breached on {legs}"
+    limit: "limit {tolerance}"
   join: "{head} and {last}"
   evidence:
     excluded: Excluded from the count
@@ -719,15 +693,19 @@ crossVerification:
     openPage: "Open page {page}"
     close: Close
   lineByLine: "Line by line ({n})"
+  detail:
+    openLine: "Open the pages for {label}"
+    openCell: "Open {source} for {label}"
+    openList: "Open {source}: it does not name {label}"
   decision:
-    title: Adjudicate — a decision is required on every discrepancy
+    title: Decision
     accept: Accept
     acceptHelp: A valid finding; it stays on the query list
     dismiss: Dismiss
     dismissHelp: Not a valid finding
     escalate: Escalate
     escalateHelp: Hand to the Credit Manager; stays open and blocking
-    comment: Comment, recorded with the appraisal
+    comment: Comment
     commentPlaceholder: What you concluded, and on what evidence
     commentHint: A comment of at least 3 characters is required.
     save: Record decision
@@ -736,6 +714,11 @@ crossVerification:
     waitingForManager: Waiting for the Credit Manager
     readOnly: Waiting for a reviewer's decision.
     noComment: No comment was recorded with this decision.
+    reopened: "Reopened {at}: the figures changed after it was {decision} by {name}"
+    reopenedAccept: accepted
+    reopenedDismiss: dismissed
+    reopenedChange: "{item}: {was} → {now}"
+    reopenedNone: none
   incomplete:
     title: "Could not be checked ({n})"
     note: Each check says what would complete it
@@ -747,54 +730,32 @@ crossVerification:
     title: "Passed ({n})"
     notApplicableCount: "Not applicable ({n})"
     notApplicable: Not applicable
-  facts:
-    title: Facts behind these checks
-  # Every pair of figures an area's checks compared, discrepancy or not, at the head of the
-  # area's section; coloured by the outcome the check reached.
-  figures:
-    title: Figures compared
-    note: Every comparison the checks made, within tolerance or not
-    matches: Within tolerance
-    differs: Outside tolerance
+  # What a check that could not compare did find: the values its sources gave.
+  stated: "Found:"
+  # The comparison tables on each area: a check's sources across, a row per period, lender or account.
+  table:
+    unit: (INR)
+    result: Result
+    check: Check
+    found: Values found, and the documents stating each
+    notOnFile: Not stated by this document
+    openPage: "Open page {page}"
     agrees: Agrees
-    exactDiffers: Differs
+    apart: "{pct}% apart"
+    period: Period
+    latestYear: "{period} · latest completed year"
+    otherPeriods: Other periods
+    discrepancyIn: "Discrepancy in {period}"
+  # Over a discrepancy's sources: the reference it keeps across re-runs, quoted by the draft memo.
+  reference: "Reference {ref}"
+  figures:
     incomplete: Not compared
+    error: Could not run
     notApplicable: Not applicable
-    select: Select a comparison to see its sources and evidence beside it.
-    tolerance: "tolerance {tolerance}"
-    openEvidence: "Open {label} at page {page}"
 
 facts:
-  purpose: What the checks compared, each with the pages it came from.
-  turnover: Turnover by financial year
-  turnoverHelp: Audited statements, GST returns, business credits in the bank and the declared figure.
-  months: "{n} of 12 months"
-  credits: Bank credits
-  creditsHelp: Credits less transfers between own accounts, loan disbursals, reversals and returned cheques.
-  creditsLine: "Credits {gross} · excluded {excluded} · business inflow {net}"
-  obligations: Obligations
-  obligationsHelp: Regular instalments seen in the bank statements, and existing facilities as each source records them.
-  emiLine: "{amount} a month · {n} months"
-  accounts: Bank accounts
-  accountsHelp: Every account seen in any document, whether it is declared and whether statements were received.
-  declared: Declared
-  notDeclared: Not declared
-  statement: Statements received
-  noStatement: No statements
-  none: Nothing on file yet.
-  noTransactions: No bank transactions have been read yet.
-  identity: Identifiers by document
-  identityHelp: Each identifier with every document that states it; a second value is highlighted.
-  identifier:
-    entity_pan: PAN
-    gstin: GSTIN
-    cin: CIN
-    legal_name: Legal name
-  people: Directors and promoters
-  peopleHelp: Each person and the sources that name them, with the DIN and PAN printed there.
-  person: Person
-  din: DIN
-  pan: PAN
+  # The eye that opens every page a value rests on (EvidenceLinks).
+  openEvidenceTypes: "Open the evidence ({count} document types, {pages} pages)"
 
 # Policy norms and deviations (F-20): the Policy checks tab, an overview card per family of norms
 # and one for the approving authority, then a section per family with its norms, then the
@@ -1265,7 +1226,7 @@ page:
     checklistSub: Read from the appraisal as it stands.
     advisory: advisory
     check:
-      serious: All blocking cross-verification findings adjudicated
+      serious: All blocking cross-verification findings decided
       advisory: Other findings dealt with
       readiness: Readiness gate met
       recommendation: Recommendation written
@@ -1419,6 +1380,7 @@ page:
         transaction_categorised: Transaction category changed
         transaction_category_cleared: Transaction category cleared
         finding_escalated: Discrepancy escalated to the Credit Manager
+        finding_reopened: Discrepancy reopened after its figures changed
         finding_query_added: Request put on the query list
         cam_edited: Credit memo edited
         cam_override: Credit memo overridden
@@ -3086,6 +3048,7 @@ audit:
     reference_confirmed: Confirmed RBL's record
     comparison_adjudicated: Decided a comparison item
     finding_escalated: Escalated a discrepancy to the Credit Manager
+    finding_reopened: Reopened a discrepancy after its figures changed
     finding_query_added: Put a request on the query list
     config_published: Published a configuration version
     output_downloaded: Downloaded the draft CAM or the PD note
@@ -3165,7 +3128,7 @@ admin:
         min: at least
         max: at most
     rules:
-      title: Cross-check rules
+      title: Cross-verification rules
       subtitle: Which checks run, how serious a difference is, and whether an open difference blocks submission.
       rule: Rule
       runs: Runs
@@ -3173,6 +3136,455 @@ admin:
       disabled: "Off"
       severity: Severity
       blocks: Blocks submission
+      open: View and edit
+      view: View
+      add: Add a verification field
+      edited: Edited
+      new: New
+    # The editor of one verification field (Settings → Cross-verification rules → View and edit), and the
+    # shared row filters and keys. Every value the engine accepts is named under `option`.
+    fields:
+      summary:
+        sourcesOne: 1 source
+        sourcesMany: "{n} sources"
+        listsMany: "{n} lists"
+        matchedOn: "matched on {keys}"
+        lastYear: the last completed year
+        lastYears: "the last {n} completed years"
+        yearToDate: the year to date
+        within: "within {limit}"
+        withinOf: "within {limit} of {base}"
+        similar: "names at least {n}% alike"
+        linesMany: "{n} statement lines"
+        off: "Off"
+      sheet:
+        titleNew: New verification field
+        description: Which documents the rule reads, how it compares what it reads, and what a difference means.
+        readOnly: Shown as published; changing a rule needs the permission to publish settings.
+        keep: Keep changes
+        keepHelp: Kept changes are published with the others, from Review and publish.
+        cancel: Cancel
+        discard: Discard this new rule
+        close: Close
+      basics:
+        title: Rule
+        id: Id
+        name: Title
+        area: Area
+        kind: Checks
+        severity: Severity
+        blocks: Blocks submission
+        runs: Runs
+        caseField: Identifier it records on the appraisal
+        none: None
+      sources:
+        title: Sources
+        help: Each source reads a document field, a table column, a statement line or a value computed from the appraisal. Compared sources are held against each other; a source for reference is shown beside them.
+        add: Add a source
+        remove: "Remove source {n}"
+        n: "Source {n}"
+        document: Document
+        computed: Computed from the appraisal
+        reads: Reads
+        choose: Choose
+        fieldsGroup: Fields
+        tableGroup: "{table} table"
+        linesGroup: Statement lines
+        itrLinesGroup: Income tax return lines
+        eachLine: Each chosen statement line
+        label: Shown as
+        labelHelp: The document type's name when left empty
+        role: Counts as
+        grain: Read
+        combine: Documents combine
+        optional: May be missing
+        runs: Runs
+        more: More
+        tolerance: Own limit
+        sameLimit: The rule's limit
+        ownLimitUnused:
+          eachOther: Not used. The rule compares its sources with each other, not against one source, so every source is held to the rule's limit. Choose a source under Measured against to give the others limits of their own.
+          base: "Not used. The other sources are measured against this one ({base}); each of them may have a limit of its own."
+        differ: Documents that disagree for a period
+        coverage: Months counted
+        only: Rows kept
+        allRows: All rows
+        rows: Statement rows
+        noRows: None
+        offset: Year
+        thisYear: The same year
+        previousYear: The year before
+        transform: Read within it
+        column: Statement column
+        columnHelp: The column read instead of the year's own figures
+        columnDefault: The year's own figures
+      compare:
+        title: How they are compared
+        help: The comparison suits the kind of value the sources read; amounts are held to a limit, against a source when one is named.
+        method: Comparison
+        limit: Limit
+        base: Measured against
+        eachOther: Each other
+      windows:
+        title: Years
+        help: Amounts are compared period by period. Without years, every value is compared as read.
+        completed: Completed years
+        count: How many
+        yearToDate: The year to date
+        snap: Matched to the coarsest period the sources give
+      lines:
+        title: Statement lines
+        help: The rule is checked once for each line chosen, by the sources that read each chosen statement line.
+        none: No lines chosen
+        choose: Choose statement lines
+      members:
+        title: Lists
+        help: Each list names members; a member is matched across the lists by the keys chosen, and what is reported follows.
+        list: "List {n}"
+        add: Add a list
+        remove: "Remove list {n}"
+        reads: Members
+        matchOn: Matched on
+        report: Reports
+        perMember: One finding per member
+        complete: Names every member
+        side: Stands for
+        noSide: Neither
+      attributes:
+        title: Details compared for each member
+        add: Add a detail
+        remove: "Remove {name}"
+        name: Detail
+        sources: Read from
+        addSource: Add a source
+        removeSource: "Remove source {n}"
+      check:
+        title: Check
+        checking: Checking…
+        clean: This rule can be published.
+        problems: Correct these before keeping the rule
+      try:
+        title: Try on an appraisal
+        help: Runs this rule on one appraisal as it stands. Nothing is recorded.
+        case: Appraisal
+        choose: Choose an appraisal
+        run: Try
+        running: Trying…
+        read: Values read
+        compared: Compared for each period
+        result: Result
+        source: Source
+        document: Document
+        period: Period
+        value: Value
+        documents: Documents
+        differ: "Documents that disagree: {values}"
+        nothing: Nothing was read for this rule on this appraisal.
+        awaiting: awaiting review
+        corrected: corrected
+        noAccess: Trying a rule needs access to appraisals.
+        fixFirst: Correct the rule before trying it.
+        outcome:
+          pass: Agrees
+          fail: Differs
+          incomplete: Not fully compared
+          cannot_evaluate: Cannot be compared
+          not_applicable: Not applicable
+      shared:
+        title: Row filters and account keys
+        subtitle: Definitions the rules share — the rows of a table a source keeps, and how members are matched across lists.
+        filters: Row filters
+        keys: Keys
+        name: Name
+        column: Column
+        values: Values
+        valuesHelp: One per line
+        match: Match
+        parts: Parts
+        part: "Part {n}"
+        addPart: Add a part
+        removePart: "Remove part {n}"
+        columns: Columns
+        columnsHelp: The first column a row has is used; one per line
+        last: Last digits
+        allDigits: All
+        normalise: Compared as
+        usedBy: Used by
+        unused: Not used
+        edit: Edit
+        addFilter: Add a row filter
+        addKey: Add a key
+        filterTitle: Row filter
+        keyTitle: Key
+        nameHelp: Letters, digits and underscores
+        filterSummary: "{column} {match} {values}"
+        filterSummaryExcept: "All rows except where {column} {match} {values}"
+        keyLast: "last {n} digits of {columns}"
+      # How a part of a rule is named in the list of changes to review.
+      path:
+        sources: "Source {n}"
+        lists: "List {n}"
+        parts: "Part {n}"
+        attributes: "{name}"
+        completed_years: Completed years
+        year_to_date: Year to date
+        from: Reads
+        derive: Computed value
+        label: Shown as
+        grain: Read
+        combine: Documents combine
+        tolerance: Shared limit
+        limit: Own limit
+        percent: Percentage
+        amount: Rupee amount
+        pass_when: Agrees when within
+        similarity: Names alike
+        base: Measured against
+        method: Comparison
+        count: How many years
+        snap: Matched to the coarsest period
+        to: Up to
+        title: Title
+        area: Area
+        kind: Checks
+        severity: Severity
+        blocking: Blocks submission
+        enabled: Runs
+        case_field: Identifier it records
+        optional: May be missing
+        role: Counts as
+        coverage: Months counted
+        documents_differ: Documents that disagree
+        only: Rows kept
+        rows: Statement rows
+        column: Column
+        period_offset: Year
+        lines: Statement lines
+        match_on: Matched on
+        report: Reports
+        per_member: One finding per member
+        complete: Names every member
+        side: Stands for
+        values: Values
+        match: Match
+        columns: Columns
+        last: Last digits
+        normalise: Compared as
+        sources_list: Read from
+      # What each question of the rule editor decides, behind the help button by its label.
+      about:
+        open: "What {label} means"
+        chosen: chosen
+        area: The section of the Cross-verification board where this rule's result appears.
+        kind: Whether the rule compares one value across documents, or matches lists of members across documents. It is fixed once the rule is published.
+        severity: How a difference from this rule is counted on the Cross-verification board, which shows each area's open differences by severity. Choose by how much the difference bears on the credit view.
+        blocks: "On: while a difference from this rule is open and not yet decided, the appraisal cannot be submitted. Use it for differences that must be settled first, such as the borrower's identity."
+        runs: "Off: the rule is not checked on any appraisal. A published rule is switched off rather than removed, so the results it gave stay explained."
+        caseField: When the documents agree, the agreed value is recorded on the appraisal as this identifier.
+        document: The type of document the source reads. Every document of this type on the appraisal is read. Choose Computed from the appraisal for a value worked out from the appraisal's data instead of read from one document.
+        reads: "What is read from each document: one of its fields, a column of one of its tables, or a line of its statements. The kind of value read (amount, name, identifier) decides which comparisons are offered."
+        role: Whether this source takes part in the comparison, or is only shown beside it.
+        grain: Which period each value belongs to. Values are compared period by period, so compared sources should share a period, or give months that are added into years.
+        combine: What to do when several documents of this type give a value for the same period, such as statements of two bank accounts for one month, or an original and a revised return.
+        sourceRuns: "Off: this source is left out and the rule runs on its other sources."
+        optional: "On: an appraisal without this document has no gap; the source is left out. Off: a missing document is reported, and the rule is not fully compared without it."
+        label: How this source is named on the finding. Two sources of the same document type are shown apart only when their names differ.
+        transform: Works out another value from the one read, such as the PAN within a GSTIN, so it can be compared with documents that state it directly.
+        tolerance: "How far this source may be from the source the rule measures against, for this source only, in place of the rule's limit. Keep the rule's limit unless this document is known to differ more or less than the others, such as book profit against the income tax return; then set its own percentage or rupee amount, or choose a shared limit."
+        differ: What happens when two documents of this source state different values for the same period, such as an original and a revised return.
+        coverage: When the credits of several bank accounts are added together, which months are counted.
+        only: Keeps only the table rows a row filter picks, such as directors and promoters from a list of related parties. Row filters are defined under Row filters and account keys.
+        rows: Picks the rows of a statement table by their wording, as the statement settings name them, such as outward supplies in a GST return.
+        column: The column of the statement line read when it is not the year's own figures, such as the previous year's comparative.
+        offset: The year the value counts for. Choose The year before for a figure printed as the previous year's comparative, so it is compared with that year's own documents.
+        method: How the values are held against each other. Only the ways that suit the kind of value read are offered.
+        limit: "How far apart the values may be before a difference is raised. Set this rule's own: a percentage, a rupee amount or both for amounts, or how alike names must be. Or choose a shared limit, which governs every rule that names it and is set under Tolerances on this screen."
+        limitPercent: The largest gap allowed, as a percentage of the value measured against, or of the largest value. Leave it empty to limit by rupees only.
+        limitAmount: The largest gap allowed, in rupees. Leave it empty to limit by percentage only.
+        passWhen: With both a percentage and a rupee amount, whether a gap within one of them is enough, or it must be within both.
+        limitSimilarity: How alike two names must be to count as one, as a percentage. A higher figure lets fewer spelling differences through.
+        base: Which source the others are measured against. A gap is taken as a share of that source's value.
+        completed: "On: amounts are compared for each of the most recent completed financial years, one year at a time. Monthly and return-period values are added into each year they cover in full."
+        count: How many of the most recent completed financial years are compared.
+        yearToDate: "On: the current financial year so far is compared too, from its start to the last full month before the appraisal's date."
+        snap: "On: where some returns are quarterly, the year to date ends at the last month every return covers, so no source is compared on months it has not filed yet."
+        listReads: The table or computed list whose rows are this list's members, such as the directors in a company's master data.
+        side: Whether this list's members are declared by the borrower, or evidenced by a document of their own such as a bank statement. The account reports weigh one against the other.
+        complete: "On: this list should name every member, so a member it lacks is reported. Off: the list adds members, but a member it lacks is no gap; for a list known to be partial."
+        listRuns: "Off: this list is left out of the rule."
+        matchOn: "How a member of one list is recognised in another: by a detail such as DIN or PAN, or by a key such as the bank and the last 4 digits of an account number. Names are used only where no key matches."
+        report: Which differences in membership raise a finding.
+        perMember: "On: a finding for each member and each detail compared. Off: one finding for the whole list."
+        attributeSources: Where this detail is read from, one source for each list, so each member's detail can be compared across the lists.
+        filterColumn: The table column whose cell is tested, such as relationship.
+        filterMatch: How the cell is tested against the values.
+        filterValues: The cell values a row is kept for, case ignored. A row is kept when its cell matches any one of them.
+        keyColumns: The column this part is read from. Documents name a column differently, so list each name; the first a row has is used.
+        keyLast: Keeps only the last digits, such as the last 4 of an account number, where documents show the number masked. Leave empty to use it whole.
+        keyNormalise: How the part is cleaned before members are compared.
+      # A limit: the rule's own numbers, or a shared limit.
+      limit:
+        own: Set for this rule
+        ownSource: Set for this source
+        shared: Shared limits
+        percent: Percentage
+        amount: Rupee amount
+        rupees: INR
+        passWhen: Agrees when within
+        similarity: Names alike
+        alikeUnit: "% alike"
+        alike: "{n}% alike"
+        rules: "The rule's limit · {limit}"
+        notSet: not set yet
+        inScope: "{limit} ({scope})"
+        orAmount: "{percent} or {amount}"
+        andAmount: "{percent} and {amount}"
+      # What a limit allows, under the limit chosen.
+      limitHelp:
+        apart: "Values up to {limit} apart agree; a wider gap is a difference."
+        similar: "Two names agree when they are at least {n}% alike."
+      # What choosing each answer does, under the control and in the question's help.
+      optionHelp:
+        computed: A value worked out from the appraisal's data, such as business credits in bank statements, instead of read from one document.
+        sameLimit: This source is held to the limit the rule sets under How they are compared.
+        rulesLimit: "Held to the rule's limit: up to {limit} apart from {base} agrees. Set under How they are compared."
+        ownLimit: "Numbers of its own: a percentage, a rupee amount or both for amounts; how alike for names."
+        pass_when:
+          either: The gap may be within the percentage or within the rupee amount, whichever allows more, so small figures are not held to a few rupees nor large ones to a tiny share.
+          both: The gap must be within the percentage and within the rupee amount, whichever is stricter.
+        eachOther: "No source is preferred: every amount must be within the limit of the largest."
+        base: "Every other source is measured against {source}, as a share of its value."
+        allRows: Every row of the table is read.
+        filter: "Keeps the rows where {rows}."
+        rows: "Rows of the {table} table, picked by their {column}."
+        thisYear: The value counts for the year its document covers.
+        previousYear: The value counts for the year before its document's, as a previous-year comparative.
+        noSide: The list only names members; the account reports do not weigh it.
+        matchDetail: "Members with the same {name} are one member."
+        matchKey: "Members are one when their {parts} agree."
+        kinds:
+          scalar: Each source gives one value, such as a PAN, a name or a year's turnover, and the values are compared.
+          set: Lists of members, such as directors, bank accounts or loans, are matched across documents, and each list is checked for the members it should name.
+        severities:
+          serious: A difference that bears directly on the credit view, such as identity or turnover.
+          moderate: A difference worth explaining in the appraisal.
+          mild: A small difference, noted for completeness.
+        grains:
+          document: Each document gives one value with no period, such as an identifier or a name.
+          year: Each value belongs to the financial year its document covers, so values are compared year by year.
+          month: Each value belongs to a calendar month, such as bank credits, and months are added into years when years are compared.
+          return_period: Each value belongs to the months a GST return covers, and those are added into years when years are compared.
+        combines:
+          each: Every document's value is compared on its own; nothing is grouped.
+          as_is: Documents for the same period should state the same value, and one is kept. Where they disagree, Documents that disagree for a period decides.
+          sum: Values for the same period are added together, such as the credits of several bank accounts. A revised or repeated return is not added twice.
+          latest: Where several documents give a value for the same period, the one read last is used.
+        methods:
+          exact: Values must be the same, case ignored. For identifiers such as PAN, GSTIN and CIN.
+          name: Names must be at least as alike as the limit; spelling, punctuation and titles may differ slightly.
+          name_parts: Only first and last names are compared, so middle names and titles are ignored, then held to the similarity limit.
+          amount: Amounts may differ by up to the limit, measured against one source or against the largest.
+          nil: "Each source on its own must be nil: an amount above zero, or a text an adverse pattern finds, is raised. One source is enough."
+          none: Values are shown side by side; no difference is raised.
+        roles:
+          judged: Its value is compared with the other compared sources and can raise a difference.
+          reference: Shown beside the others for context; never compared, never raises a difference.
+        coverage:
+          every_account: Only months every account's statement covers, so a total is not understated by a missing statement.
+          any_account: Every month at least one account's statement covers; a month may miss accounts without a statement for it.
+        documents_differ:
+          review: The check waits for a person, who sees both values and chooses which counts.
+          first: The value read first is used; the others are set aside.
+          latest: The value read last is used, such as a revised return over the original.
+        set_reports:
+          missing_from_a_list: A member one list names that another list, which should name every member, does not.
+          declared_without_statement: An account the borrower declared with no bank statement on file.
+          statement_not_declared: A bank statement of an account the borrower did not declare.
+        filter_match:
+          equals: The cell must be one of the values exactly, case ignored.
+          contains: The cell must contain one of the values, case ignored.
+        normalise:
+          identifier: Letters and digits only, in capitals; spaces and punctuation are ignored.
+          name: The name's words in capitals; titles, punctuation and company suffixes are put in one form.
+        list_sides:
+          declared: Members the borrower declared, such as accounts listed in the application.
+          evidenced: Members shown by a document of their own, such as an account with its bank statement.
+      option:
+        kinds:
+          scalar: One value across documents
+          set: Members across lists
+        severities:
+          serious: Serious
+          moderate: Moderate
+          mild: Mild
+        grains:
+          document: Per document
+          year: Per financial year
+          month: Per month
+          return_period: Per return period
+        combines:
+          each: Each value on its own
+          as_is: As read
+          sum: Added up
+          latest: The latest
+        methods:
+          exact: Must be identical
+          name: Names must match
+          name_parts: Names must match word by word
+          amount: Amounts within a limit
+          nil: Must be nil
+          none: Shown, not compared
+        roles:
+          judged: Compared
+          reference: For reference
+        coverage:
+          every_account: Months every account covers
+          any_account: Months any account covers
+        documents_differ:
+          review: Held for review
+          first: The first counts
+          latest: The latest counts
+        set_reports:
+          missing_from_a_list: A member missing from a list
+          declared_without_statement: An account declared without a statement
+          statement_not_declared: A statement of an account not declared
+        case_fields:
+          pan: PAN
+          gstin: GSTIN
+          cin: CIN
+          udyam: Udyam registration number
+        window_to:
+          last_full_month: To the last full month
+        snap:
+          coarsest_grain: The coarsest period the sources give
+        filter_match:
+          equals: is
+          contains: contains
+        normalise:
+          identifier: An identifier
+          name: A name
+        list_sides:
+          declared: Declared by the borrower
+          evidenced: Evidenced by a document
+        pass_when:
+          either: Either the percentage or the amount
+          both: Both the percentage and the amount
+        value_kinds:
+          identifier: identifier
+          name: name
+          period: period
+          number: number
+          amount: amount
+          date: date
+          flag: yes or no
+          list: list
+          text: text
+        derives:
+          pan_from_gstin: PAN within the GSTIN
+          cleansed_credits: Business credits in bank statements
+          recurring_instalments: Recurring instalments in bank statements
+          recurring_instalments.typical_amount: Typical instalment in bank statements
+          own_accounts_in_narration: Own accounts named in bank narrations
     matrix:
       title: Approval matrix
       subtitle: The authority that approves an amount, per product, and how a deviation from policy raises it.
@@ -3203,6 +3615,8 @@ admin:
       at_least: At least
       turnover_requirement_pct: Requirement
       display_unit: Unit
+      added: Added
+      addedRule: Added as a new verification field
     value:
       flagOn: "on"
       flagOff: "off"
@@ -3863,7 +4277,7 @@ identity:
   identifiersHelp: Each value with where it came from. Where a person changed a proposed value, both are kept.
   notOnRecord: Not on record
   notOnDocuments: Not on any document
-  documentsAgree: "same on {n} document(s)"
+  documentsAgree: "same on {n} document type(s)"
   documentsDisagree: The documents disagree
   useValue: Use this value
   useFailed: Could not record the value. Open Cross-verification to see what the documents say.
@@ -4013,6 +4427,7 @@ viewer:
   pageAlt: "Page {page}"
   evidenceOf: "Evidence {n} of {total}"
   evidenceOption: "{n}. {type} · page {page}"
+  evidenceTypeOption: "{n}. {type} · {count} pages"
   chooseEvidence: Choose the evidence to view
   previousEvidence: Previous evidence
   nextEvidence: Next evidence

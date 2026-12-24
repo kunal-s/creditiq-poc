@@ -235,3 +235,17 @@ def test_a_person_listed_with_title_designation_and_din_is_one_party():
     assert _contains("Lakshmi Prasanna Pendyala, Director", got[1]["name"])  # a name written surname first
     assert not _contains(got[0]["name"], "Lakshmi Prasanna Pendyala")       # another director
     assert not _contains(got[0]["name"], "Pendyala")                        # one word is not a name
+
+
+def test_two_people_of_one_name_with_different_dins_get_different_ids():
+    """One name printed with two different DINs is two parties (the mismatch is for cross-verification to raise);
+    each has its own id, and the first keeps the id of the name, so what already refers to it stays put."""
+    from engine.parties import _assign_ids, _Party
+    from engine.util import stable_id
+
+    a = _Party(name="Raghavendra Rao Tummala", role="director", source="document:A:p1", din="08843127")
+    b = _Party(name="RAGHAVENDRA RAO TUMMALA", role="director", source="document:B:p9", din="08843172", ord=1)
+    c = _Party(name="Raghavendra Rao Tummala", role="director", source="document:C:p2", din="08843172", ord=2)
+    _assign_ids([a, b, c], "BBG-1")
+    assert len({a.id, b.id, c.id}) == 3
+    assert a.id == stable_id("PTY", "BBG-1", "raghavendra rao tummala")

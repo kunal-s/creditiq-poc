@@ -16,6 +16,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
 
 from ..units import DEFAULT_UNIT, DisplayUnit
+from ..xv_config import VerificationFieldsConfig
 from .lap_grids_schema import LapGridsSection
 from .lap_income_schema import LapIncomeSection
 from .lap_policy_schema import LapNormsConfig, lap_problems
@@ -537,9 +538,63 @@ class DocumentAgesSection(BaseModel):
 class Tolerance(BaseModel):
     key: str
     label: str
-    value: float
-    unit: Literal["%", "inr", "days", "ratio"]
+    # New fields (docs/cross-verification-schema.md §2.5). Use whichever applies:
+    # percent for amount comparisons, ratio for similarity/count, days for date gaps.
+    # amount and pass_when are reserved for when RBL supplies absolute floors.
+    percent: float | None = None
+    ratio: float | None = None
+    days: int | None = None
+    amount: int | None = None
+    pass_when: Literal["either", "both"] | None = None
     source: Source
+    # Derived for backward compat — existing code reads t.value and t.unit.
+    value: float = 0.0
+    unit: Literal["%", "inr", "days", "ratio"] = "%"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _derive_legacy(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        if "value" not in data:
+            if data.get("percent") is not None:
+                data["value"] = float(data["percent"])
+                data.setdefault("unit", "%")
+            elif data.get("ratio") is not None:
+                data["value"] = float(data["ratio"])
+                data.setdefault("unit", "ratio")
+            elif data.get("days") is not None:
+                data["value"] = float(data["days"])
+                data.setdefault("unit", "days")
+        return data
+
+    def passes(self, *, gap: float, larger: float) -> bool:
+        """True when the gap is within tolerance.
+
+        gap: absolute difference between the two amounts (always ≥ 0).
+        larger: the larger of the two amounts (used for percent calculation).
+        """
+        pct_ok = True
+        abs_ok = True
+        if self.percent is not None:
+            pct_ok = (gap / larger * 100 <= self.percent) if larger else (gap == 0)
+        if self.amount is not None:
+            abs_ok = gap <= self.amount
+        if self.pass_when == "either":
+            return pct_ok or abs_ok
+        return pct_ok and abs_ok
+
+    def description(self, *, gap: float, larger: float) -> str:
+        """Human-readable description of this tolerance and whether the gap passes."""
+        parts = []
+        if self.percent is not None:
+            parts.append(f"{self.percent:.4g}%")
+        if self.amount is not None:
+            parts.append(f"₹{self.amount:,.0f}")
+        tol_str = (" or " if self.pass_when == "either" else " and ").join(parts)
+        pct_gap = (gap / larger * 100) if larger else 0.0
+        ok = self.passes(gap=gap, larger=larger)
+        return f"{'within' if ok else 'exceeds'} {tol_str} (gap {pct_gap:.1f}%)"
 
 
 class TolerancesSection(BaseModel):
@@ -565,6 +620,9 @@ class AlignmentSection(BaseModel):
     name_noise_words: list[str]
     own_bank_names: list[str] = Field(default_factory=list)
     """The names a board resolution in favour of this bank may use (BR-03)."""
+    overlapping_statements: Literal["latest_statement", "keep_all"] = "latest_statement"
+    """Several statements of one account covering a month: read the month from the one ending latest, or
+    from every one (their shared transactions then count twice)."""
 
 
 TxnDirection = Literal["credit", "debit"]
@@ -618,7 +676,8 @@ class TxnRule(BaseModel):
     none: list[str] = Field(default_factory=list)
     lookup: TxnLookup | None = None
     counterparty: str = "none"
-    """`none`, `auto` (what is left after the strip patterns), or a pattern with one capture group."""
+    """`none`, `auto` (what is left after the strip patterns), or a pattern with a capture group: with several
+    alternatives (the party before the cue or after it), the first group that matched is the party."""
     confidence: float = Field(gt=0, le=1)
 
 
@@ -657,8 +716,8 @@ class TxnClassificationSection(BaseModel):
             except re.error as e:
                 out.append(f"{where}: bad pattern {pattern!r} ({e})")
                 return
-            if groups is not None and rx.groups != groups:
-                out.append(f"{where}: pattern {pattern!r} needs exactly {groups} capture group(s)")
+            if groups is not None and rx.groups < groups:
+                out.append(f"{where}: pattern {pattern!r} needs at least {groups} capture group(s)")
 
         for ch in self.channels:
             compiles(f"txn_classification.channels.{ch.id}", ch.pattern)
@@ -811,6 +870,8 @@ class CrossCheckRule(BaseModel):
     severity: Literal["serious", "moderate", "mild"]
     blocking: bool
     """Blocks submission: the memo cannot be drafted while a failure is not accepted or dismissed."""
+    case_field: Literal["pan", "gstin", "cin", "udyam"] | None = None
+    """The case header identifier the value every document agrees on can be recorded onto."""
     explanation: str
     query: str | None = None
     pd_question: str | None = None
@@ -1320,6 +1381,7 @@ SECTION_MODELS: dict[str, type[BaseModel]] = {
     "cam": CamSectionConfig,
     "statements": StatementsSection,
     "approval_matrix": ApprovalMatrixSection,
+    "verification_fields": VerificationFieldsConfig,
     "lap_grids": LapGridsSection,
     "lap_income_programs": LapIncomeSection,
     "user_document_types": UserDocumentTypesSection,
@@ -1503,4 +1565,26 @@ def cross_check(sections: dict[str, BaseModel], ingestion: dict[str, dict] | Non
         for source in rule.sources:
             if source not in type_ids and source != "case_documents":
                 problems.append(f"crosschecks.{rule.id}: unknown source {source!r}")
+    fields = sections.get("verification_fields")
+    if isinstance(fields, VerificationFieldsConfig):
+        field_ids = [f.id for f in fields.verification_fields]
+        if len(field_ids) != len(set(field_ids)):
+            problems.append("verification_fields: duplicate field ids")
+        # Both kinds of finding share the board and the findings table, keyed by rule id.
+        problems += [f"verification_fields.{fid}: the id of a cross-check rule too"
+                     for fid in sorted(set(field_ids) & set(rule_ids))]
+        for f in fields.verification_fields:
+            specs = [f.compare, *(w.compare for w in (f.windows.completed_years, f.windows.year_to_date) if w),
+                     *(a.compare for a in f.attributes.values()), *f.sources]
+            problems += [f"verification_fields.{f.id}: unknown tolerance {s.tolerance!r}"
+                         for s in specs if s.tolerance and s.tolerance not in tolerance_keys]
+        # Every path must name a field, a table column or a statement line the documents are read for, every
+        # comparison must suit the kind of value it compares, and every row filter, row selector and match
+        # key must name something there (engine/xv_catalogue.py).
+        if ingestion is not None and "document_types" in ingestion:
+            from .. import xv_catalogue
+            statements = sections.get("statements")
+            problems += xv_catalogue.problems(
+                fields, xv_catalogue.build(ingestion["document_types"]),
+                statements if isinstance(statements, StatementsSection) else None)
     return problems

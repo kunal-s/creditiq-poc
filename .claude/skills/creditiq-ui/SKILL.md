@@ -1,6 +1,6 @@
 ---
 name: creditiq-ui
-description: How to design and build any screen, panel, table, chart, form or visual change in the CreditIQ RBL frontend (React 19, Tailwind v4, TanStack Router and Query) so it looks and behaves like the rest of the app — its colour tokens and the "strong colour for small signals, pale tints for areas" rule, IBM Plex type scale, Panel/Chip/status components, terminology-driven copy, the engine-records-every-change pattern, phone layouts and Playwright tests. Use it whenever you touch anything under src/ that a person sees — a new step or tab, a redesign, "make it look better", colours, spacing, a status chip, a grid or spreadsheet view, copy changes, mobile fixes — even if the request only says "UI", "design", "frontend", "screen", "page" or names a screen (Overview, Files, Document readiness, Outputs, CAM).
+description: How to design and build any screen, panel, table, chart, form or visual change in the CreditIQ RBL frontend (React 19, Tailwind v4, TanStack Router and Query) so it looks and behaves like the rest of the app — its colour tokens and the "strong colour for small signals, pale tints for areas" rule, IBM Plex type scale, Panel/Chip/status components, terminology-driven copy, the engine-records-every-change pattern, phone layouts and Playwright tests. Use it whenever you touch anything under src/ that a person sees — a new step or tab, a redesign, "make it look better", colours, spacing, a status chip, a grid or spreadsheet view, copy changes, mobile fixes — even if the request only says "UI", "design", "frontend", "screen", "page" or names a screen (Overview, Files, Document readiness, Outputs, CAM, Cross-verification). In this repository use it instead of the generic frontend-design skill or any React, TypeScript or styling skill: those do not know the house style.
 ---
 
 # CreditIQ UI
@@ -34,7 +34,10 @@ essay — and keep to it:
 2. **Where it lives**: route and step (`src/routes/appraisals.$caseId.*.tsx`), and what already sits
    there. Check the hosted original design (https://creditiq.joulestowatts.online/) for the screen's
    layout when one exists; match it unless the user has asked for something else.
-3. **Its words**: the terminology keys it needs (`terminology/rbl.yaml`), new or existing.
+3. **Its words**: every line of text the screen will show, each with what the reader does with it,
+   then the terminology keys (`terminology/rbl.yaml`). A line with no answer (an internal id, a
+   rule's definition, a placeholder, a zero count, a figure already shown elsewhere) is cut here,
+   before it is built — see "Every line earns its place" in `references/copy.md`.
 4. **Colour roles**: which elements are *signals* (saturated) and which are *areas* (pale tints or
    neutral) — see §3.
 5. **States**: loading, empty, error, provisional, read-only role, and the narrowest phone width.
@@ -92,6 +95,10 @@ and contrast figures: `references/tokens.md`.
 - **Every visible word comes from `t("…")`** (`@/config/terminology`), the key added to
   `terminology/rbl.yaml` with the surrounding keys. No string literals in JSX, `aria-label`,
   `title` or `placeholder`. Wording rules and the domain vocabulary: `references/copy.md`.
+- **Every line earns its place.** The terminology file governs where a word lives, not whether it
+  should be shown. No rule codes, record or run ids, configuration versions, "not yet assigned"
+  placeholders, rule definitions, ISO dates, zero-count sentences or repeated counts on screen;
+  audit detail goes behind a disclosure or in the Audit Trail. Details: `references/copy.md`.
 - **A person's change is the engine's record.** Edits, overrides, decisions and choices go through
   the API (which keeps who and when, and the decision log); the screen never keeps such state only in
   the browser (`localStorage` is for view preferences only). See `references/react-quality.md`.
@@ -110,7 +117,9 @@ and contrast figures: `references/tokens.md`.
 1. `npx prettier --check <files>` · `npx tsc --noEmit` · `npx eslint src e2e` (0 errors) ·
    `npm run check:terms` · `npm run build`.
 2. `python3 .claude/skills/creditiq-ui-audit/scripts/ui_check.py <changed files>` — the mechanical
-   style checks (raw colours, solid red areas, literal copy, page-jump scrolls, excluded words).
+   style checks (raw colours, solid red areas, literal copy, page-jump scrolls, excluded words, and
+   copy noise: internal ids, placeholders and ISO dates in components and in `terminology/rbl.yaml`).
+   With no arguments it checks the changed files under `src/` and the terminology.
 3. Browser tests against the mock engine: `E2E_PORT=5175 npx playwright test --project=chromium
    <specs>`; then the phone layout at three widths (`MOBILE_WIDTH=320|400|768 … e2e/mobile-layout.spec.ts`).
    Add or update specs for what you changed: `references/testing.md`.

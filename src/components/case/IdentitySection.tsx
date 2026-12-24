@@ -46,17 +46,20 @@ export function IdentitySection({ c }: { c: CaseDetail }) {
   );
 }
 
-/** The identifiers the cross-checks compare across the documents, by the rule that compares them. */
-const FROM_DOCUMENTS = { pan: "ID-01", gstin: "ID-02", cin: "ID-05" } as const;
-type DocumentField = keyof typeof FROM_DOCUMENTS;
+/** The case identifiers a cross-check can give a value for: the check names the one it compares
+ * (its `case_field`, from the configuration). */
+const FROM_DOCUMENTS = ["pan", "gstin", "cin", "udyam"] as const;
+type DocumentField = (typeof FROM_DOCUMENTS)[number];
+const isDocumentField = (key: string): key is DocumentField =>
+  (FROM_DOCUMENTS as readonly string[]).includes(key);
 
 /** What the documents say about one identifier, from the latest cross-check: the value every
- * document agrees on and how many carry it, or that they disagree. */
+ * document agrees on and how many document types carry it, or that they disagree. */
 function documentsSay(
   board: CrossVerificationView | undefined,
   field: DocumentField,
 ): { value: string; count: number } | "disagree" | null {
-  const item = board?.items.find((i) => i.finding.rule_id === FROM_DOCUMENTS[field]);
+  const item = board?.items.find((i) => i.finding.case_field === field);
   if (!item) return null;
   if (item.finding.outcome === "fail") return "disagree";
   if (item.finding.outcome !== "pass") return null;
@@ -71,7 +74,8 @@ function documentsSay(
       .filter(Boolean),
   );
   if (values.size !== 1) return null;
-  const count = sides.reduce((n, s) => n + (s.evidence?.length ?? 0), 0);
+  // A document type is one source however many of its documents and pages state the value.
+  const count = new Set(sides.flatMap((s) => s.sources ?? [])).size;
   return { value: [...values][0]!, count };
 }
 
@@ -112,7 +116,7 @@ function Identifiers({ c }: { c: CaseDetail }) {
           const h = c.header[row.key];
           const proposed = h?.proposed;
           const edited = proposed && h?.value && proposed !== h.value;
-          const field = row.key in FROM_DOCUMENTS ? (row.key as DocumentField) : null;
+          const field = isDocumentField(row.key) ? row.key : null;
           const said = !row.value && field && mayReadChecks ? documentsSay(board, field) : null;
           const pending = record.isPending && record.variables?.field === field;
           return (

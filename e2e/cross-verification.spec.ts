@@ -160,20 +160,26 @@ test("the area cards show where the file stands, the discrepancies ranked within
   );
   await expect(page.getByTestId("xv-area-card-accounts")).toHaveAttribute("data-status", "clear");
   await expect(page.getByTestId("xv-banner")).toContainText(
-    "Submission blocked — 1 serious discrepancy unadjudicated",
+    "Submission blocked: 1 serious discrepancy needs a decision",
   );
-  await expect(page.getByTestId("xv-meta-line")).toContainText("0 of 3 adjudicated");
-  // Ranked by credit impact within the area: the serious discrepancy before the moderate one.
-  const ranked = page.getByTestId("xv-area-identity").locator("[data-rank]");
+  await expect(page.getByTestId("xv-summary-line")).toHaveText("3 discrepancies need a decision.");
+  // Ranked by credit impact within the area: the serious discrepancy (a row of the identifiers'
+  // table) before the moderate one (a card: a name has no figures to tabulate).
+  const ranked = page
+    .getByTestId("xv-area-identity")
+    .locator('[data-testid="xv-compare-row"][data-outcome="fail"], [data-testid^="xv-card-"]');
   expect(await ranked.evaluateAll((els) => els.map((e) => e.dataset["rule"]))).toEqual([
     "ID-05",
     "ID-03",
   ]);
-  await expect(page.getByTestId("xv-area-obligations").getByTestId("xv-rank")).toHaveText(["1"]);
-  // The first card on the board, the top of the first area with an open discrepancy, is open first;
-  // the greatest gap on the board (OB-02, further down) stays closed.
-  await expect(page.getByTestId("xv-card-fnd-id5")).toHaveAttribute("data-expanded", "true");
-  await expect(page.getByTestId("xv-card-fnd-ob2")).toHaveAttribute("data-expanded", "false");
+  await expect(page.getByTestId("xv-area-obligations").getByTestId("xv-card-fnd-ob2")).toHaveCount(
+    1,
+  );
+  // Every discrepancy is open, its evidence and decision in view.
+  await expect(
+    page.locator('[data-testid="xv-compare-row"][data-finding="fnd-id5"]'),
+  ).toHaveAttribute("data-expanded", "true");
+  await expect(page.getByTestId("xv-card-fnd-ob2")).toHaveAttribute("data-expanded", "true");
   await expect(page.getByTestId("xv-incomplete-row")).toHaveCount(1);
   await expect(
     page.getByTestId("xv-area-turnover").getByTestId("xv-passed").locator("summary"),
@@ -188,9 +194,11 @@ test("a failed check marks the value that differs and shows its sources side by 
   await signedIn(page, api);
   await page.goto(`/appraisals/${KESTREL}/cross-verification`);
 
-  const cin = page.getByTestId("xv-card-fnd-id5");
-  // The first card on the board opens by default.
-  await expect(cin).toHaveAttribute("data-expanded", "true");
+  // The CIN's row opens by default, its sources side by side under it.
+  await expect(
+    page.locator('[data-testid="xv-compare-row"][data-finding="fnd-id5"]'),
+  ).toHaveAttribute("data-expanded", "true");
+  const cin = page.locator('[data-testid="xv-compare-detail"][data-finding="fnd-id5"]');
   const odd = cin.locator('[data-testid^="xv-column-"][data-differs="true"]');
   await expect(odd).toHaveCount(1);
   await expect(odd).toContainText("U28999MH2015PTC123465");
@@ -231,7 +239,7 @@ test("an incomplete check names what is not on file; a passed check stays closed
   // A check that measured a variance says so in the engine's words, with the tolerance it was
   // within.
   await expect(audited).toHaveText(
-    "TO-01 · Audited turnover against GST outward supplies · FY 2024-25 · Variance 1.7% within 10%.",
+    "Audited turnover against GST outward supplies · FY 2024-25 · Variance 1.7% within 10%.",
   );
   await expect(
     page

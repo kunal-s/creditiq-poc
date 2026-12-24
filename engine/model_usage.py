@@ -1,5 +1,5 @@
 """Model usage (the Administration's Model usage section): the model call logs of the document-processing
-service, the engine's CAM copilot and the case assistant, read together. The engine reads its own log;
+service, the engine's CAM copilot and the case assistant (services/assistant), read together. The engine reads its own log;
 the service's is asked over its API (engine/ingest_client.py), the assistant's with the reader's own
 sign-in. A source that cannot be read leaves partial data and is named in `unavailable`, never an error.
 
@@ -23,7 +23,7 @@ from .contracts import ModelCall, ModelCalls, ModelUsageRow, ModelUsageSummary
 from .ingest_client import get_client
 from .model_log import COLUMNS
 
-SOURCES = ("ingestion", "cam", "copilot")
+SOURCES = ("ingestion", "cam", "assistant")
 TIMEOUT_S = 10
 
 
@@ -181,13 +181,13 @@ def _own_rows(conn: sqlite3.Connection, start: date, end: date) -> list[dict]:
     return [dict(zip(COLUMNS, tuple(r))) for r in cur.fetchall()]
 
 
-def copilot_url() -> str:
-    return (os.environ.get("CREDITIQ_COPILOT_URL") or load_app_config().get("services", {}).get("copilot_url")
+def assistant_url() -> str:
+    return (os.environ.get("CREDITIQ_ASSISTANT_URL") or load_app_config().get("services", {}).get("assistant_url")
             or "").rstrip("/")
 
 
-def _copilot(path: str, params: dict, token: str | None) -> Any:
-    url = f"{copilot_url()}{path}?{urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, '')})}"
+def _assistant(path: str, params: dict, token: str | None) -> Any:
+    url = f"{assistant_url()}{path}?{urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, '')})}"
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"} if token else {})
     with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
         return json.loads(resp.read())
@@ -207,7 +207,7 @@ def _read(name: str, conn: sqlite3.Connection, kind: str, params: dict, token: s
     if name == "ingestion":
         answer = (client or get_client()).model_log(path, params)
     else:
-        answer = _copilot(path, params, token)
+        answer = _assistant(path, params, token)
     return answer["rows"] if kind == "summary" else answer
 
 
@@ -256,7 +256,7 @@ def read_calls(conn: sqlite3.Connection, *, start: date | None, end: date | None
             unavailable.append(name)
             continue
         total += int(got.get("total") or 0)
-        # Every call's time with its offset: a source that writes UTC without one (the case assistant) would
+        # Every call's time with its offset: a source that writes UTC without one would
         # otherwise read as the browser's local time, and sort out of place among the others.
         merged += [{**r, "at": _at(r).isoformat()} if _at(r) else r for r in got.get("rows") or []]
     merged.sort(key=lambda r: _at(r) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)

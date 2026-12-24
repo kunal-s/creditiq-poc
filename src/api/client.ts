@@ -95,8 +95,13 @@ import type {
   XvDecisionRequest,
   XvItem,
 } from "./types";
+import type { CopilotAsk, CopilotChat, CopilotChats, CopilotReply } from "./copilot";
 
 const BASE_URL = import.meta.env["VITE_API_BASE_URL"] ?? "http://localhost:8010";
+// The case assistant behind the Copilot panel: it takes the same session token. Without its address the Copilot is
+// not offered.
+const ASSISTANT_URL = import.meta.env["VITE_ASSISTANT_URL"] as string | undefined;
+export const copilotAvailable = Boolean(ASSISTANT_URL);
 
 export class ApiError extends Error {
   constructor(
@@ -120,12 +125,12 @@ export function configureAuth(getToken: () => string | null, unauthorised: () =>
   onUnauthorised = unauthorised;
 }
 
-async function send(path: string, init?: RequestInit): Promise<Response> {
+async function send(path: string, init?: RequestInit, base: string = BASE_URL): Promise<Response> {
   const token = tokenProvider();
   // JSON bodies are strings; multipart bodies (FormData) set their own
   // Content-Type with the boundary, so it must not be overridden.
   const json = typeof init?.body === "string";
-  const response = await fetch(`${BASE_URL}${path}`, {
+  const response = await fetch(`${base}${path}`, {
     ...init,
     headers: {
       ...(json ? { "Content-Type": "application/json" } : {}),
@@ -133,10 +138,12 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
       ...init?.headers,
     },
   });
-  if (response.status === 401 && token) onUnauthorised();
+  // Only the engine's refusal of the session signs a person out; the case assistant's is shown in the Copilot.
+  if (response.status === 401 && token && base === BASE_URL) onUnauthorised();
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    const detail: unknown = body.detail;
+    // The engine refuses with {detail}; the case assistant with {error, message}, kept whole as the detail.
+    const detail: unknown = body.detail ?? (typeof body.error === "string" ? body : null);
     const message =
       typeof detail === "string"
         ? detail
@@ -148,8 +155,8 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   return response;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await send(path, init);
+async function request<T>(path: string, init?: RequestInit, base?: string): Promise<T> {
+  const response = await send(path, init, base);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
@@ -596,6 +603,15 @@ export const api = {
   /** What happened on one appraisal, newest first (anyone who may open it). */
   caseTrail: (caseId: string, limit: number) =>
     request<CaseTrail>(`/api/cases/${encodeURIComponent(caseId)}/trail?limit=${limit}`),
+  /** Copilot: one question about the open case, in a new chat or the one given; the answer comes back whole. */
+  copilotAsk: (body: CopilotAsk) =>
+    request<CopilotReply>("/chat", { method: "POST", body: JSON.stringify(body) }, ASSISTANT_URL),
+  /** Copilot: the user's earlier chats on a case, newest first. */
+  copilotChats: (caseId: string) =>
+    request<CopilotChats>(`/chat/history?case_id=${q(caseId)}&limit=50`, undefined, ASSISTANT_URL),
+  /** Copilot: one earlier chat, every question with its answer. */
+  copilotChat: (chatId: string) =>
+    request<CopilotChat>(`/chat/history/${q(chatId)}`, undefined, ASSISTANT_URL),
   audit: (params: { caseId?: string; actor?: string; action?: string; before?: number }) => {
     const q = new URLSearchParams();
     if (params.caseId) q.set("case_id", params.caseId);

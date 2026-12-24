@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { SessionUser } from "@/api/types";
 import { ADMIN, ANALYST, KESTREL, MANAGER, MESSAGE, RM } from "./fixtures/data";
 import { MockApi, showArea, signedIn } from "./support/api";
+import { copilotReply, MockCopilot } from "./support/copilot";
 import { dialogsCut, overflow, unroll } from "./support/layout";
 
 const WIDTH = Number(process.env["MOBILE_WIDTH"] ?? 375);
@@ -130,13 +131,28 @@ export const SCREENS: Screen[] = [
     open: async (page) => page.getByTestId("document-type").first().click(),
   },
   {
-    name: "overlay-assistant",
+    name: "overlay-copilot",
     path: CASE,
-    open: async (page) =>
-      page
-        .getByRole("button", { name: /ask about this appraisal/i })
-        .first()
-        .click(),
+    open: async (page) => page.getByTestId("copilot-launcher").click(),
+  },
+  {
+    // An answer with its sources and notes, as it reads on the phone.
+    name: "overlay-copilot-answer",
+    path: CASE,
+    open: async (page) => {
+      const copilot = new MockCopilot();
+      copilot.answer({
+        json: copilotReply({
+          confidence: "medium",
+          notes: ["Some figures were missing: current_assets: no value."],
+        }),
+      });
+      await copilot.install(page);
+      await page.getByTestId("copilot-launcher").click();
+      await page.getByTestId("copilot-input").fill("What was the revenue in each year?");
+      await page.getByTestId("copilot-input").press("Enter");
+      await expect(page.getByTestId("copilot-answer")).toBeVisible();
+    },
   },
 ];
 

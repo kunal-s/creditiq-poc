@@ -19,7 +19,7 @@ export type UsageFilters = {
   case_ref?: string | undefined;
 };
 
-export const SERVICES = ["ingestion", "cam", "copilot"] as const;
+export const SERVICES = ["ingestion", "cam", "assistant"] as const;
 export const PAGE = 25;
 /** The newest calls the list can page through (each source answers at most this many at once). */
 export const REACHABLE = 500;

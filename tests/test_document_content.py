@@ -1,4 +1,4 @@
-"""Board task 5: one document's content, for the case assistant (GET /api/cases/{id}/documents/{document_id}/content).
+"""Board task 5: one document's content (GET /api/cases/{id}/documents/{document_id}/content).
 
 Identified or not, the read says what the document is, gives its fields and figures with their pages and whether each
 is confirmed, and its page text from the document service's page store, cut to the configured limits. Every name and

@@ -41,7 +41,7 @@ class ModelUsageSummary(BaseModel):
     default_days: int
     rows: list[ModelUsageRow] = Field(default_factory=list)
     unavailable: list[str] = Field(default_factory=list)
-    """Sources that could not be read (ingestion, cam, copilot): the rows hold the others."""
+    """Sources that could not be read (ingestion, cam, assistant): the rows hold the others."""
 
 
 class ModelCall(BaseModel):

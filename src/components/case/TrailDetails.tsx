@@ -21,7 +21,7 @@ import { useSendMessage, type TrailItem } from "@/domain/trail";
 // What the info button under a case-trail milestone opens: everything the record holds about it. An email shows
 // its recipient, subject, sender, time and full text; an upload every file with whether it was read and what
 // became of it; a decision its kind, outcome and reason. Also the reminder that follows up an email the customer
-// has not answered: drafted here, edited by the person, and recorded through the same send as the assistant's.
+// has not answered: drafted here, edited by the person, and recorded through the engine's send.
 // Test ids: trail-details, trail-detail-file, trail-reminder, reminder-to, reminder-subject, reminder-body,
 // reminder-send.
 

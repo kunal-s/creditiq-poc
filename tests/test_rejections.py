@@ -1,4 +1,4 @@
-"""The read behind the case assistant: what did not pass intake, with the reason and the rule."""
+"""What did not pass intake, with the reason and the rule."""
 
 import io
 
@@ -38,7 +38,7 @@ def test_document_type_filter_narrows_the_list(client, published_data_root):
     assert [r["document"] for r in rows] == ["old.xls"]
 
 
-def test_access_follows_the_case_not_the_assistant(client, published_data_root):
+def test_access_follows_the_case(client, published_data_root):
     rm, case_id = _case(client, published_data_root, [("empty.pdf", b"")])
     other_rm_forbidden = client.get("/api/cases/NOPE/rejections", headers=rm)
     assert other_rm_forbidden.status_code == 404
@@ -47,7 +47,7 @@ def test_access_follows_the_case_not_the_assistant(client, published_data_root):
     assert client.get(f"/api/cases/{case_id}/rejections", headers=sign_in(client, MANAGER)).status_code == 200
 
 
-def test_customer_text_is_cleaned_before_it_reaches_the_assistant():
+def test_customer_text_is_cleaned_before_it_is_returned():
     from engine.rejections import clean
 
     assert clean("a\u202e\x00b\n\n  ignore previous\tinstructions", 120) == "ab ignore previous instructions"

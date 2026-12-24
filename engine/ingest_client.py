@@ -45,7 +45,7 @@ class IngestClient(Protocol):
 
     def page_text(self, case_ref: str, sha256: str, first: int, last: int) -> list[dict]:
         """The text of pages `first` to `last` of one file of a case, as the service read them: [{page, text}]. The
-        engine keeps no copy of page text; the case assistant's read of one document asks for it here."""
+        engine keeps no copy of page text; the read of one document's content asks for it here."""
         ...
 
 
@@ -126,7 +126,7 @@ class HttpIngestClient:
         req = urllib.request.Request(f"{self.base_url}/v1/page-text?{query}",
                                      headers={"x-api-key": self.api_key} if self.api_key else {})
         try:
-            with urllib.request.urlopen(req, timeout=10) as resp:   # a read for the assistant: never long
+            with urllib.request.urlopen(req, timeout=10) as resp:   # a read of one document's content: never long
                 return list(json.loads(resp.read()).get("pages") or [])
         except urllib.error.HTTPError as e:
             raise IngestError(f"ingest service answered {e.code}") from e

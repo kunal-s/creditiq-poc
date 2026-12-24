@@ -60,11 +60,11 @@ def test_the_engines_own_log_is_summarised_and_a_source_that_is_down_is_named(cl
         raise IngestError("ingest service unavailable")
 
     monkeypatch.setattr(StubIngestClient, "model_log", down)
-    monkeypatch.setenv("CREDITIQ_COPILOT_URL", "http://127.0.0.1:9")      # nothing listens there
+    monkeypatch.setenv("CREDITIQ_ASSISTANT_URL", "http://127.0.0.1:9")      # nothing listens there
     r = _summary(client, sign_in(client, ADMIN))
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body["unavailable"]) == {"ingestion", "copilot"}
+    assert set(body["unavailable"]) == {"ingestion", "assistant"}
     [row] = body["rows"]
     assert (row["day"], row["service"], row["task"], row["model"]) == (DAY, "cam", "cam_section", "gpt-5.4-nano")
     assert (row["calls"], row["ok"], row["errors"]) == (4, 3, {"rate_limit_minute": 1})
@@ -83,7 +83,7 @@ def test_cost_counts_cached_input_at_its_own_price(client: TestClient, logged, m
         return {**cfg, "prices": {"gpt-5.4-nano": {"input": 0.20, "cached_input": 0.05, "output": 1.25}}}
 
     monkeypatch.setattr(model_usage, "settings", priced)
-    monkeypatch.setenv("CREDITIQ_COPILOT_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("CREDITIQ_ASSISTANT_URL", "http://127.0.0.1:9")
     [row] = [r for r in _summary(client, sign_in(client, ADMIN)).json()["rows"] if r["service"] == "cam"]
     # (1500 - 400) x 0.20 + 400 x 0.05 + 300 x 1.25, per million tokens
     assert row["cost"] == pytest.approx((1100 * 0.20 + 400 * 0.05 + 300 * 1.25) / 1_000_000)
@@ -93,7 +93,7 @@ def test_cost_counts_cached_input_at_its_own_price(client: TestClient, logged, m
 
 
 def test_the_call_list_is_filtered_newest_first_and_paged(client: TestClient, logged, monkeypatch):
-    monkeypatch.setenv("CREDITIQ_COPILOT_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("CREDITIQ_ASSISTANT_URL", "http://127.0.0.1:9")
     admin = sign_in(client, ADMIN)
     errors = client.get("/api/admin/model-usage/calls", params={"from": DAY, "to": DAY, "status": "error"},
                         headers=admin).json()
@@ -105,14 +105,29 @@ def test_the_call_list_is_filtered_newest_first_and_paged(client: TestClient, lo
 
 def test_a_call_time_written_without_its_offset_is_given_one_and_sorted_by_the_instant(client: TestClient, logged,
                                                                                       monkeypatch):
-    """The case assistant writes UTC times without an offset: the list gives every time its offset, so the
+    """A source that writes UTC times without an offset: the list gives every time its offset, so the
     screen shows each call at its instant, in order with the other services' calls."""
-    later = {"id": "c1", "at": f"{DAY}T10:00:00", "service": "copilot", "task": "runner", "model": "gpt-5.4-nano",
+    later = {"id": "c1", "at": f"{DAY}T10:00:00", "service": "assistant", "task": "agent", "model": "gpt-5.4-nano",
              "source": "live", "status": "ok"}
-    monkeypatch.setattr(model_usage, "_copilot", lambda path, params, token: {"total": 1, "rows": [later]})
+    monkeypatch.setattr(model_usage, "_assistant", lambda path, params, token: {"total": 1, "rows": [later]})
     admin = sign_in(client, ADMIN)
     page = client.get("/api/admin/model-usage/calls", params={"from": DAY, "to": DAY}, headers=admin).json()
-    [copilot] = [r for r in page["rows"] if r["service"] == "copilot"]
-    assert copilot["at"] == f"{DAY}T10:00:00+00:00"
+    [assistant] = [r for r in page["rows"] if r["service"] == "assistant"]
+    assert assistant["at"] == f"{DAY}T10:00:00+00:00"
     instants = [datetime.fromisoformat(r["at"]) for r in page["rows"]]
     assert all(t.tzinfo for t in instants) and instants == sorted(instants, reverse=True)
+
+
+def test_an_assistant_that_is_up_with_an_empty_log_adds_nothing_and_is_not_unreadable(client: TestClient, logged,
+                                                                                      monkeypatch):
+    def empty(path, params, token):
+        return {"rows": []} if path.endswith("/summary") else {"total": 0, "rows": []}
+
+    monkeypatch.setattr(model_usage, "_assistant", empty)
+    admin = sign_in(client, ADMIN)
+    body = _summary(client, admin).json()
+    assert "assistant" not in body["unavailable"]
+    assert {r["service"] for r in body["rows"]} == {"cam"}
+    page = client.get("/api/admin/model-usage/calls", params={"from": DAY, "to": DAY, "service": "assistant"},
+                      headers=admin).json()
+    assert page["total"] == 0 and page["rows"] == [] and "assistant" not in page["unavailable"]

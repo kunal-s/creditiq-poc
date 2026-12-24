@@ -153,20 +153,26 @@ curl http://localhost:8010/api/health  # {"status":"ok","config_version":"<hash>
 Both must report the same configuration hash that `npm run config:publish`
 printed. An empty `versions` list means step 5 has not been run.
 
-**Terminal 4 (optional) — the case assistant service, on :8020**
+**Terminal 4 (optional) — the case assistant, on :8020**
+
+It answers the Copilot panel in a case (and can be called directly): a user asks
+about one open case and gets an answer with its sources. See
+`services/assistant/README.md` for its setup, the Azure OpenAI settings and
+`curl` examples.
 
 ```sh
-COPILOT_HOST_URL=http://localhost:8010 npm run dev:copilot
+cd services/assistant
+CREDITIQ_DATA_ROOT="$PWD/../../workflow/data" PYTHONPATH=. .venv/bin/python -m assistant.cli serve
+curl http://127.0.0.1:8020/health   # {"status":"ok","model_mode":"replay","config_version":"<hash>"}
 ```
 
-It reads `CREDITIQ_DATA_ROOT` (default `workflow/data`) and keeps its sessions,
-audit trace and recorded model answers in `<data root>/copilot/`. Its behaviour
-is the configuration in `services/copilot/config/`; see
-`services/copilot/README.md`. `curl http://127.0.0.1:8020/health` reports its
-configuration hash and model mode.
-
-`./scripts/start.sh` runs all four at once; the commands above are what it
+`./scripts/start.sh` runs all four at once (the assistant only when its
+`.venv` exists); the commands above are what it
 does, one process at a time, which is what you want when one of them fails.
+The script starts document processing and the case assistant in `record` mode
+(below) unless `INGEST_MODEL_MODE` or `ASSISTANT_MODEL_MODE` is set: in
+`replay`, the assistant answers only questions recorded before, and every new
+question fails with `model_unavailable`.
 
 ### Model calls
 
@@ -184,15 +190,11 @@ INGEST_MODEL_MODE=record CREDITIQ_DATA_ROOT="$PWD/../../workflow/data" \
 That needs the key each model configuration names in `api_key_env`:
 `OPENAI_API_KEY` for OpenAI, `AZURE_OPENAI_API_KEY` for an Azure OpenAI
 deployment (`provider: azure` with `base_url` `<endpoint>/openai/v1` and the
-`deployment` name, in `config/ingestion/llm.yaml`, the `copilot` block of
-`config/cam.yaml` and `services/copilot/config/llm.yaml`). It comes from the
+`deployment` name, in `config/ingestion/llm.yaml` and the `copilot` block of
+`config/cam.yaml`). It comes from the
 environment, `.env.local` or `workflow/private/openai.env` / `azure.env`.
 `live` calls without storing. The model is only a fallback: most documents are
 read by the rules alone.
-
-The case assistant has its own switch, `COPILOT_MODEL_MODE` (`replay`,
-`record`, `live`), with the same key lookup. In `replay` it can only repeat
-answers already in its store, so use `record` to try it by hand.
 
 ### Environment variables
 
@@ -202,12 +204,10 @@ answers already in its store, so use `record` to try it by hand.
 | `VITE_API_BASE_URL` | `http://localhost:8010` | Where the frontend looks for the engine. |
 | `CREDITIQ_INGEST_URL` | `http://127.0.0.1:3102` | Where the engine looks for the document-processing service. |
 | `INGEST_PORT` | `3102` | The document-processing service's port. |
-| `INGEST_MODEL_MODE` | `replay` | `replay`, `record` or `live`. |
-| `COPILOT_PORT` | `8020` | The case assistant service's port. |
-| `COPILOT_HOST_URL` | `http://localhost:8010` | Where the case assistant looks for the engine (set by `start.sh`; overrides `host.yaml`). |
-| `COPILOT_MODEL_MODE` | `replay` | `replay`, `record` or `live`. |
-| `VITE_COPILOT_URL` | `http://localhost:8020` | Where the frontend looks for the case assistant. |
-| `E2E_ASSISTANT_PORT` | `8021` | The case assistant service the integration screen tests start (answers from recordings). |
+| `INGEST_MODEL_MODE` | `replay` (`record` under `start.sh`) | `replay`, `record` or `live`. |
+| `ASSISTANT_PORT` | `8020` | The case assistant's port. |
+| `ASSISTANT_MODEL_MODE` | `replay` (`record` under `start.sh`) | The case assistant's model calls: `replay`, `record` or `live`. |
+| `CREDITIQ_ASSISTANT_URL` | `http://127.0.0.1:8020` | Where the engine reads the assistant's model calls (Model usage). |
 | `E2E_PORT` | `5173` | The dev-server port Playwright uses. |
 
 ## Checks
@@ -216,7 +216,7 @@ answers already in its store, so use `record` to try it by hand.
 npm run check
 ```
 
-That is contracts, typecheck, eslint, pytest (engine and service), import
+That is contracts, typecheck, eslint, pytest (engine and services), import
 contracts, the excluded-terms sweep, the production build and the screen
 tests, in that order. Individually:
 
@@ -228,6 +228,8 @@ npm run test:py            # engine tests
 npm run test:ingestion     # document-processing service tests
 npm run lint:imports       # the engine's import contracts
 npm run lint:ingestion     # the service's import contracts, and its config
+npm run test:assistant     # case assistant tests (coverage at least 80%)
+npm run lint:assistant     # the assistant's import contracts, and its config
 npm run check:terms        # the excluded-terms sweep
 npm run build              # production build
 npm run test:e2e           # Playwright screen tests
@@ -259,7 +261,6 @@ Two things to know about that:
 | `terminology/rbl.yaml` | Every on-screen label, read through `t()` |
 | `engine/` | Python service (FastAPI), CLI, config store, checklist, identifiers |
 | `services/ingestion/` | The document-processing service (FastAPI, Python 3.12, SQLite): reads, classifies and extracts; see its README and GUIDE |
-| `services/copilot/` | The case assistant service (FastAPI, Python 3.12, SQLite, Pydantic AI): routes a question to a configured use case and answers from typed lookups; see its README |
 | `config/` | Authored configuration, published as immutable versions to the data root; `config/ingestion/` is the document-processing service's |
 | `tests/` | Python tests |
 | `workflow/` | Local only, never committed: private notes, keys and the data root (`workflow/data`: `cases/` at mode 700, `config_store/`, `audit/`). Never run `git clean -x` or `-X` |

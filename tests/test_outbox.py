@@ -1,4 +1,4 @@
-"""The send step behind the case assistant: a customer message is recorded against the case and logged."""
+"""The send step: a customer message is recorded against the case and logged."""
 
 import sqlite3
 

@@ -1,4 +1,4 @@
-"""The case's additional information (Story 6.5): each document's extra data (Story 6.4) as items the assistant reads,
+"""The case's additional information (Story 6.5): each document's extra data (Story 6.4) as items read through the API,
 in upload order then page order; and each document's as it was read, for Extracted data (`by_document`). Read-only;
 no check uses it."""
 

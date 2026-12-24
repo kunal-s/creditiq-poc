@@ -247,7 +247,7 @@ class RejectionItem(BaseModel):
 
 
 class MessageRequest(BaseModel):
-    """A customer message the case assistant asks the host to record for sending."""
+    """A customer message to record for sending."""
 
     to: str
     subject: str

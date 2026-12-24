@@ -3,8 +3,9 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import type { ReactNode } from "react";
 import { AlertTriangle, ArrowRight, ShieldCheck } from "lucide-react";
 import type { CaseDetail, CaseProgress, Stage } from "@/api/types";
-import { CaseAssistant } from "@/components/case/CaseAssistant";
 import { CaseScreen } from "@/components/shell/CaseScreen";
+import { CopilotLauncher, CopilotProvider } from "@/components/case/copilot/CopilotProvider";
+import { CopilotPanel } from "@/components/case/copilot/CopilotPanel";
 import { CaseMoreMenu } from "@/components/cases/DeleteCaseButton";
 import { NextStepBar } from "@/components/case/NextStep";
 import { StageProgressBar } from "@/components/case/StageProgress";
@@ -23,7 +24,8 @@ import { useCan, useSession } from "@/domain/session";
 import { cn } from "@/lib/utils";
 
 // The case workspace (FRD §6): one header and the six processing stages.
-// The side menu holds the case's steps; every step renders into the outlet.
+// The side menu holds the case's steps; every step renders into the outlet. The Copilot, opened from the header,
+// answers questions about this case in a panel beside it.
 
 export const Route = createFileRoute("/appraisals/$caseId")({
   component: CaseLayout,
@@ -54,29 +56,31 @@ function Layout({ c }: { c: CaseDetail }) {
   const waiting = c.product === LAP_PRODUCT && !meta.isSuccess;
 
   return (
-    <div>
-      <div className="border-b border-border px-4 pt-4 sm:px-6">
-        <CaseHeader c={c} />
-        <div className="mt-3 min-h-9">
-          {progress.data && (
-            <StageProgressBar
-              caseId={c.id}
-              progress={progress.data}
-              activeKey={activeTab?.key}
-              tabs={tabs}
-            />
-          )}
+    <CopilotProvider key={c.id} caseId={c.id} product={c.product}>
+      <div>
+        <div className="border-b border-border px-4 pt-4 sm:px-6">
+          <CaseHeader c={c} />
+          <div className="mt-3 min-h-9">
+            {progress.data && (
+              <StageProgressBar
+                caseId={c.id}
+                progress={progress.data}
+                activeKey={activeTab?.key}
+                tabs={tabs}
+              />
+            )}
+          </div>
         </div>
-      </div>
 
-      {notUsed ? (
-        <TabNotUsed caseId={c.id} step={notUsed.key} lapOnly={c.product !== LAP_PRODUCT} />
-      ) : waiting ? null : (
-        <Outlet />
-      )}
-      <NextStepBar c={c} progress={progress.data} active={activeTab} />
-      <CaseAssistant caseId={c.id} borrower={c.borrower} page={activeTab?.key} />
-    </div>
+        {notUsed ? (
+          <TabNotUsed caseId={c.id} step={notUsed.key} lapOnly={c.product !== LAP_PRODUCT} />
+        ) : waiting ? null : (
+          <Outlet />
+        )}
+        <NextStepBar c={c} progress={progress.data} active={activeTab} />
+      </div>
+      <CopilotPanel />
+    </CopilotProvider>
   );
 }
 
@@ -107,11 +111,12 @@ function CaseHeader({ c }: { c: CaseDetail }) {
       className="relative rounded border border-border border-l-2 border-l-primary bg-surface px-5 py-4"
       data-testid="case-header"
     >
-      <div className="absolute right-3 top-3">
+      <div className="absolute right-3 top-3 flex items-center gap-1.5">
+        <CopilotLauncher />
         <CaseMoreMenu caseId={c.id} borrower={c.borrower} />
       </div>
       {/* A field with no value is left out, never written as "not recorded". */}
-      <p className="flex flex-wrap items-center gap-x-1.5 pr-10 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+      <p className="flex flex-wrap items-center gap-x-1.5 pr-20 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground sm:pr-36">
         <ProductChip product={c.product} />
         <span data-testid="header-product">
           {labels.product(c.product)}

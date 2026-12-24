@@ -94,8 +94,8 @@ test("with no price set for any model, the cost reads Price not set, never 0", a
 test("a source that cannot be read is named; the figures hold the others", async ({ page }) => {
   const api = new MockApi();
   api.modelUsage = usageSummary(
-    USAGE_ROWS.filter((r) => r.service !== "copilot"),
-    ["copilot"],
+    USAGE_ROWS.filter((r) => r.service !== "assistant"),
+    ["assistant"],
   );
   await open(page, api);
   await expect(page.getByTestId("usage-unavailable")).toContainText("Case assistant");

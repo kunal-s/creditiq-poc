@@ -1,19 +1,13 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, LogOut, Menu, PanelRight, ShieldCheck } from "lucide-react";
+import { Bell, LogOut, Menu, ShieldCheck } from "lucide-react";
 import { api } from "@/api/client";
 import { formatDate, useMeta } from "@/domain/cases";
 import { buildNav, type NavGroup, type NavItem } from "./nav";
 import { CaseNav } from "./CaseNav";
 import { useSession, signOut } from "@/domain/session";
-import {
-  AssistantDockProvider,
-  AssistantDockSlot,
-  useAssistantDock,
-} from "@/components/shell/AssistantDock";
 import { GlobalSearch } from "./GlobalSearch";
-import { WorkbenchCopilot } from "./WorkbenchCopilot";
 import { useReviewQueue } from "@/domain/review";
 import { DocViewerProvider } from "@/components/docviewer/DocViewer";
 import { t } from "@/config/terminology";
@@ -58,7 +52,6 @@ function TopBar({ menu }: { menu: ReactNode }) {
       {session && (
         <div className="ml-auto flex items-center gap-2">
           <ReviewBell />
-          <CopilotToggle />
           <div className="mx-1 hidden h-6 w-px bg-sidebar-border sm:block" />
           <div className="hidden flex-col items-end leading-tight sm:flex">
             <span className="text-[12.5px] font-medium text-sidebar-accent-foreground">
@@ -103,30 +96,6 @@ function ReviewBell() {
         <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-flag ring-2 ring-sidebar" />
       )}
     </Link>
-  );
-}
-
-/** The assistant, offered in the top bar where the open screen has one (an appraisal). */
-function CopilotToggle() {
-  const dock = useAssistantDock();
-  if (!dock?.available) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => dock.setOpen(!dock.open)}
-      aria-pressed={dock.open}
-      aria-label={t("assistant.launcher")}
-      className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded border px-2 text-[12.5px] font-medium sm:px-3",
-        dock.open
-          ? "border-sidebar-primary bg-sidebar-primary/20 text-sidebar-accent-foreground"
-          : "border-sidebar-primary/60 text-sidebar-primary hover:bg-sidebar-accent",
-      )}
-      data-testid="assistant-launcher"
-    >
-      <PanelRight className="h-3.5 w-3.5" />
-      <span className="max-sm:sr-only">{t("assistant.topBar")}</span>
-    </button>
   );
 }
 
@@ -266,32 +235,19 @@ function MobileMenu() {
   );
 }
 
-/** Outside an appraisal the dock holds the workbench copilot; inside, the appraisal's own. */
-function WorkbenchAssistant() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  // New appraisal and its product screens (/appraisals/new/lap) are not an appraisal.
-  const inCase = /^\/appraisals\/(?!new(?:\/|$))[^/]+/.test(pathname);
-  return inCase ? null : <WorkbenchCopilot />;
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <AssistantDockProvider>
-      <div className="flex h-screen w-full flex-col overflow-hidden bg-background">
-        <TopBar menu={<MobileMenu />} />
-        <div className="flex min-h-0 flex-1">
-          <SideNav />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <DocViewerProvider>
-              {/* A container: a page lays itself out by the room it has, which the assistant's column
-                takes from. */}
-              <main className="@container/main min-h-0 flex-1 overflow-y-auto">{children}</main>
-            </DocViewerProvider>
-          </div>
-          <AssistantDockSlot />
-          <WorkbenchAssistant />
+    <div className="flex h-screen w-full flex-col overflow-hidden bg-background">
+      <TopBar menu={<MobileMenu />} />
+      <div className="flex min-h-0 flex-1">
+        <SideNav />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <DocViewerProvider>
+            {/* A container: a page lays itself out by the room it has. */}
+            <main className="@container/main min-h-0 flex-1 overflow-y-auto">{children}</main>
+          </DocViewerProvider>
         </div>
       </div>
-    </AssistantDockProvider>
+    </div>
   );
 }

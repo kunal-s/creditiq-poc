@@ -74,7 +74,7 @@ export const USAGE_ROWS: ModelUsageRow[] = [
     live_calls: 3,
     cost: 0.0019,
   }),
-  row("2026-11-13", "copilot", "runner", "gpt-4.1-mini", {
+  row("2026-11-13", "assistant", "agent", "gpt-4.1-mini", {
     calls: 4,
     ok: 3,
     errors: { quota: 1 },
@@ -131,7 +131,7 @@ export function usageCalls(rows: ModelUsageRow[] = USAGE_ROWS): ModelCall[] {
         model: r.model ?? null,
         mode: source === "live" ? "record" : "replay",
         source,
-        case_ref: r.service === "copilot" ? null : "BBG-2026-000021",
+        case_ref: r.service === "assistant" ? null : "BBG-2026-000021",
         run_id: null,
         request_key: null,
         attempt: 1,

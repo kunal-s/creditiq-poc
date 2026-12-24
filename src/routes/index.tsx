@@ -514,7 +514,7 @@ function NeedsAttention({
           ))}
         </ul>
       )}
-      {/* As the original: a note on the most pressing appraisal and what the copilot does there. */}
+      {/* As the original: a note on the most pressing appraisal. */}
       {pressingCase && (
         <p className="flex gap-2 border-t border-border bg-surface-muted/60 px-4 py-3 text-[12px] leading-relaxed text-muted-foreground">
           <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />

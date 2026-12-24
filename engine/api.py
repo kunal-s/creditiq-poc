@@ -1020,7 +1020,7 @@ def case_additional_information(
     conn: sqlite3.Connection = Depends(get_conn),
 ):
     """What the case's documents print that no field and no table claimed, each item with its page (Story 6.5).
-    For the assistant; no screen shows it."""
+    Read through the API; no screen shows it."""
     _case_for(conn, case_id, user)
     try:
         return extra_data.build(conn, data_root(), case_id, document_type)
@@ -1043,7 +1043,7 @@ def case_document_content(
     case_id: str, document_id: str, user: dict = Depends(require("data.read")),
     conn: sqlite3.Connection = Depends(get_conn),
 ):
-    """One document's content, for the case assistant: what it is (or that it is not identified), its fields and extra
+    """One document's content, read through the API: what it is (or that it is not identified), its fields and extra
     data with their pages and whether each is confirmed, its figures as statement lines, and its page text from the
     document service's page store, cut to config/app.yaml `document_content`. A bank statement's months count its
     returned cheques only for a reader who may see the bank conduct analysis (output.read, assessment open). Read-only."""

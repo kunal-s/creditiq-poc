@@ -375,9 +375,9 @@ services:
   # (INGEST_DIGITAL_WORKERS) and 2 for files with pages to OCR (INGEST_OCR_FILE_WORKERS), so 6 keep both busy;
   # its OCR engines are limited separately (INGEST_OCR_WORKERS, default 2).
   ingest_workers: 6
-  copilot_url: "http://127.0.0.1:8020"   # the case assistant (CREDITIQ_COPILOT_URL overrides it)
+  assistant_url: "http://127.0.0.1:8020"   # the case assistant, services/assistant (CREDITIQ_ASSISTANT_URL overrides it)
 
-# The case assistant's read of one document (GET /api/cases/{id}/documents/{document_id}/content). Its page text comes
+# One document's content (GET /api/cases/{id}/documents/{document_id}/content). Its page text comes
 # from the document service's own page store (the engine keeps no copy): the document's first `max_pages` pages, and
 # at most `max_chars` characters over all of them; anything beyond is left out and the read says the text was cut.
 document_content:

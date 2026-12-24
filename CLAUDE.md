@@ -24,19 +24,19 @@ This repository is the RBL Bank instance of CreditIQ. One app serves two product
 9. **Nothing on screen may read as anything other than a working system at the bank**: no references to people at the bank, to meetings or to requirement rationale, and none of the excluded terms (FRD principle 11; `npm run check:terms`). Every label comes from the terminology configuration.
 10. **Licences**: no AGPL, GPL or LGPL runtime dependencies (for example PyMuPDF, Ghostscript, OCRmyPDF, img2pdf, docxtpl, python-Levenshtein).
 11. **Configuration follows the existing template.** New configuration takes the shape of the existing file for the same thing: extend a file in its own shape rather than start a parallel format, and give a LAP file the structure of its business banking counterpart.
-12. **Test documents run on a test copy.** Generated test documents follow rule 8, live under `workflow/` and come with an answer key of their true values. They are run on a test copy with its own data root and ports (`scripts/start.sh` with `CREDITIQ_DATA_ROOT`, `API_PORT`, `INGEST_PORT`, `FRONTEND_PORT` and `COPILOT_PORT` set), never on `workflow/data`. Publishing configuration to `workflow/data`, and live model calls on documents with no recorded answer, each need the user's yes: one changes the team's data, the other costs money.
+12. **Test documents run on a test copy.** Generated test documents follow rule 8, live under `workflow/` and come with an answer key of their true values. They are run on a test copy with its own data root and ports (`scripts/start.sh` with `CREDITIQ_DATA_ROOT`, `API_PORT`, `INGEST_PORT`, `ASSISTANT_PORT`, `FRONTEND_PORT` set), never on `workflow/data`. Publishing configuration to `workflow/data`, and live model calls on documents with no recorded answer, each need the user's yes: one changes the team's data, the other costs money.
 
 ## Environment
 
 - At the start of a session, `whoami` should be the owner of the clone (`stat -c %U .`). If it reports `root`, run tools as the owner and re-own anything you wrote.
 - Node >= 22.12 from nvm (`source ~/.nvm/nvm.sh && nvm use 22`); a system Node is usually too old. Use npm; there is no bun.
-- Python 3.12 exactly, in three virtual environments: `.venv` (engine), `services/ingestion/.venv` (document processing) and `services/copilot/.venv` (case assistant). Python 3.12 has no pip: dependencies are declared in each `requirements.in`, locked with `pip-compile --generate-hashes` and installed with `.venv/bin/pip-sync requirements.txt`.
+- Python 3.12 exactly, in three virtual environments: `.venv` (engine), `services/ingestion/.venv` (document processing) and `services/assistant/.venv` (the case assistant, an API only). Python 3.12 has no pip: dependencies are declared in each `requirements.in`, locked with `pip-compile --generate-hashes` and installed with `.venv/bin/pip-sync requirements.txt`.
 - Tesseract 5 (English only so far) and poppler-utils are installed. `pdftoppm` writes to stdout only when no output prefix is given; a lone `-` is treated as a file-name prefix.
 
 ## Running and checking
 
-- `scripts/start.sh` starts the four services: screens on 4173, engine on 8010, document processing on 3102, case assistant on 8020. The data root is `CREDITIQ_DATA_ROOT` (default `workflow/data`); model calls follow `INGEST_MODEL_MODE` and `COPILOT_MODEL_MODE` (`replay`, `record` or `live`). `README.md` ("Running the app", "Checks") has each command.
-- `npm run check` runs every gate (contracts, typecheck, eslint, the engine, document-processing and case-assistant tests, import contracts, excluded terms, build, browser tests). Run it before handing work back; while working, run the suite you touched (`npm run test:py`, `test:ingestion`, `test:copilot` or `test:e2e`).
+- `scripts/start.sh` starts the four services: screens on 4173, engine on 8010, document processing on 3102, case assistant on 8020. The data root is `CREDITIQ_DATA_ROOT` (default `workflow/data`); model calls follow `INGEST_MODEL_MODE` and `ASSISTANT_MODEL_MODE` (`replay`, `record` or `live`). `README.md` ("Running the app", "Checks") has each command.
+- `npm run check` runs every gate (contracts, typecheck, eslint, the engine, document-processing and assistant tests, import contracts, excluded terms, build, browser tests). Run it before handing work back; while working, run the suite you touched (`npm run test:py`, `test:ingestion`, `test:assistant` or `test:e2e`).
 - Never run Prettier over `tests/` as a folder: it rewrites the hash-keyed fixture JSON.
 
 ## Machine care

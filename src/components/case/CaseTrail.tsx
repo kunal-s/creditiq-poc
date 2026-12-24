@@ -30,7 +30,7 @@ import { ReminderDialog, TrailDetails } from "./TrailDetails";
 // Each is a sentence of who did what ("Ananya Krishnan emailed …"), with the subject, the files or the reason
 // under it. An upload and the processing that read it are one milestone (domain/trail). It is the engine's audit
 // log scoped to the case (GET /api/cases/{id}/trail), never kept in the browser, and it refreshes on its own so a
-// message sent from the assistant appears without a reload.
+// message recorded elsewhere appears without a reload.
 // Each milestone has an info button that opens its details (TrailDetails); an email the customer has not
 // answered offers a reminder.
 // Test ids: case-trail, trail-day, trail-item (data-kind), trail-info, trail-follow-up (data-state),

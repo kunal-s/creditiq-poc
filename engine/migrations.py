@@ -504,7 +504,7 @@ MIGRATIONS: list[str | Callable[[sqlite3.Connection], None]] = [
     CREATE INDEX statement_edits_case ON statement_edits(case_id);
     CREATE INDEX statement_edits_doc ON statement_edits(document_id);
     """,
-    # Customer messages recorded for sending (the case assistant's send step). Rows are never edited; deleting a case removes
+    # Customer messages recorded for sending. Rows are never edited; deleting a case removes
     # them with the rest of its rows, and the decision log keeps the `message.send` entry.
     """
     CREATE TABLE outbox (
@@ -688,7 +688,7 @@ MIGRATIONS: list[str | Callable[[sqlite3.Connection], None]] = [
     """
     ALTER TABLE documents ADD COLUMN period TEXT;
     """,
-    # 25: what a document prints that no field and no table claimed (Story 6.4), for the case summary and the assistant.
+    # 25: what a document prints that no field and no table claimed (Story 6.4), for the case summary and the API.
     """
     ALTER TABLE documents ADD COLUMN extra TEXT;
     """,

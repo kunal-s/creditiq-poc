@@ -1,4 +1,4 @@
-"""One document's content as the case assistant reads it (GET /api/cases/{id}/documents/{document_id}/content): what
+"""One document's content as read through the API (GET /api/cases/{id}/documents/{document_id}/content): what
 the document is, or that it is not identified; its fields, extra data and figures, each with its page and whether it is
 confirmed; and its page text, from the document service's own page store. Read-only; no check uses it."""
 
@@ -86,7 +86,7 @@ class FigureColumn(BaseModel):
 
 class DocumentFigures(BaseModel):
     """The document's financial figures as statement lines by year, shaped like the spread (rows of lines, one cell per
-    column), so the assistant works a ratio out from them the way it does from the spread."""
+    column), so a ratio can be worked out from them the way it is from the spread."""
 
     source: Literal["statement", "page_text", "none"]
     """statement: the statement tables read from an identified document; page_text: lines matched in the page text

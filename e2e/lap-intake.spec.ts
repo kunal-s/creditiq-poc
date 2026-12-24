@@ -646,10 +646,7 @@ test.describe("at phone width", () => {
   });
 });
 
-test("the workbench copilot is offered on the loan against property form, as on business banking", async ({
-  page,
-}) => {
+test("the top bar offers no assistant on the loan against property form", async ({ page }) => {
   await openLap(page);
-  // The form's path (/appraisals/new/lap) is not an open appraisal.
-  await expect(page.getByTestId("assistant-launcher")).toBeVisible();
+  await expect(page.getByTestId("assistant-launcher")).toHaveCount(0);
 });

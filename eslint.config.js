@@ -16,7 +16,7 @@ export default tseslint.config(
       "workflow",
       "services/**/.venv",
       "services/ingestion",
-      "services/copilot/!(ui)",
+      "services/assistant",
       "src/routeTree.gen.ts",
     ],
   },

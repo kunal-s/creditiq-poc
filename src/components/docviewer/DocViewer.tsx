@@ -74,6 +74,9 @@ export type CompareSource = {
 type Ctx = { open: (request: ViewerRequest) => void; close: () => void };
 
 const DocViewerContext = createContext<Ctx | null>(null);
+// Whether the viewer is showing, apart from the open/close calls so their users do not re-render as it opens
+// and closes. A panel under the viewer (the Copilot) reads it to leave Escape to the viewer.
+const DocViewerShownContext = createContext(false);
 
 /** The viewer opened at one of the pages a figure rests on, with the others to step to. The same
  * page of a document is offered once. */
@@ -108,6 +111,11 @@ export function useDocViewer(): Ctx {
   return ctx;
 }
 
+/** Whether the document viewer is showing over the page. */
+export function useDocViewerShown(): boolean {
+  return useContext(DocViewerShownContext);
+}
+
 export function DocViewerProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<ViewerRequest | null>(null);
   const close = useCallback(() => setRequest(null), []);
@@ -124,7 +132,9 @@ export function DocViewerProvider({ children }: { children: ReactNode }) {
 
   return (
     <DocViewerContext.Provider value={value}>
-      {children}
+      <DocViewerShownContext.Provider value={request !== null}>
+        {children}
+      </DocViewerShownContext.Provider>
       {request && (request.compare?.length ?? 0) >= 2 && (
         <ComparePanel caseId={request.caseId} sources={request.compare ?? []} onClose={close} />
       )}

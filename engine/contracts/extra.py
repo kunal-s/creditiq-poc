@@ -1,4 +1,4 @@
-"""What the case's documents print that no field and no table claimed (Story 6.4), as the assistant reads it
+"""What the case's documents print that no field and no table claimed (Story 6.4), as read through the API
 (Story 6.5), and each document's as read, folded under it on Extracted data."""
 
 from __future__ import annotations

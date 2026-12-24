@@ -1,7 +1,6 @@
 """The engine's model call log: one row per HTTP attempt and per recorded answer of the CAM copilot
 (engine/cam_copilot.py), in the append-only `model_log` table and as one JSON line on the
-`creditiq.model` logger. The same columns as the document-processing service's and the case
-assistant's logs.
+`creditiq.model` logger. The same columns as the document-processing service's log.
 
 Never the prompt, the answer, the key or the Authorization header: the request is named by its
 recording hash, and an error message is cut to 300 characters with key-like values and personal data (PAN, Aadhaar,

@@ -2307,12 +2307,6 @@ export async function signedIn(page: Page, api: MockApi, user: SessionUser = api
     (session) => window.localStorage.setItem("creditiq.session", JSON.stringify(session)),
     { token: "session-token", user },
   );
-  // The assistant opens on arrival on a laptop; screens are tested with it closed unless the
-  // test opens it.
-  await page.addInitScript(() => {
-    if (window.sessionStorage.getItem("creditiq.assistant.open") === null)
-      window.sessionStorage.setItem("creditiq.assistant.open", "0");
-  });
 }
 
 /** Select an area's tab on the Cross-checks board, which shows one area's section at a time. */

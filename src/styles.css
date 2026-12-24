@@ -1,7 +1,5 @@
 @import "tailwindcss" source(none);
 @source "../src";
-/* The case assistant's panel (services/copilot/ui) is styled with the same utilities. */
-@source "../services/copilot/ui/src";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
@@ -75,7 +73,6 @@
   --color-positive-soft: var(--positive-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
-  --animate-copilot-in: copilot-in 0.2s ease-out both;
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
@@ -231,14 +228,6 @@
     rgb(255 255 255 / 0.35) 0 4px,
     transparent 4px 8px
   );
-}
-
-/* A new message in the case assistant eases in. */
-@keyframes copilot-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
 }
 
 /* A table that stacks on a phone (common/StackTable): each row a card, each cell labelled with

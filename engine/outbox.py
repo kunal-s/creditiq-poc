@@ -1,6 +1,6 @@
 """Customer messages recorded for sending.
 
-The case assistant's send step ends here: the message is stored against the case and an entry goes to the decision
+A send step ends here: the message is stored against the case and an entry goes to the decision
 log. Delivery itself is a later, configured step; until then a recorded message is the whole effect, and
 nothing leaves the bank. The same idempotency key returns the message already recorded, so a retry cannot send twice.
 """

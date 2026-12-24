@@ -286,3 +286,15 @@ test("Outputs: the draft CAM and the PD note, each figure cited", async ({ page 
     page.locator('[data-testid="pd-question"][data-rule="OB-01"]').getByRole("link"),
   ).toHaveAttribute("href", `/appraisals/${KESTREL}/cross-verification?finding=fnd-ob1`);
 });
+
+test("an open appraisal offers no assistant panel, even with an old panel state stored", async ({
+  page,
+}) => {
+  const api = new MockApi();
+  await signedIn(page, api);
+  await page.addInitScript(() => window.sessionStorage.setItem("creditiq.assistant.open", "1"));
+  await page.goto(`/appraisals/${KESTREL}`);
+  await expect(page.getByTestId("journey-folded")).toBeVisible();
+  await expect(page.getByTestId("assistant-launcher")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /ask about this appraisal/i })).toHaveCount(0);
+});

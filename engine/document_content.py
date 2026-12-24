@@ -1,4 +1,4 @@
-"""One document's content for the case assistant (board task 5): what the document is, or that it is not identified;
+"""One document's content (board task 5): what the document is, or that it is not identified;
 its fields with their pages and whether each is confirmed; its extra data; its figures as statement lines by year; and
 its page text.
 

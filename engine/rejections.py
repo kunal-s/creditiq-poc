@@ -20,7 +20,7 @@ from .contracts.documents import RejectionItem
 
 
 def clean(text: str, limit: int) -> str:
-    """Customer-chosen text (file names, reasons that quote them) reaches the case assistant's model: drop control
+    """Customer-chosen text (file names, reasons that quote them) may reach a model: drop control
     and format characters, collapse whitespace and cap the length, so a file name cannot carry a block of text."""
     kept = "".join(" " if c.isspace() else c for c in text if not unicodedata.category(c).startswith("C") or c.isspace())
     kept = " ".join(kept.split())

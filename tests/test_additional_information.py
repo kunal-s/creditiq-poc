@@ -1,4 +1,4 @@
-"""Story 6.5: a document's extra data (Story 6.4) is read through one endpoint for the assistant, and as read for Extracted data."""
+"""Story 6.5: a document's extra data (Story 6.4) is read through one endpoint, and as read for Extracted data."""
 
 import json
 from pathlib import Path
@@ -14,7 +14,7 @@ EXTRA = {"pairs": [{"label": "Goodwill", "values": ["12,34,567"], "page": 7, "li
                      "columns": [], "rows": [["Basic EPS", "8.00"], ["Diluted EPS", "8.00"]], "line_ids": []}]}
 
 
-def test_the_assistant_reads_each_item_with_its_document_and_page(client: TestClient, published_data_root: Path):
+def test_each_item_is_read_with_its_document_and_page(client: TestClient, published_data_root: Path):
     headers = sign_in(client, ANALYST)
     case_id = make_case(client, headers, published_data_root)
     doc = add_doc(published_data_root, case_id, "audited_financial_statements", {"company_name": "Kestrel Tools"})

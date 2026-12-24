@@ -299,7 +299,6 @@ Results on 11 October 2026:
 - **Owner.** Cases have no assigned analyst, so a card's owner is whoever decided or escalated it, else "not yet assigned".
 - **Policy references.** None configured until RBL supplies its policy.
 - **GST heading.** "3.1(a)+(b)+(c) outward supplies" is worded in the card builder; a test ties it to the configured rows.
-- **Copilot panel.** Not built; the layout leaves room for it.
 
 ### 11.11 Changes on 12 October 2026
 

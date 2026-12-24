@@ -1,0 +1,174 @@
+# The tools the agent may ask for. Each reads the open case only (the case id is never an input) through the
+# engine, with the user's own token; a user is offered only the tools whose `permission` their role holds.
+# `description` and `input_schema` are what the model reads. The handler is found by `name` in assistant/tools/.
+tools:
+  - name: get_document_checklist
+    permission: checklist.read
+    engine_routes: ["GET /api/cases/{id}/checklist"]
+    description: >-
+      Lists the documents and items this case needs for its product, and the status of each: satisfied,
+      insufficient, missing, in review (on file, still being checked) or waived; which ones block the case from
+      going forward; and how many items have each status. ready_pct is the share of the required documents that is
+      ready; gate_needs_pct is the share the case must reach to go forward (a mark, not what was received).
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: array
+          items: {type: string, enum: [satisfied, insufficient, missing, in_review, waived]}
+          maxItems: 5
+        blocking_only: {type: boolean}
+
+  - name: get_financial_lines
+    permission: output.read
+    engine_routes: ["GET /api/cases/{id}/spread"]
+    description: >-
+      Gives lines from the financial statements (balance sheet and profit and loss) for the years asked, in crore,
+      with the document and page each value came from. Says which years are audited, provisional or projected.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items: {type: string, maxLength: 80}
+          minItems: 1
+          maxItems: 20
+        years:
+          type: array
+          items: {type: string, pattern: "^FY\\d{4}$"}
+          maxItems: 10
+
+  - name: get_document_fields
+    permission: data.read
+    engine_routes: ["GET /api/cases/{id}/documents/{document_id}/content"]
+    description: >-
+      Gives the field values read from one document on the case, as that document prints them, with the page of
+      each. Use it when the user names a document, or for a value only one document holds (an income tax return, a
+      sanction letter, a PAN card). Long tables are shared out and counted under "tables"; to read one table in
+      full, give its name (for example profit_and_loss) in fields. For bank balances and monthly totals use
+      get_monthly_series.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [document]
+      properties:
+        document: {type: string, pattern: "^D\\d{1,3}$"}
+        fields:
+          type: array
+          items: {type: string, maxLength: 80}
+          maxItems: 30
+
+  - name: get_monthly_series
+    permission: data.read
+    engine_routes: ["GET /api/cases/{id}/documents/{document_id}/content", "GET /api/cases/{id}/facts"]
+    description: >-
+      Gives month-by-month figures for one bank statement (credits, debits, month-end balance) or for the case's
+      GST returns (sales) from `from` to `to`, and works out in code the first and last month, the change, the
+      lowest and highest month, and the total (the average for a balance). To compare two stretches of months (two
+      quarters), give the second as compare_from and compare_to: it gets its own total and the change between them.
+      When the question says whose statement (the applicant's, the co-applicant's), give that role as `party`: the
+      tool then reads that party's statement, or says none is on file.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [source, measure]
+      properties:
+        source: {type: string, enum: [bank, gst]}
+        document: {type: string, pattern: "^D\\d{1,3}$"}
+        party: {type: string, enum: [applicant, co_applicant, borrower, proprietor, partner, director, guarantor, promoter]}
+        measure: {type: string, enum: [credits, debits, balance, sales]}
+        from: {type: string, pattern: "^\\d{4}-\\d{2}$"}
+        to: {type: string, pattern: "^\\d{4}-\\d{2}$"}
+        compare_from: {type: string, pattern: "^\\d{4}-\\d{2}$"}
+        compare_to: {type: string, pattern: "^\\d{4}-\\d{2}$"}
+
+  - name: calculate_ratio
+    permission: output.read
+    engine_routes: ["GET /api/cases/{id}/spread", "GET /api/cases/{id}/policy"]
+    description: >-
+      Gives a ratio for the years asked. Ratios the engine already works out (on the spread or in the bank's norms)
+      come from the engine. Other ratios in the ratio list use the listed formula. For a ratio in neither, give a
+      formula over line names; the result is then marked 'not a bank-approved method'.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [ratio]
+      properties:
+        ratio: {type: string, minLength: 1, maxLength: 80}
+        years:
+          type: array
+          items: {type: string, pattern: "^FY\\d{4}$"}
+          maxItems: 10
+        formula: {type: string, maxLength: 200}
+        unit: {type: string, enum: [x, "%", days]}
+
+  - name: get_policy_results
+    permission: finding.read
+    engine_routes: ["GET /api/cases/{id}/policy"]
+    description: >-
+      Gives the bank's norms for this case and the case's outcome on each (meets, deviation, cannot be assessed, not
+      applicable), with the required value and the actual value.
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        norms:
+          type: array
+          items: {type: string, maxLength: 80}
+          maxItems: 20
+
+  - name: get_cross_check_results
+    permission: finding.read
+    engine_routes: ["GET /api/cases/{id}/cross-verification", "GET /api/review"]
+    description: >-
+      Gives the results of the engine's cross-checks between documents: where two documents disagree on the same
+      fact, the two values with their documents and pages, the gap, how serious it is, whether it blocks the case,
+      and any decision already taken on it. A check's title says what should hold; a failed check's `means` says it does not. In a failed check, `flagged` marks
+      the sides it is about (the value that disagrees with the rest, or, for a check that something is not found
+      elsewhere, where it was found), so compare the values themselves before saying whether they match. Also gives
+      name flags: documents whose printed name matches no party on this case, or another party. Name flags are there
+      even before the assessment is open.
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        check: {type: string, maxLength: 80}
+        only_open: {type: boolean}
+
+  - name: get_bank_conduct
+    permission: output.read
+    engine_routes: ["GET /api/cases/{id}/transactions/conduct"]
+    description: >-
+      Gives how the bank accounts were run: cheque and EMI returns, cash deposits, salary and statutory payments,
+      promoter money in and out, average and minimum balances, concentration of customers and suppliers, round
+      trips, and the flags the engine raised.
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        topics:
+          type: array
+          items:
+            type: string
+            enum: [returns, cash, salary, statutory, promoter, balances, concentration, round_trips, flags]
+          maxItems: 9
+        account: {type: string, pattern: "^\\d{4}$", description: "only when the question names an account by its last 4 digits"}
+
+  - name: get_parties
+    permission: case.read
+    engine_routes: ["GET /api/cases/{id}/parties", "GET /api/lap/cases/{id}"]
+    description: >-
+      Gives the people and firms on the case (borrower, directors, partners, proprietor, promoters, guarantors,
+      applicants and co-applicants) with their role and the KYC documents on file for each. The role applicant
+      gives the applicant and the co-applicants. It does not compare documents: whether names or numbers agree
+      across documents comes from get_cross_check_results.
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum: [borrower, director, partner, proprietor, guarantor, promoter, applicant, co_applicant, owner_only]

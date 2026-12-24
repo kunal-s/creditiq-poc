@@ -1,7 +1,7 @@
 """A document's extra data (Story 6.4): what is printed on its pages that no field and no table claimed. A line that
 pairs a label with a value is kept as a pair; a run of such lines is kept as a table, described by the heading printed
 above it (or, with none, by its column headings, or by the model). Each item keeps its page. Nothing here is shown on
-screen: the case summary and the assistant read it (Story 6.5), and the leftover fill reads its pages (Story 6.2)."""
+screen: the case summary and the API read it (Story 6.5), and the leftover fill reads its pages (Story 6.2)."""
 
 from __future__ import annotations
 

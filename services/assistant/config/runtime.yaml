@@ -1,0 +1,38 @@
+# How much one question may use, and the fixed replies.
+limits:
+  max_rounds: 4                   # model calls that may ask for tools; then one final call with tools off
+  max_tool_calls: 8
+  max_model_calls: 6              # 4 rounds + 1 final call + 1 retry for an answer that is not valid JSON
+  history_turns: 6                # earlier answers of the same chat sent with a question
+  max_question_chars: 2000
+  max_result_chars: 8000          # per tool result after trimming (a statement's two tables fit whole)
+  max_string_chars: 120           # per engine string (names: max_name_chars)
+  max_name_chars: 60
+  max_card_documents: 60          # documents listed in the case card; the rest are counted (and cannot be read)
+  tool_timeout_s: 10
+  turn_timeout_s: 90
+  turns_per_user_per_minute: 6
+  turns_per_user_per_day: 200
+messages:
+  other_case: "I can only answer about {case_id}, the case that is open."
+  failed: "I could not complete an answer just now. Please try again."
+  refused: "This question cannot be answered here. Ask about this case's documents, figures or parties."
+  missing_case: "Open a case first, then ask your question."
+  too_many: "Too many questions in a short time. Please wait a minute and ask again."
+  not_open: "The assessment of this case is not open yet, so its financial figures cannot be read."
+  low_warning: "Some figures in this answer could not be matched to the case data. Check them against the documents."
+  timeout: "The answer took too long. Please try again."
+# The notes shown with a medium-confidence answer, one per reason the check found. They are read by analysts on the
+# Copilot panel, so they speak of the case's data, never of the assistant's inner steps.
+notes:
+  other_source: "A figure came from case data that is not listed in the sources."
+  from_question: "The answer repeats a figure from the question that the case data does not give."
+  no_data: "Nothing in this case's data backs this answer."
+  missing: "Some figures were missing: {missing}."
+  second_method: "A second listed method was used for the ratio."
+  not_approved: "A formula that is not a bank-approved method was used."
+  limit: "The question needed more steps than are allowed, so the answer may be incomplete."
+  cut_short: "Some case data was too long and was cut short."
+  not_party_statement: "The bank statement used belongs to someone who is not a party on this case."
+  other_same_type: "Other documents of the same type on this case give other values; this answer gives one only."
+  repeats_earlier: "This answer repeats an earlier one and uses nothing read for this question. Ask again."

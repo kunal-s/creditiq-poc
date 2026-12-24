@@ -222,7 +222,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @app.get("/v1/page-text", dependencies=[Depends(auth)])
     def page_text(case_ref: str, sha256: str, first: int = Query(1, ge=1), last: int = Query(1, ge=1)):
         """The text of pages `first` to `last` of one file of a case, as read: for the engine's read of one
-        document's content (the case assistant). At most 200 pages in one call."""
+        document's content. At most 200 pages in one call."""
         if last < first or last - first >= 200:
             raise HTTPException(422, "ask for 1 to 200 pages, first to last")
         return {"pages": db.page_texts(case_ref, sha256, first, last)}
